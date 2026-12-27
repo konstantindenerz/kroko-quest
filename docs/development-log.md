@@ -63,3 +63,31 @@ What was tried, what feedback came back and what changed because of it. Entries 
 - Map, task, chest and surf scenes run on one canvas. The fairness of the mini game is tested on 400 generated courses that always leave a free path.
 - The map layout was redone after the screenshot review. On phones, labels of the back row still cover some palm tops.
 - About 60 frames per second in a desktop browser. Not measured on phones.
+
+## 2026-12-27: First complete local build
+
+- All parts run together: 62 unit tests and the browser run through every island, with and without the 3D stage, pass.
+- The build was searched for personal data; nothing was found.
+- Waiting for the client to try it. Nothing is published yet.
+
+## 2026-12-27: Client tries the first build
+
+- Feedback: the character has no sunglasses at the start; the water is cool; but interface and 3D look like parts by different people, like single windows instead of a game.
+- Cause: interface and stage were built separately and joined through framed slots.
+- Consequence: both get one owner and are rebuilt around a full-screen world (ADR 18).
+
+## 2026-12-27: Engine questioned
+
+- The client likes the look of the example games of b2d (github.com/bjarneo/b2d) better and asked whether another engine is needed.
+- Checked: b2d builds games for Linux and Android only and has no browser target, so it cannot serve a static web page.
+- Conclusion: the gap is direction, not engine. We stay with Babylon.js (ADR 1) and take over the principles: few bold slanted shapes, large type and numbers, a world that reacts to every action, dense particles, stronger contrast and a sun that beats with the music.
+
+## 2026-12-27: Working in rounds
+
+- The rebuild is split into playable rounds, and the client reviews each one: 1 map, flight and task; 2 opening and world selection; 3 chest, celebrations and gear; 4 surf game; 5 polish and performance.
+
+## 2026-12-27: Own islands, first eight
+
+- Level 1 of both subjects has its own island models. English uses natural shores, quays and piers in warm materials, maths uses machined slabs with exact edges, clipped trees and crystals.
+- Signs on the maths islands follow the lessons and show only correct calculations.
+- Not yet seen inside the app. The remaining 16 islands and two finale places wait for the client's opinion.

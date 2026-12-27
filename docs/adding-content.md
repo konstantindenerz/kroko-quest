@@ -51,6 +51,26 @@ export const world = worldWithIds({
 });
 ```
 
+### Look of a world (optional)
+
+Every world has its own sky, light and landmark. `theme` sets it; missing fields, or a missing `theme`, get a default that depends on the position of the world in its subject.
+
+```js
+theme: { mood: "sunset", neon: ["cyan", "orange"], landmark: "lighthouse", emblem: "mast", layout: "wave" }
+```
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| `mood` | `sunset`, `evening`, `night`, `mix` | Sky, sun or moon, water and light |
+| `neon` | two of `turquoise`, `cyan`, `orange`, `gold`, `pink` | First: frames and water. Second: emblem and name signs |
+| `landmark` | `lighthouse`, `hotel`, `pool`, `bar` | Prominent island on every map, centre of the world in the selection |
+| `emblem` | `mast`, `shapes`, `arch`, `palm`, `wave` | Large neon figure beside the landmark |
+| `layout` | `wave`, `arc` | How the islands are spread |
+
+`check()` reports unknown fields and values. The lists live in `src/core/themes.js`, the colours of a mood in `src/stage/palette.js`. Give neighbouring worlds different landmarks and emblems, they are what the player recognises in the world selection.
+
+While a subject has only one world, the selection shows a dark silhouette with "Bald" beside it. It disappears when a second world is registered.
+
 Island: `{ id, ico, name, sub, intro?, groups, boss?, write? }`
 
 - `groups`: `[{ n, items, rule? }]`. In every round `n` tasks are drawn from `items`. `rule` applies to all tasks of the group without a rule of their own.

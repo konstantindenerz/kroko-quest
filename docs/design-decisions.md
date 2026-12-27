@@ -39,3 +39,11 @@ Newest entries at the end. Status is `decided`, `default` (used until a choice i
 - **decided:** islands are placed by their position in the picture, so labels fit in narrow and wide windows. Island sizes vary with the window.
 - **decided:** lasers, strong searchlights and fireworks appear only in celebrations.
 - **decided:** one sports car is parked on an island, a second one passes on the coast road now and then, and the car arrives before the fireworks when a world is finished.
+
+## Game feel (after the first playable build)
+- **decided:** one full-screen world, camera flights instead of page changes, a head-up display instead of page elements. The first build looked like separate windows.
+- **decided:** the task card stays bright and calm, but becomes a neon-framed board standing next to the character.
+- **decided:** the character always wears sunglasses. They are no longer a reward.
+- **decided:** choosing a world is a 3D scene of its own. Each world appears as a small archipelago and has its own theme (sky, water, neon, landmark), within the sunset family.
+- **decided:** the character always surfs while the player is in a level, on the map as well as during tasks, and performs stunts with spray and sparks after a correct answer. A streak makes the stunts bigger. The predecessor did this, and the client missed it when the character only stood on the island.
+- **decided:** every island has its own landmark that fits its topic. English is a radio town by the sea with places and people, maths is a neon arcade of geometry and machines.

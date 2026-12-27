@@ -38,6 +38,13 @@ Architecture decisions live in `docs/adr/`, visual and game design decisions in 
 - Glowing parts use an emissive material whose name starts with `neon.`. Colours come from materials or vertex colours, no textures.
 - `public/img/map-1.webp` … `map-3.webp`, `reward.webp`, `kroko.webp` (transparent background): stills for devices without WebGL, at most 250 kB each.
 
+## islands-en-w1.glb and islands-ma-w1.glb (at most 2.2 MB each)
+
+- One top-level node per island: `isle.s1` … `isle.s12`, `isle.en-finale`; `isle.m1` … `isle.m12`, `isle.ma-finale`. Same rules as the islands in `world.glb`: about 6 across, origin at the bottom centre, y up, front towards +Z, open water in front for the surfing character.
+- At most 6000 triangles per island, 9000 per finale. Built by `3d/build_islands.py`, checked by `3d/check_islands.mjs`.
+- Moving parts are child nodes named `spin.*` (turns around its local y axis), `swing.*` (swings around its local x axis) or `bob.*` (moves up and down).
+- The stage falls back to `island.a` … `island.d` when a file or a node is missing.
+
 ## Content: `src/content/index.js`
 
 ```js
@@ -59,21 +66,37 @@ export const subjects = [
 
 ## Stage: `src/stage/index.js`
 
+One canvas fills the window behind the whole interface and is never moved (ADR 18). The camera travels between places in one world; the interface lies on top as HTML.
+
 ```js
 export async function createStage(canvas, { reducedMotion, baseUrl }): Promise<Stage | null>   // null without WebGL 2 or on load failure
-stage.showMap({ subject, islands: [{ id, stars, gold }], current, finale: { id, done }, onAnchors })
-//   onAnchors([{ id, x, y, visible }]) in CSS pixels: the app places HTML buttons there. The stage itself never captures clicks.
-stage.travel(id): Promise            // Kroko surfs to the island, at most 1.6 s, cancelled by the next call
-stage.showPlay({ rect })             // Kroko in the task view, rect = slot in CSS pixels; setRect(rect) on resize
-stage.mood(name, { streak }?)        // "correct" | "wrong" | "cheer" | "think" | "wave" | "idle"
-stage.setGear(name | null)           // "shades" | "headphones" | "cap" | "chain" | "crown" | "jacket2"
-stage.celebrate("level" | "world"): Promise
-stage.surf({ seconds: 60, onScore(n), onEnd({ score, coins, reason }) }): { move(-1|1), jump(), pause(), resume(), stop() }
-stage.hide(); stage.dispose(); stage.stats()   // { fps, mode, clip, drawCalls, triangles }
+
+// Places. Each call returns a promise that resolves when the camera has arrived. A new call cancels the running one.
+stage.showMap({ subject, bay, theme, islands: [{ id, stars, gold }], current, finale: { id, done } | null, inset: { top, bottom }, onAnchors, arrive })
+//   onAnchors([{ id, x, y, width, visible }]): the app hangs the name signs there. inset: space taken by its controls.
+//   Another bay of the same subject lies to the side, another subject behind the sky. From the worlds the camera flies into the chosen one.
+stage.showPlay({ island, figure, face: "right" | "down" | "left", map })
+//   Kroko surfs to the island, everything in front of it dives. figure() returns the rectangle he may fill, face says where the board stands.
+//   map: options of showMap for the case that the island lies in another bay.
+stage.showTitle({ figure, face, quick, theme }); stage.showWorlds({ worlds: [{ id, theme, done, soon }], current, inset, onAnchors }); stage.turnWorlds(id)
+stage.showChest({ figure }); stage.celebrate("level" | "world", { figure })
+stage.surf({ seconds: 60, onScore(n), onEnd({ score, coins, reason }), onEvent }): { move(-1|1), jump(), pause(), resume(), stop() }
+stage.skip()                         // ends a flight at once
+stage.hide(); stage.dispose(); stage.stats()   // { fps, mode, clip, drawCalls, triangles, quality, moving }
+
+// Board and reactions
+stage.setBoard(fn | null)            // fn returns the rectangle of the HTML board; neon tube, plate, posts and reflection follow it in every frame
+stage.tone("idle" | "good" | "bad" | "boss" | "gold")   // colour of the tube
+stage.mood(name, { streak }?)        // "correct" | "wrong" | "cheer" | "think" | "wave" | "idle"; right answers send rings and sparks
+stage.splash(x, y)                   // a ring where the player touches the water
+stage.setGear(name | null)           // "headphones" | "cap" | "chain" | "mirror" | "crown" | "jacket2"; the shades are always on
+stage.onHead = fn                    // fn({ x, y, height, still }): where the speech bubble belongs
 ```
 
+- All rectangles and points are CSS pixels of the window. The stage never captures clicks.
+- `theme` comes from `themeOf(world)` in `src/core/themes.js`; see "Look of a world" in `docs/adding-content.md`.
 - The app must be fully playable with `stage === null`.
-- The stage pauses while the page is hidden, lowers quality by itself at a low frame rate, and shows calm stills without camera moves for `reducedMotion`.
+- The stage pauses while the page is hidden, draws about 30 frames per second while the player reads or types, lowers quality by itself at a low frame rate, and shows calm stills without camera moves for `reducedMotion`.
 - No light effect flashes more than three times per second and none flashes across a large area.
 
 ## Progress and rewards (app)

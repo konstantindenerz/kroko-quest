@@ -19,5 +19,7 @@ One file per decision: context, decision, consequences. A decision is never rewr
 - [15. Never lose or overwrite progress](0015-safe-state.md)
 - [16. Write and read our own GLB subset](0016-own-glb-pipeline.md)
 - [17. Fake reflections instead of extra render passes](0017-light-without-extra-passes.md)
+- [18. One full-screen world instead of 3D windows in a page](0018-one-full-screen-world.md)
+- [19. One island model per topic, one file per world](0019-one-island-model-per-topic.md)
 
 See also the [design decisions](../design-decisions.md) and the [development log](../development-log.md).
