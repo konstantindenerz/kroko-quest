@@ -1,30 +1,44 @@
-/** A cleared level: open the chest, celebrate, receive plays and gear. */
-import { $, announce, calm, focusSoon, h, replay } from "../dom.js";
+/** A cleared level or world: chest, celebration, plays and new gear. */
+import { announce, calm, focusSoon, h } from "../dom.js";
 import { icon } from "../icons.js";
 import { app, go, home, save, useWorld } from "../app.js";
-import { button, withIcon } from "../parts.js";
-import { sparks } from "../effects.js";
+import { board, button, withIcon } from "../parts.js";
 import { sound } from "../sound.js";
-import { mountStage } from "../stage-view.js";
-import { worldState } from "../../core/progress.js";
+import { arrive, setBoard, show, world as scene } from "../world.js";
+import { bayOf } from "./map.js";
+import { nextStation, worldState } from "../../core/progress.js";
 import { openChest, unlockedGear } from "../../core/rewards.js";
-import { picture } from "./map.js";
 import { T } from "../text.de.js";
 
-const CHEST = `<svg class="chest" viewBox="0 0 120 104" aria-hidden="true">
-  <g class="chest-light"><path d="M20 50L2 4h30zM60 46L46 0h28zM100 50L88 4h30z"/></g>
-  <path class="chest-body" d="M14 52h92v38a8 8 0 0 1-8 8H22a8 8 0 0 1-8-8z"/><path class="chest-band" d="M28 52v46M92 52v46M14 62h92"/>
-  <g class="chest-lid"><path class="chest-body" d="M14 52V40a20 20 0 0 1 20-20h52a20 20 0 0 1 20 20v12z"/><path class="chest-band" d="M28 21v31M92 21v31M14 50h92"/><rect class="chest-lock" x="51" y="42" width="18" height="20" rx="4"/></g></svg>`;
+const here = (world, level) => ({ bay: level, map: bayOf(world, level, nextStation(app.p, world, level).id) });
+
+/** The board makes room for the show and comes back after some seconds, or with a tap. */
+function giveWay(sign, ms) {
+  if (calm() || !scene.ready) return () => {};
+  sign.classList.add("away");
+  let over = false;
+  const back = () => {
+    if (over) return;
+    over = true;
+    clearTimeout(timer);
+    removeEventListener("pointerdown", back, true);
+    removeEventListener("keydown", back, true);
+    if (!sign.isConnected) return;
+    sign.classList.remove("away");
+    sign.classList.add("rise");
+  };
+  const timer = setTimeout(back, ms);
+  setTimeout(() => { if (!over) { addEventListener("pointerdown", back, true); addEventListener("keydown", back, true); } }, 300);
+  return back;
+}
 
 export function chest(root, { level }) {
-  const { p, cat } = app;
-  const world = app.world;
-  const box = h("div", { class: "chest-box", html: CHEST });
-  const slot = h("div", { class: "celebration" }, picture(`${import.meta.env.BASE_URL}img/reward.webp`, "scene-still"));
-  const title = h("h2", { class: "title", "data-focus": true }, T.levelCleared(level.no));
-  const body = h("div", { class: "chest-text", "aria-live": "polite" }, h("p", null, T.chestWaiting));
+  const { p, cat, world } = app;
+  const body = h("div", { class: "gifts", "aria-live": "polite" }, h("p", { class: "hint" }, T.chestWaiting));
   const actions = h("div", { class: "row centre" });
-  let stage = null;
+  const figure = h("div", { class: "figure", id: "figure" });
+  const sign = board({ cls: "low", card: h("article", { class: "card" }, h("h2", { class: "question", "data-focus": true }, T.levelCleared(level.no)), body, actions) });
+  let back = () => {};
 
   const open = () => {
     const before = unlockedGear(cat, p);
@@ -32,12 +46,10 @@ export function chest(root, { level }) {
     const fresh = unlockedGear(cat, p).filter((id) => !before.includes(id));
     if (fresh[0]) p.gear = fresh[0];
     save();
-    box.classList.add("open");
     sound.win();
     sound.gold();
-    sparks(box, 44, ["var(--gold)", "var(--act)", "var(--heat)", "var(--gold)"]);
-    stage?.setGear(p.gear);
-    stage?.celebrate("level");
+    scene.gear(p.gear);
+    show("party", { kind: "level", figure, ...here(world, level.index) });
     body.replaceChildren(
       games ? h("p", { class: "gift" }, h("span", { html: icon("board") }), T.gift(games)) : "",
       ...fresh.map((id) => h("p", { class: "gift" }, h("span", { html: icon("gear") }), T.newGear(T.gear[id].name))));
@@ -45,33 +57,36 @@ export function chest(root, { level }) {
     const main = next
       ? button("primary", withIcon("play", T.nextLevel(level.no + 1)), () => { app.level = level.index + 1; home(); }, { id: "onward" })
       : button("primary", withIcon("trophy", T.toFinale), () => { app.level = level.index; home(); }, { id: "onward" });
-    actions.replaceChildren(main, button("", withIcon("board", T.playSurf), () => go("surf"), { id: "to-surf" }));
+    actions.replaceChildren(main, button("quiet", withIcon("board", T.playSurf), () => go("surf"), { id: "to-surf" }));
+    scene.tone("gold");
+    back = giveWay(sign, 6200);
     focusSoon(main);
     announce(body.innerText);
   };
 
   actions.append(button("primary big gold", withIcon("chest", T.openChest), open, { id: "open" }));
-  root.append(slot, h("main", { class: "reward" }, title, box, body, actions));
-  if (!calm()) replay(box, "land");
-  return mountStage(slot, (s) => { stage = s; s.setGear(p.gear); s.showPlay({ rect: { x: 0, y: 0, width: slot.clientWidth, height: slot.clientHeight } }); });
+  root.append(figure, h("main", { class: "desk" }, sign));
+  arrive(sign, show("chest", { figure, ...here(world, level.index) }), "gold");
+  return () => { back(); setBoard(null); };
 }
 
-/** The whole world is cleared: trophy and fireworks. */
+/** The whole world is cleared: a ride along the skyline, trophy and fireworks. */
 export function trophy(root, { world }) {
   const s = worldState(app.p, world);
-  const slot = h("div", { class: "celebration" }, picture(`${import.meta.env.BASE_URL}img/reward.webp`, "scene-still"));
   const others = app.cat.subjects.find((x) => x.id === world.subj).worlds;
   const next = others[others.indexOf(world) + 1];
-  root.append(slot, h("main", { class: "reward" },
-    h("h2", { class: "title", "data-focus": true }, T.worldCleared(world.name)),
-    h("div", { class: "trophy land", html: icon("trophy"), id: "trophy" }),
-    h("p", null, T.worldClearedText(s.stars, s.max)),
-    h("div", { class: "row centre" },
-      next ? button("primary", withIcon("play", T.nextWorld), () => { useWorld(next); save(); go("map"); }, { id: "onward" })
-        : button("primary", T.toMap, () => go("map"), { id: "onward" }),
-      button("", withIcon("gear", T.gearTitle), () => go("surf")))));
+  const figure = h("div", { class: "figure", id: "figure" });
+  const main = next ? button("primary", withIcon("play", T.nextWorld), () => { useWorld(next); save(); go("map"); }, { id: "onward" })
+    : button("primary", T.toMap, () => go("map"), { id: "onward" });
+  const sign = board({ cls: "low", card: h("article", { class: "card" },
+    h("h2", { class: "question", "data-focus": true }, T.worldCleared(world.name)),
+    h("p", { class: "hint", id: "trophy" }, T.worldClearedText(s.stars, s.max)),
+    h("div", { class: "row centre" }, main, button("quiet", withIcon("gear", T.gearTitle), () => go("gear", { from: "map" }), { id: "to-gear" }))) });
+  root.append(figure, h("main", { class: "desk" }, sign));
   sound.win();
   sound.gold();
-  setTimeout(() => sparks($("#trophy"), 50, ["var(--gold)", "var(--act)", "var(--info)", "var(--heat)"]), 200);
-  return mountStage(slot, (stage) => { stage.setGear(app.p.gear); stage.celebrate("world"); });
+  show("party", { kind: "world", figure, ...here(world, world.levels.length - 1) });
+  setBoard(sign, "gold");
+  const back = giveWay(sign, 9800);
+  return () => { back(); setBoard(null); };
 }

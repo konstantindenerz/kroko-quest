@@ -1,4 +1,5 @@
-// The stage: one engine and one canvas behind the HTML. See CONTRACT.md for the public API.
+// The stage: one engine, one full-screen canvas, one world. The camera travels between places in it.
+// See CONTRACT.md for the public API. All rectangles are CSS pixels of the window.
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 import { createCore, clamp, mix, ease } from "./core.js";
 import { loadGlb, readTemplates } from "./glb.js";
@@ -6,71 +7,80 @@ import { STANDINS, EXTRAS } from "./standins.js";
 import { bounds, Kit } from "./geometry.js";
 import { createKroko } from "./kroko.js";
 import { startSurf } from "./surf-view.js";
-import { LOOKS, DEFAULT_LOOK, rgb } from "./palette.js";
+import { createBoard } from "./board.js";
+import { createParty, LENGTH } from "./celebrate.js";
+import { islandOrder, mapLayout, MODEL, SIGN } from "./layout.js";
+import { LOOKS, lookOf, rgb } from "./palette.js";
+import { createWorlds } from "./worlds.js";
+import { createRider } from "./stunts.js";
+import { themeOf } from "../core/themes.js";
 
-const ISLES = ["island.a", "island.b", "island.c", "island.d"];
-// Islands are placed by where they should appear on screen: [x, y, width] as a share of the picture (x, y from -1 to 1).
-const LAYOUT = {
-  portrait: { horizon: 0.66, fov: 0.92, height: 17, sun: 0.085, sunX: 0.1, isles: [[-0.36, -0.66, 0.5], [0.4, -0.40, 0.46], [-0.4, -0.12, 0.42], [0.42, 0.10, 0.38], [-0.12, 0.36, 0.5]] },
-  landscape: { horizon: 0.5, fov: 0.8, height: 15, sun: 0.105, sunX: 0.12, isles: [[-0.66, -0.6, 0.27], [-0.37, -0.03, 0.22], [0.04, -0.54, 0.26], [0.27, 0.05, 0.21], [0.7, -0.28, 0.3]] },
-};
-const LABEL = 62; // height in px that the app's label needs below each island
-// Map windows inside the page: islands are packed in pixels so that a label fits below every one of them.
-// spots: [centre x, front edge y, width] in px. Four islands in two staggered columns, or side by side in wide windows.
-function snugLayout(W, H, finale) {
-  const n = finale ? 5 : 4, row = W / n >= 150 && W / H > 1.35, spots = [], sky = (row ? 0.22 : finale ? 0.125 : 0.14) * H;
-  if (row) {
-    const front = H - LABEL - 6, step = Math.min(0.2 * H, 80);
-    for (let i = 0; i < n; i++) { const y = front - (i % 2 ? step : 0); spots.push([(i + 0.5) * W / n, y, Math.min(0.94 * W / n, (y - 0.3 * sky) / 0.92)]); }
-    if (!finale) spots.push([W * 0.5, sky + 0.07 * H, 0.1 * W]);
-  } else {
-    const front = H - LABEL - 2, step = 0.06 * H, top = (finale ? 0.2 : 0.07) * H, pitch = (front - step + LABEL - top) / 2, size = Math.min(0.42 * W, (pitch - LABEL) / 0.88), side = finale ? 0.2 : 0.235;
-    for (const [x, up] of [[side, 0], [1 - side, step], [side, pitch], [1 - side, pitch + step]]) spots.push([x * W, front - up, size]);
-    spots.push(finale ? [W * 0.5, sky + 0.05 * H, 0.22 * W] : [W * 0.5, sky + 0.05 * H, 0.2 * W]);
-  }
-  return { snug: true, row, horizon: 1 - 2 * sky / H, fov: row ? 0.6 : 1, height: 9, sun: row ? 0.075 : 0.1, sunX: row ? 0.16 : 0.17, spots };
-}
-const rand = (a, b) => a + Math.random() * (b - a);
+const rand = (a, b) => a + Math.random() * (b - a), V = (x, y, z) => new Vector3(x, y, z);
+const FAR = 330;                                 // distance of the town from the map camera
+const LEVELS = [0, 3, 5, 8];                     // streaks at which the island gets brighter
 
-export async function createStage(canvas, { reducedMotion = false, baseUrl = "./", look, quality, onError } = {}) {
+export async function createStage(canvas, { reducedMotion = false, baseUrl = "./", islands = [], look, quality, onError } = {}) {
   let core = null;
   try {
     // Checked on a spare canvas so that a failure leaves the real one untouched
     const probe = document.createElement("canvas").getContext("webgl2"); if (!probe) return null; probe.getExtension("WEBGL_lose_context")?.loseContext();
-    // Rewards stay golden in every mood
-    const L = LOOKS[look] || LOOKS[DEFAULT_LOOK], tint = (name, c, top) => L.tint[name] && !/^(chest|coin|trophy)/.test(top) ? rgb(L.tint[name]) : c;
     const at = p => baseUrl.replace(/\/?$/, "/") + "models/" + p;
-    const [figure, world] = await Promise.all([loadGlb(at("kroko.glb")), loadGlb(at("world.glb")).then(g => readTemplates(g, tint)).catch(e => { onError && onError(e); return {}; })]);
+    const [figure, world] = await Promise.all([loadGlb(at("kroko.glb")), loadGlb(at("world.glb")).then(g => readTemplates(g)).catch(e => { onError && onError(e); return {}; })]);
     // The lid's wooden bottom lies exactly in the plane of its gold frame; lift it a little so the two do not flicker
     for (const p of world.chest?.kids.lid?.parts || []) if (p.mat === "matte") p.positions.forEach((v, i) => { if (i % 3 === 1 && Math.abs(v) < 0.001) p.positions[i] = 0.006; });
     core = createCore(canvas, { reducedMotion, look, quality }); if (!core) return null;
-    return build(core, canvas, figure, world, reducedMotion);
+    // Worlds with island models of their own: the file is fetched when the player enters the world
+    const loadIslands = id => islands.includes(id) ? loadGlb(at(`islands-${id}.glb`)).then(g => readTemplates(g)).catch(e => { onError && onError(e); return {}; }) : null;
+    return build(core, canvas, figure, world, reducedMotion, loadIslands);
   } catch (e) { onError ? onError(e) : console.info("Stage unavailable:", e && e.message); try { core && core.dispose(); } catch { /* engine already gone */ } return null; }
 }
 
-function build(core, canvas, figure, world, calm) {
-  const drive = { wait: 5, u: 0, dir: -1, o: null };
+function build(core, canvas, figure, world, calm, loadIslands) {
   const { rig, props } = core, NEON = core.P.hue, sizes = {};
   for (const [name, make] of Object.entries(STANDINS)) { const t = world[name] || make(); sizes[name] = bounds(t); core.addTemplate(name, t); }
   for (const [name, make] of Object.entries(EXTRAS)) core.addTemplate(name, make());
+  // Dark outlines of islands for worlds that do not exist yet
+  for (const k of ["a", "b", "d"]) { const t = world["island." + k] || STANDINS["island." + k](); core.addTemplate("x.ghost." + k, { parts: t.parts.map(p => ({ ...p, mat: "matte", colors: p.positions.flatMap((_, i) => i % 3 ? [] : [0.17, 0.15, 0.42, 1]) })) }); }
   core.addTemplate("x.sand", new Kit().lathe([[1.5, -0.3], [1.35, 0.02], [0.7, 0.16], [0, 0.18]], 20, { color: "#b98f8a" }).done());
   const kroko = createKroko(core, figure); kroko.side = Math.PI / 2; // surf stance: the board points along the local x axis
-  for (const t of core.tubes) if (t.ring || t.mesh.name === "x.pad") t.delay = 0.9;
-  for (const m of props.meshes("skyline")) if (m.tube) m.tube.gain = 0.75;
+  for (const t of core.tubes) if (t.ring) t.delay = 0.9;
+  for (const m of props.meshes("skyline")) if (m.tube) { m.tube.gain = 0.75; m.tube.delay = 0; }
   const neonSize = sizes["flamingo.neon"], quarter = neonSize.hi[2] - neonSize.lo[2] > neonSize.hi[0] - neonSize.lo[0] ? Math.PI / 2 : 0; // the sign may be modelled in side view
   const tubesOf = n => props.meshes(n).filter(m => m.tube).map(m => m.tube);
 
-  let mode = "hidden", map = null, layout = null, isles = [], spots = {}, here = null, sway = [], bobbing = [], shaft = [], trip = null, party = null, surf = null, rect = null, coast = null, streak = 0, camFrom = null, camT = 1, lastAnchors = "", raf = 0, last = 0, alive = true, lost = false, moodUntil = 0, moodName = "idle", clear = [];
+  // The lights of the town switch on house by house: their triangles are sorted by house, and only a share is drawn
+  const town = props.meshes("skyline").filter(m => m.tube).map(m => {
+    const at = m.getVerticesData("position"), ix = m.getIndices(), tri = []; for (let i = 0; i < ix.length; i += 3) { const x = at[ix[i] * 3]; tri.push([Math.abs(Math.sin(Math.round(x / 2.2) * 12.9898) * 43758.5) % 1, ix[i], ix[i + 1], ix[i + 2]]); }
+    tri.sort((a, b) => a[0] - b[0]); m.setIndices(tri.flatMap(t => t.slice(1))); return { m, n: tri.length };
+  });
+  // Island models of the active world. Until they are here, and for topics without one, the shared islands stand in.
+  const asked = new Set(); let fresh = false;
+  const fetchIslands = id => {
+    if (!id || asked.has(id)) return; asked.add(id);
+    loadIslands(id)?.then(all => { if (!alive) return; for (const [name, t] of Object.entries(all)) if (name.startsWith("isle.") && !props.has(name)) { sizes[name] = bounds(t); core.addTemplate(name, t); } fresh = true; });
+  };
+  // Every model is measured, so that the shore lies where the layout expects it
+  const fitOf = name => { const b = sizes[name]; return clamp(6.3 / Math.max(b.hi[0] - b.lo[0], b.hi[2] - b.lo[2], 0.1), 0.6, 1.5); };
+  let lit = 1; const lightTown = u => { if (u === lit) return; lit = u; for (const { m, n } of town) for (const s of m.subMeshes) s.indexCount = Math.max(3, Math.floor(n * u) * 3); };
+
+  // ------------------------------------------------------------ state
+  // S is shared with the celebrations
+  const S = { kroko, isles: [], here: null, sway: [], coast: null, ox: 0, beat: 0, stand };
+  let mode = "hidden", map = null, layout = null, spots = {}, drift = [], loose = [], town3 = [], trip = null, surf = null, camGoal = null, cam = null, pan = null, figureOf = null, face = "right", streak = 0, level = 0, glowNow = 0, sink = 0, sinkGoal = 0, arrival = null;
+  let raf = 0, last = 0, alive = true, lost = false, lastAnchors = "", lastHead = "", hold = 0, restless = 0, pending = [], onHead = null, flick = null, flickAt = 9, intro = null, onLand = false;
+  const pointer = { x: 0, y: 0, sx: 0, sy: 0 }, drive = { wait: 5, u: 0, dir: -1, o: null };
+  const board = createBoard(core), emblem = { mast: "x.mast", shapes: "x.shapes", arch: "neon.arch", palm: "neon.palm", wave: "neon.wave" };
 
   // ------------------------------------------------------------ light shapes that are reused
-  const beams = [0, 1, 2, 3].map(i => { const m = core.shape("quad", 0, [NEON.turquoise, "#cfe6ff", NEON.orange, NEON.cyan][i]); m.fx.optional = true; return m; });
-  const columns = [0, 1, 2, 3, 4].map(() => core.shape("column", 3, NEON.gold));
-  const lasers = Array.from({ length: 6 }, (_, i) => { const m = core.shape("quad", 0, [NEON.turquoise, NEON.orange, NEON.cyan, NEON.gold, NEON.turquoise, NEON.pink][i]); m.fx.optional = true; return m; });
-  const spotsFx = Array.from({ length: 6 }, (_, i) => core.shape("flat", 1, [NEON.turquoise, NEON.orange, NEON.cyan, NEON.gold, NEON.cyan, NEON.pink][i]));
-  const shine = core.shape("column", 3, "#ffdf8a"), aura = core.shape("quad", 6, "#ffcf6a"), under = core.shape("flat", 6, NEON.turquoise), pool = core.shape("flat", 2, NEON.turquoise);
+  const pick = (list, i) => list[i % list.length];
+  const beams = [0, 1, 2, 3].map(i => { const m = core.shape("quad", 0, pick([NEON.turquoise, "#cfe6ff", NEON.orange, NEON.cyan], i)); m.fx.optional = true; return m; });
+  const columns = [0, 1, 2, 3, 4].map(() => core.shape("quad", 6, NEON.gold)); // halo behind a mastered island
+  const lasers = Array.from({ length: 6 }, (_, i) => { const m = core.shape("quad", 0, pick([NEON.turquoise, NEON.orange, NEON.cyan, NEON.gold, NEON.turquoise, NEON.pink], i)); m.fx.optional = true; return m; });
+  const spotsFx = Array.from({ length: 6 }, (_, i) => core.shape("flat", 1, pick([NEON.turquoise, NEON.orange, NEON.cyan, NEON.gold, NEON.cyan, NEON.pink], i)));
+  const shine = core.shape("column", 3, "#ffdf8a"), aura = core.shape("quad", 6, "#ffcf6a"), under = core.shape("flat", 6, NEON.turquoise), pool = core.shape("flat", 2, NEON.turquoise), crown = core.shape("quad", 6, NEON.turquoise);
   const extra = { lines: core.shape("lines", 4, "#9fe9ff"), halo: core.shape("flat", 6, NEON.cyan) }; extra.lines.fx.optional = true;
   const heads = [0, 1, 2, 3].map(() => core.shape("quad", 0, "#ffe9b8")); // two pairs of headlight beams
-  const dark = () => { for (const m of [...beams, ...heads, ...columns, ...lasers, ...spotsFx, shine, aura, under, pool]) m.fx.a = 0; };
+  const dark = () => { for (const m of [...beams, ...heads, ...columns, ...lasers, ...spotsFx, shine, aura, under, pool, crown]) m.fx.a = 0; };
 
   // Glowing ribbon behind the board
   const TN = 44, tp = new Float32Array(TN * 6), tu = new Float32Array(TN * 4), ti = [];
@@ -78,273 +88,397 @@ function build(core, canvas, figure, world, calm) {
   const ribbon = core.shape({ positions: tp, uvs: tu, indices: ti, dynamic: true }, 5, NEON.turquoise);
   let pts = [];
   const trail = {
-    reset() { pts = []; ribbon.fx.a = 0; },
+    reset() { pts = []; ribbon.fx.a = 0; ribbon.fx.c = rgb(NEON.turquoise); },
     // Course mode: everything behind the board drifts away along +z
     push(x, y, dz, a) { for (const p of pts) p.z += dz; this.point(x, y, 0.5, a, 0.3); },
     point(x, y, z, a, w) {
       const h = pts[0]; if (!h || Math.hypot(h.x - x, h.y - y, h.z - z) > w * 0.9) pts.unshift({ x, y, z }); else if (pts.length === 1) Object.assign(h, { x, y, z }); if (pts.length > TN - 1) pts.length = TN - 1;
-      const head = { x, y, z }, all = [head, ...pts];
+      const all = [{ x, y, z }, ...pts];
       for (let i = 0; i < TN; i++) { const p = all[Math.min(i, all.length - 1)], q = all[Math.min(i + 1, all.length - 1)], o = all[Math.max(0, Math.min(i, all.length - 1) - 1)]; let nx = -(q.z - o.z), nz = q.x - o.x; const l = Math.hypot(nx, nz) || 1, W = w * (1 + i * 0.02); nx *= W / l; nz *= W / l; tp.set([p.x - nx, p.y, p.z - nz, p.x + nx, p.y, p.z + nz], i * 6); }
       ribbon.updateVerticesData("position", tp); ribbon.fx.a = a;
     },
+    drift(x, y, z) { for (const p of pts) { p.x += x; p.y += y; p.z += z; } },
+    color(c) { ribbon.fx.c = rgb(c); },
     fade(dt) { ribbon.fx.a = Math.max(0, ribbon.fx.a - dt * 1.6); },
   };
 
   // ------------------------------------------------------------ shared scenery
-  core.skyline = (z, s, x = 0, copies = 3) => { const w = (sizes.skyline.hi[0] - sizes.skyline.lo[0]) * s * 0.96, y = 9.2 / (sizes.skyline.hi[1] || 9.2); for (let i = 0; i < copies; i++) { const k = i - (copies - 1) / 2; props.put("skyline", { x: x + k * w, y: -0.4, z: z - Math.abs(k) * 12, s, sx: k % 2 ? -1 : 1, sy: y }); } };
-  // The white car. Beams lie flat in front of it; pair 0 drives, pair 1 is parked or arrives at the celebration.
+  core.skyline = (z, s, x = 0, copies = 3) => { const w = (sizes.skyline.hi[0] - sizes.skyline.lo[0]) * s * 0.96, y = 9.2 / (sizes.skyline.hi[1] || 9.2), out = []; for (let i = 0; i < copies; i++) { const k = i - (copies - 1) / 2; out.push(props.put("skyline", { x: x + k * w, y: -0.4, z: z - Math.abs(k) * 12, s, sx: k % 2 ? -1 : 1, sy: y })); } return out; };
+  // The white car. Beams lie flat in front of it; pair 0 drives, pair 1 arrives at the celebration.
   const lightsOn = (o, pair, a) => { for (const i of [0, 1]) { const m = heads[pair * 2 + i], x = (i ? 0.55 : -0.55) * o.s, z = 1.9 * o.s; m.position.set(o.x + Math.cos(o.ry) * x + Math.sin(o.ry) * z, o.y + 0.32 * o.s, o.z - Math.sin(o.ry) * x + Math.cos(o.ry) * z); m.rotation.set(Math.PI / 2 - 0.02, o.ry, 0); m.scaling.set(1.5 * o.s, 6 * o.s, 1); m.fx.a = a; } };
   // Every now and then it cruises along the coast road below the skyline
-  core.traffic = (dt, z, s, half, fresh) => {
-    const y = 0.55 * s; if (fresh) props.put("x.road", { x: 0, y: y - 0.02, z, s, sx: half * 2.4 / s });
+  core.traffic = (dt, z, s, half, fresh, x0 = 0) => {
+    const y = 0.55 * s; if (fresh) drive.road = props.put("x.road", { x: x0, y: y - 0.02, z, s, sx: half * 2.4 / s });
     if (calm) return; drive.wait -= dt; if (drive.wait > 0) { heads[0].fx.a = heads[1].fx.a = 0; if (drive.o && !fresh) { drive.o.s = 0.001; props.set(drive.o); props.turn(drive.o, 0); } return; }
     if (drive.wait + dt > 0) { drive.u = 0; drive.dir = -drive.dir; }
-    drive.u += dt / 8; const x = drive.dir * mix(-1.15, 1.15, drive.u) * half, o = fresh ? null : drive.o, c = { x, y, z: z + 0.3 * s, s, ry: drive.dir * Math.PI / 2 };
+    drive.u += dt / 8; const x = x0 + drive.dir * mix(-1.15, 1.15, drive.u) * half, o = fresh ? null : drive.o, c = { x, y, z: z + 0.3 * s, s, ry: drive.dir * Math.PI / 2 };
     if (o) props.set(Object.assign(o, c)); else drive.o = props.put("car", c); props.turn(drive.o, core.time * 9); lightsOn(drive.o, 0, 0.55);
     if (drive.u >= 1) drive.wait = rand(14, 24);
   };
-  const place = (nx, ny, L = layout) => { // picture position to a point on the water
-    const t = Math.tan(L.fov / 2), p = Math.atan(L.horizon * t), c = Math.cos(p), s = Math.sin(p), dy = -s + ny * t * c, k = L.height / -dy;
+
+  const party = createParty(core, S, { lasers, spots: spotsFx, shine, aura, beams, lightsOn });
+
+  // One neon ring for the stunts: he jumps over it, or it stands behind him as an arch of light
+  const hoop = {
+    o: null, put(x, z, ry, s, c) { if (!this.o) return; Object.assign(this.o, { x, y: 0, z, ry, s: Math.max(0.001, s) }); props.set(this.o); for (const t of tubesOf("x.hoop")) core.setTubeColor(t, rgb(c)); },
+    pass(k, yaw, far, c, a) { this.put(k.x + Math.cos(yaw) * far * k.s, k.z - Math.sin(yaw) * far * k.s, yaw + Math.PI / 2, 0.72 * k.s * a, c); },
+    arc(k, yaw, a, c) { this.put(k.x, k.z - 1.1 * k.s, 0, 1.75 * k.s * a, c); },
+    hide() { if (this.o && this.o.s > 0.001) this.put(this.o.x, this.o.z, 0, 0, NEON.pink); },
+  };
+  const rider = createRider(core, S, trail, hoop);
+
+  const worlds = createWorlds(core, S); let onWorlds = null, worldInset = {}, lastMarks = "";
+
+  // ------------------------------------------------------------ the map
+  const place = (px, py, L = layout) => { // picture point to a point on the water, relative to the bay
+    const nx = px / core.W * 2 - 1, ny = 1 - py / core.H * 2, t = Math.tan(L.fov / 2), p = Math.atan(L.horizon * t), c = Math.cos(p), s = Math.sin(p), dy = Math.min(-0.02, -s + ny * t * c), k = L.height / -dy;
     return { x: nx * t * core.aspect * k, z: -(c + ny * t * s) * k, depth: k };
   };
   const seat = (px, py, w, L) => { // island whose front edge touches the picture point and that looks w pixels wide
-    const t = Math.tan(L.fov / 2), a = Math.atan(L.horizon * t), f = place(px / core.W * 2 - 1, 1 - py / core.H * 2, L); let s = 1, p = f;
+    const t = Math.tan(L.fov / 2), a = Math.atan(L.horizon * t), f = place(px, py, L); let s = 1, p = f;
     for (let i = 0; i < 6; i++) { s = w / core.W * 2 * t * core.aspect * p.depth / 6.3; const z = f.z - 3.15 * s, depth = L.height * Math.sin(a) - z * Math.cos(a); p = { x: (px / core.W * 2 - 1) * t * core.aspect * depth, z, depth }; }
     return { ...p, s };
   };
-  const mapCamera = () => { const L = layout, p = Math.atan(L.horizon * Math.tan(L.fov / 2)); return { eye: new Vector3(0, L.height, 0), at: new Vector3(0, L.height - Math.sin(p) * 50, -Math.cos(p) * 50), fov: L.fov }; };
-  const setCam = c => { rig.eye.copyFrom(c.eye); rig.at.copyFrom(c.at); rig.fov = c.fov; rig.roll = rig.shiftX = rig.shiftY = rig.shake = 0; };
 
-  function buildMap(front = true) { // front: decoration close to the camera, left out for close-ups
-    const land = core.aspect >= 1, full = !front || (land ? core.H > 560 : core.aspect < 0.7 && core.H > 640), all = [...map.islands, map.finale];
-    const L = layout = full ? (land ? LAYOUT.landscape : LAYOUT.portrait) : snugLayout(core.W, core.H, map.finaleHere);
-    props.clear(); sway = []; bobbing = []; core.glints = []; isles = []; spots = {}; dark(); trail.reset();
+  function buildMap(old) { // old: islands of the bay that is being left, they stay until the camera has passed
+    const all = [...map.islands, map.finale || { id: "finale", done: false }], T = map.theme, free = core.H - (map.inset.top || 0) - (map.inset.bottom || 0), L = layout = mapLayout(core.W, core.H, free < 260 ? { top: core.H * 0.12, bottom: core.H * 0.12 } : map.inset, /* the controls leave no room while an on-screen keyboard is open */ !!map.finale, T.layout === "arc"), names = islandOrder(map.bay || 0, T.landmark), X = S.ox;
+    props.clear(); S.sway = []; drift = []; loose = []; core.glints = []; core.shallows = []; S.isles = []; spots = {}; dark(); trail.reset();
     core.dim = 1; core.sun.r = L.sun * core.P.sunScale; core.sun.dir.set(L.sunX, core.sun.r * 0.45, -1).normalize();
+    for (const o of old || []) props.put(o.name, { x: o.x, z: o.z, s: o.s, ry: o.ry });
     all.forEach((d, i) => {
-      const fin = i === all.length - 1, slot = (L.isles || L.spots)[fin ? 4 : i % 4], p = L.snug ? seat(...slot, L) : place(slot[0], slot[1]), nx = L.snug ? slot[0] / core.W * 2 - 1 : slot[0], s = L.snug ? p.s : slot[2] * 2 * Math.tan(L.fov / 2) * core.aspect * p.depth / 6.3;
-      const gold = fin ? !!d.done : !!d.gold, isl = { id: d.id, x: p.x, z: p.z, s, gold, fin, i, ry: fin ? 0 : -nx * 0.35 };
-      isles.push(isl); spots[d.id] = isl;
-      isl.prop = props.put(fin ? "island.finale" : ISLES[i % 4], { x: p.x, z: p.z, s, ry: isl.ry });
+      const fin = i === all.length - 1, [px, py, w] = L.spots[fin ? 4 : i % 4], p = seat(px, py, w, L), s = p.s, base = fin ? "island.finale" : names[i % 4], name = props.has("isle." + d.id) ? "isle." + d.id : base, gold = fin ? !!d.done : !!d.gold;
+      const isl = { id: d.id, name, base, x: X + p.x, z: p.z, s, gold, fin, i, ry: fin ? 0 : -(px / core.W * 2 - 1) * 0.35, px, py };
+      S.isles.push(isl); spots[d.id] = isl; isl.prop = props.put(name, { x: isl.x, z: p.z, s: name === base ? s : s * fitOf(name), ry: isl.ry }); props.live(isl.prop, 0); isl.tubes = tubesOf(name); isl.hue = gold ? NEON.gold : NEON.main;
       // The island brings its own ring of neon at the waterline: gold once mastered, turquoise before
-      isl.tube = tubesOf(isl.prop.b.name).find(t => t.ring); if (isl.tube) core.setTubeColor(isl.tube, rgb(gold ? NEON.gold : NEON.turquoise));
-      isl.hue = gold ? NEON.gold : NEON.turquoise;
-      core.glints.push({ x: p.x, y: 1.1 * s, z: p.z + 2.6 * s, c: rgb(isl.hue), p: gold ? 0.75 : 0.42, size: 1.5 * s, isl });
-      if (gold) { const c = columns[i % 5]; c.position.set(p.x, 0.2 * s, p.z); c.scaling.set(2.9 * s, 5.5 * s, 2.9 * s); }
+      isl.ring = isl.tubes.find(t => t.ring); if (isl.ring) core.setTubeColor(isl.ring, rgb(isl.hue));
+      core.shallows.push(isl.shallow = { x: isl.x, z: p.z, r: 3.15 * s, p: 0.9 });
+      core.glints.push({ x: isl.x, y: 1.1 * s, z: p.z + 2.6 * s, c: rgb(isl.hue), p: gold ? 0.75 : 0.42, size: 1.5 * s, isl });
+      if (gold) { const c = columns[i % 5]; c.position.set(isl.x, -2.6 * s, p.z - 2.6 * s); c.scaling.set(11 * s, 10 * s, 1); }
     });
-    here = spots[map.current] || isles[0];
-    const add = (name, nx, ny, w, o = {}) => { const p = place(nx, ny), s = w * 2 * Math.tan(L.fov / 2) * core.aspect * p.depth / 3; return props.put(name, { x: p.x, z: p.z, s, ph: nx * 9 + ny * 5, y0: o.y || 0, y: o.y || 0, ...o }); };
+    S.here = spots[map.current] || S.isles[0];
+    const add = (name, x, y, w, o = {}) => { const p = place(x * core.W, y * core.H), s = w * 2 * Math.tan(L.fov / 2) * core.aspect * p.depth / 3, q = props.put(name, { x: X + p.x, z: p.z, s, ph: x * 19 + y * 11, y0: o.y || 0, y: o.y || 0, ...o }); loose.push(q); return q; };
+    // The emblem of the world stands behind the landmark
+    const star = S.isles.find(o => o.base === MODEL[T.landmark]), big = T.emblem === "mast" || T.emblem === "shapes"; S.star = star;
+    if (star) { const side = star.px > core.W / 2 ? -1 : 1, s = star.s; loose.push(props.put(emblem[T.emblem], { x: star.x + side * 3.5 * s, z: star.z - 4.2 * s, y: 0, y0: 0, s: s * (big ? 0.72 : 1.5), ry: 0 })); core.glints.push({ x: star.x + side * 3.5 * s, y: 5 * s, z: star.z - 4 * s, c: NEON.second, p: 0.6, size: 1.6 * s }); }
     // The car is parked in front of the hotel; Kroko keeps the standing area
-    const hotel = isles.find(o => o.prop.b.name === "island.b");
-    if (hotel && front) { const c = Math.cos(hotel.ry), n = Math.sin(hotel.ry), s = hotel.s, car = props.put("car", { x: hotel.x + (1.42 * c + 1.17 * n) * s, y: 0.56 * s, z: hotel.z + (1.17 * c - 1.42 * n) * s, s: 0.5 * s, ry: hotel.ry + 0.84 }); props.turn(car, 0.4); }
-    const palm = (n, x, y, w, ry) => { const o = add(n, x, y, w, { ry }); add("x.sand", x, y, w * 1.05); sway.push(o); };
-    const bob = (n, x, y, w, ry) => bobbing.push(add(n, x, y, w, { ry }));
-    if (L.snug) {
-      const px = (x, y) => [x * 2 - 1, 1 - y * 2], sky = (1 - L.horizon) / 2;
-      if (L.row) { bob("boat", ...px(0.42, sky + 0.05), 0.035, 1.2); palm("palm.b", ...px(0.03, sky + 0.09), 0.045, 1); palm("palm.a", ...px(0.97, sky + 0.08), 0.045, 2); if (front) sway.push(add("flamingo.a", ...px(0.5, 0.9), 0.05, { ry: -0.6, y: -0.2 })); add("flamingo.neon", ...px(map.finaleHere ? 0.4 : 0.375, sky + 0.13), 0.045, { ry: quarter }); }
-      else { bob("boat", ...px(0.72, sky + 0.03), 0.07, 1.2); if (front) sway.push(add("flamingo.a", ...px(0.5, 0.7), 0.13, { ry: 0.5, y: -0.2 }), add("flamingo.b", ...px(0.535, 0.8), 0.13, { ry: -0.9, y: -0.2 })); add("flamingo.neon", ...px(0.5, 0.46), 0.11, { ry: quarter }); bob("flamingo.float", ...px(0.49, 0.95), 0.09, 0.6); }
-    } else if (land) {
-      palm("palm.b", -0.9, 0.16, 0.10, 1); palm("palm.a", 0.93, 0.2, 0.09, 2.4); palm("palm.a", 0.56, 0.33, 0.06, 0.4); palm("palm.b", -0.62, 0.32, 0.06, 2);
-      if (front) sway.push(add("flamingo.a", -0.3, -0.7, 0.085, { ry: 0.7, y: -0.2 }), add("flamingo.b", -0.24, -0.62, 0.085, { ry: -0.9, y: -0.2 }), add("flamingo.a", 0.42, -0.72, 0.085, { ry: -0.6, y: -0.2 }));
-      bob("boat", -0.05, 0.24, 0.09, 1.1); if (front) bob("flamingo.float", -0.42, -0.5, 0.075, 0.5); bob("buoy", 0.2, -0.05, 0.05, 0); bob("boat", 0.62, 0.38, 0.04, -1.2);
-      add("flamingo.neon", -0.86, -0.12, 0.085, { ry: 0.3 + quarter }); add("neon.wave", 0.88, 0.0, 0.055, { ry: -0.3 });
+    const hotel = S.isles.find(o => o.name === "island.b");
+    if (hotel) { const c = Math.cos(hotel.ry), n = Math.sin(hotel.ry), s = hotel.s, car = props.put("car", { x: hotel.x + (1.42 * c + 1.17 * n) * s, y: 0.56 * s, z: hotel.z + (1.17 * c - 1.42 * n) * s, s: 0.5 * s, ry: hotel.ry + 0.84 }); props.turn(car, 0.4); hotel.car = car; }
+    const palm = (n, x, y, w, ry) => { S.sway.push(add(n, x, y, w, { ry })); add("x.sand", x, y, w * 1.05); };
+    const bird = (n, x, y, w, ry) => S.sway.push(add(n, x, y, w, { ry, y: -0.2, bird: true }));
+    // Boats cruise slowly across the bay and turn up again on the other side
+    const boat = (x, y, w, dir) => { const o = add("boat", x, y, w, { ry: dir > 0 ? Math.PI / 2 : -Math.PI / 2 }); o.speed = dir * 0.35 * o.s; o.reach = Math.tan(L.fov / 2) * core.aspect * (L.height - o.z) * 1.15; drift.push(o); };
+    const bob = (n, x, y, w, ry) => drift.push(add(n, x, y, w, { ry }));
+    const sky = (1 - L.horizon) / 2, spot = i => [L.spots[i][0] / core.W, L.spots[i][1] / core.H], half = SIGN / core.H;
+    if (L.row) {
+      boat(0.4, sky + 0.045, 0.035, 1); boat(0.7, sky + 0.1, 0.05, -1); palm("palm.b", 0.025, sky + 0.1, 0.06, 1); palm("palm.a", 0.975, sky + 0.09, 0.055, 2);
+      const gap = (spot(0)[0] + spot(2)[0]) / 2, low = spot(0)[1]; bird("flamingo.a", gap - 0.012, low + half * 0.7, 0.05, 0.6); bird("flamingo.b", gap + 0.022, low + half * 1.15, 0.05, -0.9);
+      add("flamingo.neon", (spot(1)[0] + spot(3)[0]) / 2, spot(1)[1] - 0.035, 0.05, { ry: quarter }); if (!map.finale) { bird("flamingo.a", 0.9, low + half * 0.4, 0.05, -0.7); bob("flamingo.float", 0.84, low + half * 0.9, 0.045, 0.5); }
     } else {
-      palm("palm.b", 0.86, 0.27, 0.16, 1); palm("palm.a", -0.84, 0.13, 0.17, 0.3);
-      if (front) sway.push(add("flamingo.a", 0.34, -0.70, 0.2, { ry: -0.5, y: -0.2 }), add("flamingo.b", 0.6, -0.74, 0.2, { ry: 0.8, y: -0.2 }));
-      sway.push(add("flamingo.a", 0.72, 0.36, 0.09, { ry: 1.2, y: -0.2 }));
-      bob("boat", 0.5, 0.44, 0.1, 1.15); if (front) bob("flamingo.float", -0.12, -0.36, 0.14, 0.6); bob("buoy", -0.05, 0.16, 0.08, 0);
-      add("flamingo.neon", 0.88, -0.14, 0.17, { ry: -0.25 + quarter });
+      boat(0.7, sky + 0.03, 0.08, -1); boat(0.3, sky + 0.012, 0.05, 1); const mid = (spot(0)[1] + spot(3)[1]) / 2;
+      add("flamingo.neon", 0.5, spot(3)[1] + 0.02, 0.12, { ry: quarter }); bird("flamingo.a", 0.5, mid + 0.02, 0.13, 0.5); bird("flamingo.b", 0.545, mid + 0.085, 0.13, -0.9); bob("flamingo.float", 0.5, spot(0)[1] + 0.03, 0.09, 0.6);
     }
-    const far = 330, wide = 2 * far * Math.tan(L.fov / 2) * core.aspect; const sk = L.snug ? (L.row ? 3.6 : 3) : land ? 5.4 : Math.max(3.6, wide / 40);
-    core.skyline(-far, sk, 0, wide > 700 ? 5 : 3);
-    drive.o = null; coast = { z: -far + 12, s: sk * 0.95, half: wide / 2 }; drive.wait = Math.max(drive.wait, 3); core.traffic(0, coast.z, coast.s, coast.half, true);
-    beams.forEach((b, i) => { b.position.set(wide * (-0.36 + i * 0.24), 2, -far - 14); b.scaling.set(16, land ? 130 : 105, 1); });
-    stand(here); under.scaling.setAll(1);
+    const wide = 2 * FAR * Math.tan(L.fov / 2) * core.aspect, sk = L.row ? 4.6 : 3.6;
+    town3 = core.skyline(-FAR, sk, X, wide > 560 ? 5 : 3); for (const o of town3) o.dx = o.x - X;
+    hoop.o = props.put("x.hoop", { x: X, z: -10, s: 0.001 });
+    drive.o = null; S.coast = { z: -FAR + 12, s: sk * 0.95, half: Math.max(wide / 2, 120) }; drive.wait = Math.max(drive.wait, 3); core.traffic(0, S.coast.z, S.coast.s, S.coast.half, true, X);
+    beams.forEach((b, i) => { b.dx = wide * (-0.36 + i * 0.24); b.position.set(X + b.dx, 2, -FAR - 14); b.scaling.set(16, L.row ? 130 : 105, 1); });
+    rider.start(S.here, mode === "play", { snap: true, face: yawTo(S.here) });
   }
-  function stand(isl) { // Kroko at the front of an island
-    const left = isl.prop.b.name === "island.b" ? -0.35 : 0;
-    kroko.s = isl.s * 1.55; kroko.x = isl.x + (Math.sin(isl.ry) * 1.6 + left) * isl.s; kroko.z = isl.z + Math.cos(isl.ry) * 1.6 * isl.s; kroko.y = 0.5 * isl.s; kroko.yaw = clamp(-isl.x * 0.02, -0.4, 0.4); kroko.roll = kroko.pitch = 0;
-    kroko.board(false); core.boat.wake = 0; core.accent.light.position.set(kroko.x + isl.s, 3 * isl.s, kroko.z + 3 * isl.s); core.accent.color = rgb(isl.gold ? NEON.gold : NEON.turquoise); core.accent.power = 0.35;
+
+  function stand(isl) { // on land, only outside a level: Kroko at the front of an island
+    rider.reset(); trail.reset();
+    const left = isl.name === "island.b" ? -0.35 : 0, s = isl.s;
+    Object.assign(kroko, { s: s * 1.55, x: isl.x + (Math.sin(isl.ry) * 1.6 + left) * s, y: 0.5 * s, z: isl.z + Math.cos(isl.ry) * 1.6 * s, yaw: clamp(-(isl.x - S.ox) * 0.02, -0.4, 0.4), roll: 0, pitch: 0 });
+    kroko.board(false); core.boat.wake = 0; core.accent.light.position.set(kroko.x + s, 3 * s, kroko.z + 3 * s);
   }
-  function anchors(visible = true) {
-    if (!map || !map.onAnchors) return; core.aim();
-    const list = isles.filter(s => !s.fin || map.finaleHere).map(s => { const p = { ...core.project(s.x, 0, s.z + 3.35 * s.s), x: core.project(s.x, 0, s.z).x }, a = core.project(s.x - 3 * s.s, 0, s.z), b = core.project(s.x + 3 * s.s, 0, s.z); return { id: s.id, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, visible: visible && p.front, width: Math.round(b.x - a.x) }; });
-    const k = JSON.stringify(list); if (k !== lastAnchors) { lastAnchors = k; map.onAnchors(list); }
+
+  // Everything between the camera and Kroko dives under water while he is in focus
+  function dive() {
+    for (const o of S.isles) if (o !== S.here && o.z > S.here.z + 0.6 * S.here.s) { o.prop.y = -9 * o.s * sink; props.set(o.prop); o.shallow.p = 0.9 * (1 - sink); columns[o.i % 5].fx.hide = sink > 0.05; if (o.car) { o.car.y = 0.56 * o.s - 9 * o.s * sink; props.set(o.car); props.turn(o.car, 0.4); } const g = core.glints.find(g => g.isl === o); if (g) g.live = sink > 0.05, g.p = sink > 0.05 ? 0 : o.gold ? 0.75 : 0.42; }
+    for (const o of loose) if (o.z > kroko.z - 0.4 * kroko.s) { o.dive = -7 * o.s * sink; props.set(Object.assign(o, { y: o.y0 + o.dive })); }
   }
+
+  // ------------------------------------------------------------ camera
+  const mapPose = () => { const L = layout, p = Math.atan(L.horizon * Math.tan(L.fov / 2)); return { eye: V(S.ox, L.height, 0), at: V(S.ox, L.height - Math.sin(p) * 50, -Math.cos(p) * 50), fov: L.fov, sx: 0, sy: 0, roll: 0 }; };
+  // Pixels per body unit during a stunt, so that the whole jump stays inside the window and beside the board
+  const roomFor = (r, jump) => Math.min(r.height / 2.42, (r.y + r.height - 10) / (jump + 2.25), (r.width / 2 + 30) / 1.3);
+  // Kroko fills the given rectangle: the whole figure when there is room, head and shoulders in a small one
+  function focusPose(k = kroko, { az = 0, el = 0.1 } = {}) {
+    const W = core.W, H = core.H, g = figureOf && figureOf(), r = g && g.height > 8 && g.width > 8 ? g : { x: W * 0.3, y: H * 0.08, width: W * 0.4, height: H * 0.28 };
+    const full = clamp((r.height - 130) / 110), z = k.zoom || 0, tall = z ? r.height / roomFor(r, k.jump) : 0, h = mix(mix(1.0, 2.42, full), tall, z), cy = mix(mix(1.62, 1.12, full), tall / 2 - 0.12, z), fov = 0.62, t = 2 * Math.tan(fov / 2), D = k.s * Math.max(h * H / (t * r.height), mix(k.wide || 1.55, 0.01, z) * H / (t * r.width));
+    const at = V(k.x, k.y + cy * k.s, k.z);
+    return { eye: V(at.x + Math.sin(az) * Math.cos(el) * D, at.y + Math.sin(el) * D, at.z + Math.cos(az) * Math.cos(el) * D), at, fov, sx: (r.x + r.width / 2) / W * 2 - 1, sy: 1 - (r.y + r.height / 2) / H * 2, roll: 0 };
+  }
+  const mapStyle = () => core.setLook(lookOf(map.theme), mode === "hidden" ? 0 : 0.7);
+  const now = () => ({ eye: rig.eye.clone(), at: rig.at.clone(), fov: rig.fov, sx: rig.shiftX, sy: rig.shiftY, roll: rig.roll });
+  const apply = p => { rig.eye.copyFrom(p.eye); rig.at.copyFrom(p.at); rig.fov = p.fov; rig.shiftX = p.sx || 0; rig.shiftY = p.sy || 0; rig.roll = p.roll || 0; };
+  /** Moves to a pose that is computed anew in every frame. style: "glide", "follow" (swings along with Kroko) or "sky" (over the sky). */
+  function fly(goal, dur, { style = "glide", done } = {}) {
+    camGoal = goal; if (cam) { const c = cam; cam = null; c.done && c.done(); }
+    if (!dur || calm) { cam = null; apply(goal()); done && done(); return; }
+    cam = { from: now(), t: 0, dur, style, done, side: Math.sign((spots[S.here?.id]?.x ?? 0) - rig.eye.x) || 1 };
+  }
+  const mixV = (a, b, t) => V(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t));
+  function moveCamera(dt) {
+    if (!camGoal) return; const g = camGoal();
+    if (cam) {
+      const c = cam, u = clamp((c.t += dt) / c.dur), f = c.from, e = c.style === "in" ? u * u : c.style === "out" ? 1 - (1 - u) ** 2.2 : u * u * u * (u * (u * 6 - 15) + 10), p = { eye: mixV(f.eye, g.eye, e), at: mixV(f.at, g.at, e), fov: mix(f.fov, g.fov, e), sx: mix(f.sx, g.sx, e), sy: mix(f.sy, g.sy, e), roll: mix(f.roll, g.roll, e) };
+      const hump = Math.sin(Math.PI * e);
+      if (c.style === "follow") { // looks after the surfer, dips towards the water, leans into the turn
+        const k = V(kroko.x, kroko.y + kroko.s, kroko.z), look = ease(u / 0.3) * (1 - ease((u - 0.55) / 0.45)); p.at = mixV(p.at, k, look * 0.75); p.eye.y -= hump * Math.min(3.2, p.eye.y * 0.32); p.eye.x += hump * c.side * 2.2; p.roll += Math.sin(Math.PI * 2 * Math.min(1, u * 1.05)) * -0.085 * c.side; p.fov += hump * 0.12;
+      } else if (c.style === "pan") { p.roll += Math.sin(Math.PI * 2 * e) * -0.05 * c.side; p.eye.y -= hump * 2.4; p.at.y -= hump * 2; }
+      else if (c.style === "sky") { const up = Math.sin(Math.PI * u) ** 0.8; p.at.y += up * 95; }
+      apply(p); if (c.at && u >= c.at.u) { const f2 = c.at.run; c.at = null; f2(); }
+      if (u >= 1 && cam === c) { cam = null; c.done && c.done(); }
+    } else { // gentle catch-up when the free rectangle changes
+      const f = calm ? 1 : 1 - Math.exp(-dt * 9), c = now(); apply({ eye: mixV(c.eye, g.eye, f), at: mixV(c.at, g.at, f), fov: mix(c.fov, g.fov, f), sx: mix(c.sx, g.sx, f), sy: mix(c.sy, g.sy, f), roll: mix(c.roll, g.roll || 0, f) });
+      if (Math.abs(c.sy - g.sy) > 0.004 || Math.abs(c.sx - g.sx) > 0.004) restless = Math.max(restless, 0.2);
+    }
+  }
+  // Breathing and a little parallax from the pointer; applied after everything else and never stored
+  function sway3d(dt) {
+    if (calm) return null; const f = 1 - Math.exp(-dt * 3); pointer.sx += (pointer.x - pointer.sx) * f; pointer.sy += (pointer.y - pointer.sy) * f;
+    const k = mode === "surf" ? 0 : mode === "party" ? 0.35 : mode === "play" ? 0.25 : 1, D = Vector3.Distance(rig.eye, rig.at) * 0.012 * k, x = (pointer.sx * 1.6 + Math.sin(core.time * 0.31) * 0.5) * D, y = (-pointer.sy * 0.7 + Math.sin(core.time * 0.43 + 1) * 0.35) * D, keep = rig.eye.clone();
+    rig.eye.x += core.right.x * x; rig.eye.z += core.right.z * x; rig.eye.y = Math.max(0.35, rig.eye.y + y); return keep;
+  }
+
+  // ------------------------------------------------------------ what the app is told
+  function anchors(visible) {
+    if (!map || !map.onAnchors) return; const keep = now(); apply(mapPose()); core.aim();
+    const list = S.isles.filter(s => !s.fin || map.finale).map(s => { const p = core.project(s.x, 0, s.z + 3.3 * s.s), c = core.project(s.x, 0, s.z), b = core.project(s.x + 3 * s.s, 0, s.z); return { id: s.id, x: Math.round(c.x * 10) / 10, y: Math.round(p.y * 10) / 10, visible: visible && p.front, width: Math.round((b.x - c.x) * 2) }; });
+    apply(keep); const k = JSON.stringify(list); if (k !== lastAnchors) { lastAnchors = k; map.onAnchors(list); }
+  }
+  function tellHead() {
+    if (!onHead || rider.act) return; const top = core.project(kroko.x, kroko.y + 2.12 * kroko.s, kroko.z), foot = core.project(kroko.x, kroko.y, kroko.z), h = { x: Math.round(top.x), y: Math.round(top.y), height: Math.round(foot.y - top.y), still: !cam && !trip && !pan && mode !== "surf" }, k = `${h.x},${h.y},${h.still}`;
+    if (k !== lastHead) { lastHead = k; onHead(h); }
+  }
+
+  function tellWorlds() { if (!onWorlds) return; const list = worlds.marks(), k = JSON.stringify(list); if (k !== lastMarks) { lastMarks = k; onWorlds(list); } }
 
   // ------------------------------------------------------------ mode changes
-  const settle = () => { if (trip) { const r = trip.done; trip = null; r(); } if (party) { const r = party.done; party = null; core.resetLights(); r(); } clear.forEach(f => f()); clear = []; };
+  const release = () => { const list = pending; pending = []; list.forEach(f => f()); };
   function enter(m) {
-    settle(); if (surf) { surf.close(); surf = null; } dark(); trail.reset(); kroko.board(false); kroko.speed = calm ? 0.6 : 1; rig.shiftX = rig.shiftY = rig.roll = rig.shake = 0; core.scroll = 0; core.accent.power = 0; core.boat.wake = 0; core.dim = 1; kroko.roll = kroko.pitch = 0;
-    for (const r of core.ripples) r.p = 0;
-    mode = m; camT = 1; canvas.style.visibility = m === "hidden" ? "hidden" : ""; wake();
+    if (cam) { const c = cam; cam = null; c.done && c.done(); } if (trip) { const t = trip; trip = null; t.done && t.done(); } release();
+    if (mode === "worlds" && m !== "worlds") { worlds.stop(); onWorlds = null; core.grid = 0; } core.shallows = m === "map" || m === "play" ? core.shallows : [];
+    if (surf) { surf.close(); surf = null; rig.shake = 0; core.bars = core.grid = 0; } if (party.state) { party.stop(); core.resetLights(); }
+    rider.stop(); pan = null; intro = null; hold = 0; kroko.speed = calm ? 0.6 : 1; core.scroll = 0; core.accent.power = 0; core.boat.wake = 0; core.dim = 1; lightTown(1); mode = m; restless = 2.5; canvas.style.visibility = m === "hidden" ? "hidden" : ""; wake();
   }
 
-  // ------------------------------------------------------------ per-mode updates
-  function tickMap(dt) {
-    const t = core.time, m = calm ? 0 : 1;
-    for (const o of sway) { o.rz = Math.sin(t * 0.8 + o.ph) * 0.035 * m; o.rx = Math.sin(t * 0.55 + o.ph * 2) * 0.02 * m; props.set(o); }
-    for (const o of bobbing) { o.y = Math.sin(t * 1.1 + o.ph) * 0.05 * o.s * m; o.rz = Math.sin(t * 0.9 + o.ph) * 0.05 * m; props.set(o); }
-    const pulse = 0.5 + 0.5 * Math.sin(t * 2.2) * m;
-    for (const s of isles) if (s.tube) s.tube.gain = s === here ? 0.85 + 0.35 * pulse : s.gold ? 0.75 + 0.3 * (0.5 + 0.5 * Math.sin(t * 1.5 + s.i) * m) : 0.6;
-    // Current island: a pool of light on the water around it
-    pool.position.set(here.x, 0.03, here.z); pool.scaling.setAll(here.s * (4.9 + 0.12 * pulse)); pool.fx.c = rgb(here.gold ? NEON.gold : NEON.turquoise); pool.fx.a = mode === "map" ? (0.5 + 0.22 * pulse) * core.boot : 0;
-    beams.forEach((b, i) => { b.rotation.z = Math.sin(t * (0.16 + i * 0.03) * m + i * 1.9) * 0.5; b.fx.a = party ? 0.17 * ease(party.t) : i % 3 ? 0 : 0.07 * core.boot; });
-    if (!party) core.traffic(dt, coast.z, coast.s, coast.half);
-    for (const s of isles) if (s.gold) { columns[s.i % 5].fx.a = (0.42 + 0.14 * Math.sin(t * 1.5 + s.i) * m) * core.boot; if (m && Math.random() < dt * 2.2) core.spark(s.x + rand(-2.4, 2.4) * s.s, 0.6 * s.s, s.z + rand(-2, 2) * s.s, 0, 0.9 * s.s, 0, rgb(NEON.gold), 2.2, 0.1 * s.s); }
-    under.position.set(kroko.x, kroko.y + 0.04, kroko.z); under.scaling.setAll(1.25 * kroko.s); under.fx.a = trip ? 0 : 0.4 * core.boot;
-    if (trip) {
-      trip.t += dt; const u = clamp(trip.t / trip.dur), e = ease(u), a = trip.from, b = trip.to, q = 1 - e;
-      const x = q * q * a.x + 2 * q * e * trip.mid.x + e * e * b.x, z = q * q * a.z + 2 * q * e * trip.mid.z + e * e * b.z, dx = x - kroko.x, dz = z - kroko.z;
-      const hop = Math.max(0, 1 - Math.min(u, 1 - u) / 0.13), jump = Math.sin(clamp(Math.min(u, 1 - u) / 0.13) * Math.PI) * 0.7;
-      kroko.s = mix(a.s, b.s, e); kroko.x = x; kroko.z = z; kroko.y = kroko.s * (mix(0.03, 0.42, hop) + jump * 0.35);
-      if (Math.hypot(dx, dz) > 1e-4) { const want = Math.atan2(dx, dz); let d = want - trip.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); trip.yaw += d * Math.min(1, dt * 10); kroko.roll = clamp(-d * 0.8, -0.35, 0.35); core.boat.dx = Math.sin(trip.yaw); core.boat.dz = Math.cos(trip.yaw); }
-      kroko.yaw = trip.yaw - kroko.side; kroko.pitch = kroko.roll; kroko.roll = 0; core.boat.x = x; core.boat.z = z; core.boat.wake = hop > 0.2 ? 0 : 0.9; trail.point(x, 0.12 * kroko.s, z, 0.8, 0.28 * kroko.s);
-      if (hop < 0.3) core.burst(2, () => [x, 0.1, z, rand(-1.6, 1.6) * kroko.s, rand(1, 2.6) * kroko.s, rand(-1.6, 1.6) * kroko.s, [0.55, 0.9, 1], 0.6, 0.16 * kroko.s, 5 * kroko.s]);
-      if (u >= 1) { const r = trip.done; here = trip.isl; trip = null; stand(here); kroko.play("wave"); if (!calm) core.wave(here.x, here.z, here.gold ? NEON.gold : NEON.turquoise, 0.5, 5 * here.s, 1.3); r(); }
-    } else trail.fade(dt);
-    if (camT < 1) { camT = Math.min(1, camT + dt / 0.9); const c = mapCamera(), e = ease(camT); Vector3.LerpToRef(camFrom.eye, c.eye, e, rig.eye); Vector3.LerpToRef(camFrom.at, c.at, e, rig.at); rig.fov = mix(camFrom.fov, c.fov, e); if (camT >= 1) anchors(); }
+  /** Kroko rides his board to an island. */
+  function ride(isl, dur, done) {
+    const close = mode === "play", a = { x: kroko.x, z: kroko.z, s: kroko.s }, yaw = kroko.yaw + kroko.side, b = rider.home(isl, close, yawTo(isl)); S.here = isl; const d = Math.hypot(b.x - a.x, b.z - a.z);
+    if (calm || d < 4.5 * isl.s) { rider.start(isl, close, { face: yawTo(isl) }); done && done(); return false; }
+    rider.stop(); kroko.board(true); kroko.play("surf", { fade: 0.15 }); trail.reset(); const side = b.x > a.x ? 1 : -1, near = Math.max(a.z, b.z);
+    trip = { isl, from: a, to: b, mid: { x: (a.x + b.x) / 2 + side * d * 0.12, z: mix((a.z + b.z) / 2, near, 0.75) + 1.2 * a.s }, t: 0, dur: dur || clamp(0.95 + d / 160, 1, 1.5), yaw, done }; return true;
+  }
+  function tickRide(dt) {
+    const T = trip; T.t += dt; const u = clamp(T.t / T.dur), e = ease(u), a = T.from, b = T.to, q = 1 - e; let x = q * q * a.x + 2 * q * e * T.mid.x + e * e * b.x; const z = q * q * a.z + 2 * q * e * T.mid.z + e * e * b.z;
+    if (pan) x = rig.eye.x + mix(a.x - pan.from, b.x - S.ox, e); // stays in the picture while the camera pans
+    const dx = x - kroko.x, dz = z - kroko.z;
+    kroko.s = mix(a.s, b.s, e); kroko.x = x; kroko.z = z; kroko.y = kroko.s * (0.04 + Math.sin(core.time * 7) * 0.02);
+    if (Math.hypot(dx, dz) > 1e-4) { const want = Math.atan2(dx, dz); let d = want - T.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); T.yaw += d * Math.min(1, dt * 10); kroko.pitch = clamp(-d * 0.8, -0.35, 0.35); core.boat.dx = Math.sin(T.yaw); core.boat.dz = Math.cos(T.yaw); }
+    kroko.yaw = T.yaw - kroko.side; kroko.roll = 0; core.boat.x = x; core.boat.z = z; core.boat.wake = 0.9; trail.point(x, 0.12 * kroko.s, z, 0.8, 0.28 * kroko.s);
+    core.burst(3, () => [x, 0.1, z, rand(-1.8, 1.8) * kroko.s, rand(1, 3) * kroko.s, rand(-1.8, 1.8) * kroko.s, [0.3, 0.62, 0.8], 0.6, 0.07 * kroko.s, 5 * kroko.s]);
+    if (u >= 1) finishRide();
+  }
+  function finishRide() {
+    const T = trip; trip = null; S.here = T.isl; rider.start(T.isl, mode === "play", { face: yawTo(T.isl) }); land(); T.done && T.done();
+  }
+  const land = () => { const h = S.here; S.beat = Math.max(S.beat, 0.6); core.wave(h.x, h.z, h.gold ? NEON.gold : NEON.turquoise, 0.6, 5 * h.s, 1.3); if (calm) return; core.wave(kroko.x, kroko.z + 2 * h.s, NEON.cyan, 0.4, 3.4 * h.s, 1.5);
+    core.burst(22, () => { const a = rand(0, 6.28); return [kroko.x, 0.2 * h.s, h.z + 2.9 * h.s, Math.cos(a) * 2.4 * h.s, rand(1.5, 4) * h.s, Math.abs(Math.sin(a)) * 1.8 * h.s, [0.6, 0.93, 1], rand(0.5, 0.9), 0.09 * h.s, 7 * h.s]; }); };
+
+  // ------------------------------------------------------------ per-frame updates
+  function tickScene(dt) {
+    const t = core.time, m = calm ? 0 : 1, h = S.here;
+    for (const o of S.isles) if (o.prop.b.kids.length && (m || o.prop.y)) props.live(o.prop, m * t);
+    for (const o of S.sway) { const f = o.fast ? 3 : o.bird ? 0.7 : 0.8; o.rz = Math.sin(t * f + o.ph) * (o.fast ? 0.08 : o.bird ? 0.05 : 0.035) * m; o.rx = Math.sin(t * 0.55 + o.ph * 2) * (o.bird ? 0.06 : 0.02) * m; if (o.fast) o.y = -0.15 * h.s + Math.abs(Math.sin(t * 3 + o.ph)) * 0.12 * h.s * m; props.set(o); }
+    for (const o of drift) { if (o.speed && m) { o.x += o.speed * dt; if (Math.abs(o.x - S.ox) > o.reach && Math.sign(o.x - S.ox) === Math.sign(o.speed)) o.x = S.ox - Math.sign(o.speed) * o.reach; if (Math.random() < dt * 5) core.spark(o.x - Math.sign(o.speed) * 1.6 * o.s, 0.05, o.z, -o.speed * 0.4, 0.35 * o.s, 0, [0.6, 0.9, 1], 0.9, 0.16 * o.s, 0.5 * o.s); } o.y = (o.dive || 0) + Math.sin(t * 1.1 + o.ph) * 0.05 * o.s * m; o.rz = Math.sin(t * 0.9 + o.ph) * 0.05 * m; props.set(o); }
+    // The island answers in the same beat as the board and grows brighter with the streak
+    S.beat = Math.max(0, S.beat - dt * 1.5); const beat = ease(S.beat); glowNow = mix(glowNow, level, 1 - Math.exp(-dt * 3)); const pulse = 0.5 + 0.5 * Math.sin(t * 2.2) * m, play = mode === "play";
+    for (const s of S.isles) for (const u of s.tubes) u.gain = (u === flick?.t ? flick.k : 1) * (s === h ? (u.ring ? 0.85 + (play ? 0 : 0.35) * pulse : 0.88) + glowNow * 0.11 + beat * 0.35 : s.gold && u.ring ? 0.75 + 0.3 * (0.5 + 0.5 * Math.sin(t * 1.5 + s.i) * m) : u.ring ? 0.62 : 0.85);
+    // Now and then one tube somewhere falters for a moment
+    if (m) { flickAt -= dt; if (flickAt < 0 && !flick) { const s = S.isles[Math.floor(Math.random() * S.isles.length)], l = s.tubes; flick = l.length && s !== h ? { t: l[Math.floor(Math.random() * l.length)], u: 0, k: 1 } : null; flickAt = rand(12, 26); } if (flick) { flick.u += dt; flick.k = flick.u < 0.12 ? 0.3 : flick.u < 0.42 ? 1 : flick.u < 0.5 ? 0.45 : 1; if (flick.u > 0.7) flick = null; } }
+    const show = party.state && !party.state.hold ? 1 : 0; core.bars = mix(core.bars, show, 1 - Math.exp(-dt * 2.5)); core.grid = mix(core.grid, show * 0.7, 1 - Math.exp(-dt * 2.5));
+    const gold = h.gold || (play && level > 1), hue = rgb(gold ? NEON.gold : NEON.main);
+    pool.position.set(h.x, 0.03, h.z); pool.scaling.setAll(h.s * (4.9 + 0.12 * pulse + beat * 0.6)); pool.fx.c = hue; pool.fx.a = party.state || intro ? 0 : ((mode === "map" ? 0.5 + 0.22 * pulse : 0.2 + glowNow * 0.1) + beat * 0.5) * core.boot;
+    crown.position.set(h.x, -4 * h.s, h.z - 2.8 * h.s); crown.scaling.set((11 + glowNow * 1.5) * h.s, (12 + glowNow * 1.5) * h.s, 1); crown.fx.c = hue; crown.fx.a = play ? glowNow * 0.1 + beat * 0.16 * (level ? 1 : 0.4) : 0;
+    if (play && level && m && Math.random() < dt * level * 3) core.spark(h.x + rand(-2.8, 2.8) * h.s, 0.5 * h.s, h.z + rand(-2.5, 0.5) * h.s, 0, rand(0.6, 1.2) * h.s, 0, hue, 2, 0.08 * h.s);
+    const cx = pan ? rig.eye.x : S.ox; if (pan) { for (const o of town3) { o.x = cx + o.dx; props.set(o); } drive.road.x = cx; props.set(drive.road); }
+    beams.forEach((b, i) => { b.position.x = cx + b.dx; b.rotation.z = Math.sin(t * (0.16 + i * 0.03) * m + i * 1.9) * 0.5; b.fx.a = i % 3 ? 0 : 0.07 * core.boot; });
+    if (!(party.state && party.state.big)) core.traffic(dt, S.coast.z, S.coast.s, S.coast.half, false, cx);
+    for (const s of S.isles) if (s.gold) { const c = columns[s.i % 5]; c.fx.a = c.fx.hide || party.state ? 0 : (0.26 + 0.08 * Math.sin(t * 1.5 + s.i) * m) * core.boot * (play && s === h ? 0.5 : 1); if (m && Math.random() < dt * 2.2) core.spark(s.x + rand(-2.4, 2.4) * s.s, 0.6 * s.s, s.z + rand(-2, 2) * s.s, 0, 0.9 * s.s, 0, rgb(NEON.gold), 2.2, 0.1 * s.s); }
+    under.position.set(kroko.x, kroko.y + 0.04, kroko.z); under.scaling.setAll(1.25 * kroko.s); under.fx.a = trip || party.state || intro ? 0 : 0.35 * core.boot;
+    core.accent.color = hue; core.accent.power = intro ? 0.3 : 0.32 + glowNow * 0.13 + beat * 0.5;
+    if (Math.abs(sink - sinkGoal) > 0.001) { sink = calm ? sinkGoal : clamp(sink + Math.sign(sinkGoal - sink) * dt * 1.7); dive(); restless = Math.max(restless, 0.3); }
+    if (trip) tickRide(dt); else if (!intro && !rider.on) trail.fade(dt);
+    if (!trip && !intro) rider.tick(dt, restless > 0);
   }
 
-  function buildPlay() {
-    props.clear(); sway = []; bobbing = []; dark(); layout = null; core.sun.r = 0.1 * core.P.sunScale; core.sun.dir.set(core.aspect < 1 ? 0.22 : 0.42, 0.05, -1).normalize();
-    core.dim = 0.86; props.put("x.pad", { x: 0, s: 1 }); core.skyline(-330, 5, 30, 3);
-    for (const [n, x, z, s, ry] of [["palm.a", -7.5, -12, 1.5, 0.4], ["palm.b", 9, -17, 1.6, 2], ["palm.b", -13, -24, 1.7, 1]]) { sway.push(props.put(n, { x, z, s, ry, ph: x })); props.put("x.sand", { x, z, s: s * 1.2 }); }
-    sway.push(props.put("flamingo.a", { x: 5.4, y: -0.3, z: -7, s: 1.1, ry: -0.8, ph: 3 }));
-    core.glints = [{ x: 0, y: 0.6, z: 1.6, c: rgb(NEON.turquoise), p: 0.3, size: 1.3 }];
-    Object.assign(kroko, { x: 0, y: 0.16, z: 0.1, s: 1, yaw: 0, roll: 0, pitch: 0 });
-    core.accent.light.position.set(2.2, 2.6, 3.4); core.accent.color = rgb(NEON.turquoise); core.accent.power = 0.3; frame(rect);
-  }
-  function frame(r) { // camera so that Kroko fills the slot
-    const b = r && r.height > 0 ? r : { x: core.W * 0.3, y: core.H * 0.1, width: core.W * 0.4, height: core.H * 0.3 }, x = b.x ?? b.left, y = b.y ?? b.top;
-    rig.fov = 0.62; const t = 2 * Math.tan(rig.fov / 2), D = Math.max(2.4 * core.H / (t * b.height), 2.0 * core.H / (t * b.width));
-    rig.at.set(0, 1.2, 0); rig.eye.set(0, 1.2 + D * 0.1, D); rig.roll = 0; rig.shiftX = (x + b.width / 2) / core.W * 2 - 1; rig.shiftY = 1 - (y + b.height / 2) / core.H * 2;
-  }
-  function tickPlay() {
-    const t = core.time, m = calm ? 0 : 1; for (const o of sway) { o.rz = Math.sin(t * 0.7 + o.ph) * 0.03 * m; props.set(o); }
-    for (const u of tubesOf("x.pad")) u.gain = 0.7 + 0.1 * Math.sin(t * 1.2) * m;
-  }
-
-  const SONG = [NEON.turquoise, NEON.orange, NEON.cyan, NEON.gold, NEON.turquoise, NEON.pink].map(rgb);
-  function rocket(x, y, z, c, size) { // calm bloom: one soft burst that rains down
-    const g = { x, y, z, c, p: 0, size: 26, live: true, t: 0 }; core.glints.push(g); party.lights.push(g);
-    core.burst(46, (i, n) => { const a = i * 2.39996, h = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - h * h), v = size * rand(0.9, 1.05); return [x, y, z, Math.cos(a) * r * v, h * v, Math.sin(a) * r * v, i % 4 ? c : [1, 0.92, 0.75], rand(1.5, 2.3), size * 0.11, size * 0.16, 1]; });
-  }
-  const shot = [[2, 1.9, 10.5, 1.3, 1.1], [-3.4, 2.6, 8.6, 1.5, 1.1], [0.6, 2.2, 7.6, 1.45, 1]]; // eye x, y, z, target y, fov factor
-  function startParty(kind, done) {
-    buildMap(false); const big = kind === "world"; const isl = big ? isles[isles.length - 1] : here;
-    here = isl; stand(isl); setCam(mapCamera());
-    const s = isl.s, P = party = { kind, big, isl, t: 0, dur: calm ? 2.6 : big ? 8 : 5, done, lights: [], coins: [], next: big ? 2.9 : 0.7, opened: false, poured: 0, from: { eye: rig.eye.clone(), at: rig.at.clone(), fov: rig.fov } };
-    const side = big ? 0 : 1.25; P.cx = isl.x + (big ? 1.5 : side) * s; P.cz = isl.z + (big ? 1.1 : 1.25) * s; kroko.x = isl.x - (big ? 0.9 : 0.85) * s; kroko.z = isl.z + 1.5 * s; kroko.yaw = big ? 0.1 : 0.55; kroko.s = s * 1.3;
-    P.chest = props.put("chest", { x: P.cx, y: 0.5 * s, z: P.cz, s: s * (big ? 0.8 : 0.95), ry: -0.25 }); props.turn(P.chest, 0);
-    P.sink = isles.filter(o => o !== isl && o.z > isl.z + s);  // would stand between camera and chest
-    if (big) { P.cup = props.put("trophy", { x: isl.x + 0.35 * s, y: 0.5 * s, z: isl.z + 0.4 * s, s: 0.001 }); for (const [x, z, r, n] of [[-3.3, 2.2, 0.6, "flamingo.a"], [3.4, 2, -0.6, "flamingo.b"], [-4.2, 0.6, 0.9, "flamingo.b"], [4.3, 0.3, -0.9, "flamingo.a"]]) sway.push(props.put(n, { x: isl.x + x * s, y: -0.15 * s, z: isl.z + z * s, s: s * 0.9, ry: r, ph: x, fast: true })); }
-    if (big) { props.put("x.road", { x: isl.x, y: 0.1 * s, z: isl.z + 4.5 * s, s: s * 0.85, sx: 60 }); P.car = props.put("car", { x: isl.x - 16 * s, y: 0.1 * s, z: isl.z + 4.2 * s, s: s * 0.72, ry: Math.PI / 2 }); }
-    else P.ball = props.put("x.disco", { x: isl.x, y: 9 * s, z: isl.z + 0.4 * s, s: s * 0.8 });
-    kroko.play("wave");
-  }
-  function tickParty(dt) {
-    const P = party, s = P.isl.s, u = P.t += dt, m = calm ? 0 : 1, open = ease((u - (calm ? 0.2 : 1.1)) / 0.7), on = ease((u - 1.3) / 1);
-    tickMap(dt); if (party !== P) return; under.fx.a = 0;
-    for (const o of sway) if (o.fast) { o.rz = Math.sin(core.time * 3 + o.ph) * 0.08 * m; o.y = -0.15 * s + Math.abs(Math.sin(core.time * 3 + o.ph)) * 0.12 * s * m; props.set(o); }
-    // Camera: glides from the overview to the chest, then keeps drifting slowly
-    const wide = core.aspect < 1 ? 1.75 : P.big ? 1.4 : 1, k = calm ? 1 : ease(u / 1.7), drift = calm ? 0 : Math.sin((u - 1.6) * 0.45) * 0.9 * ease((u - 1.6) / 2);
-    const eye = new Vector3(P.isl.x + (1.1 + drift) * s, (P.big ? 2.3 : 2.5) * s, P.isl.z + (1.4 + 7.4 * wide) * s), at = new Vector3(P.isl.x + 0.15 * s, (P.big ? 2.9 : 2.0) * s, P.isl.z);
-    Vector3.LerpToRef(P.from.eye, eye, k, rig.eye); Vector3.LerpToRef(P.from.at, at, k, rig.at); rig.fov = mix(P.from.fov, core.aspect < 1 ? 0.86 : 0.78, k);
-    props.turn(P.chest, -1.25 * open);
-    if (open > 0.05 && !P.opened) { P.opened = true; kroko.play(P.big ? "cheer3" : "open", { then: "dance" }); if (m) core.wave(P.cx, P.cz, NEON.gold, 0.7, 6 * s, 1.6); }
-    if (u < 1) for (const o of P.sink) { const y = -9 * o.s * ease(u / 0.9); o.prop.y = y; o.gold = false; columns[o.i % 5].fx.a = 0; props.set(o.prop); const g = core.glints.find(g => g.isl === o); if (g) g.p = 0; }
-    // Coins leap out of the chest, land and stay
-    const limit = Math.round((P.big ? 26 : 18) * (0.4 + 0.6 * core.q.sparks));
-    if (open > 0.4 && P.poured < limit && u > P.next2 || (calm && !P.poured && open > 0.4)) { for (let i = 0; i < (calm ? 8 : 2); i++) { P.poured++; P.coins.push({ o: props.put("coin", { x: P.cx, y: 1.1 * s, z: P.cz, s: s * 0.42 }), vx: rand(-1.9, 1.7) * s, vy: rand(4.4, 6.6) * s, vz: rand(0.1, 1.9) * s, r: rand(3, 8) }); } P.next2 = u + 0.07; }
-    if (P.next2 === undefined) P.next2 = 0;
-    for (const c of P.coins) { const o = c.o; if (c.down) continue; c.vy -= 11 * s * dt; o.x += c.vx * dt; o.y += c.vy * dt; o.z += c.vz * dt; o.ry = (o.ry || 0) + c.r * dt; const floor = Math.hypot(o.x - P.isl.x, o.z - P.isl.z) < 2.9 * s ? 0.5 * s : -1 * s; if (o.y < floor && c.vy < 0) { if (c.vy < -2.6 * s && floor > 0) { o.y = floor; c.vy *= -0.38; c.vx *= 0.6; c.vz *= 0.6; } else { c.down = true; o.rx = floor > 0 ? 1.5 : 0; o.y = floor > 0 ? floor + 0.06 * s : -3 * s; } } props.set(o); }
-    // Light from the chest
-    shine.position.set(P.cx, 0.98 * s, P.cz + 0.12 * s); shine.scaling.set(0.55 * s, 3.4 * s, 0.12 * s); shine.fx.a = 0.16 * open * (0.85 + 0.15 * Math.sin(u * 3) * m); aura.position.set(P.cx, -0.4 * s, P.cz + 0.3 * s); aura.scaling.set(3.6 * s, 3.6 * s, 1); aura.fx.a = 0.2 * open;
-    core.accent.light.position.set(P.cx, 2 * s, P.cz + 1.2 * s); core.accent.color = rgb(NEON.gold); core.accent.power = 0.35 + (P.big ? 0.3 : 0.5) * open;
-    if (m && open > 0.3 && Math.random() < dt * 16 * core.q.sparks) core.spark(P.cx + rand(-0.5, 0.5) * s, 1.1 * s, P.cz, rand(-0.4, 0.4) * s, rand(1, 2.4) * s, rand(-0.2, 0.4) * s, rgb(NEON.gold), 1.6, 0.09 * s);
-    if (!P.big) {
-      // Disco: the lamps glide from colour to colour (one change in 1.4 s), spots wander, lasers sweep
-      const b = P.ball; b.y = mix(8.5, 4.15, calm ? 1 : ease(u / 2)) * s; b.ry = u * 0.9 * m; props.set(b);
-      const q = u / 1.4, i = Math.floor(q), f = ease((q - i) * 1.6), mixc = o => [0, 1, 2].map(k => mix(SONG[(i + o) % 6][k], SONG[(i + o + 1) % 6][k], calm ? 0 : f)), L = core.lamps;
-      L.rim.diffuse.set(...mixc(0)); L.rim.intensity = mix(core.P.rimPower, 1.5, on); L.hemi.intensity = mix(core.P.hemi, core.P.hemi * 0.8, on);
-      spotsFx.forEach((d, j) => { const a = u * 0.5 * m + j * 1.047, r = (1.2 + 0.9 * Math.sin(u * 0.4 * m + j * 2)) * s; d.position.set(P.isl.x + Math.cos(a) * r, 0.53 * s, P.isl.z + 0.4 * s + Math.sin(a) * r); d.scaling.setAll(0.62 * s); d.fx.a = 0.5 * on; });
-      lasers.forEach((l, j) => { l.position.set(P.isl.x + (j < 3 ? -2.6 : 2.6) * s, 0.7 * s, P.isl.z - 2.2 * s); l.scaling.set(0.17 * s, 17 * s, 1); l.rotation.z = (j < 3 ? -1 : 1) * (0.18 + (j % 3) * 0.24 + 0.16 * Math.sin(u * (0.9 + j * 0.13) * m + j)); l.fx.a = 0.75 * on; });
-    } else {
-      // The car rolls in, brakes and turns its nose to the audience
-      const a = calm ? 1 : clamp((u - 0.7) / 1.7), run = 1 - (1 - a) ** 2.2, stop = ease((a - 0.75) / 0.25), x = mix(-13, 0.75, run); P.car.x = P.isl.x + x * s; P.car.ry = Math.PI / 2 - 0.42 * stop; P.car.rx = a < 1 ? 0.02 * stop : 0; props.set(P.car); props.turn(P.car, x / 0.25); lightsOn(P.car, 1, 0.5);
-      const up = ease((u - 1.7) / 1.6); P.cup.s = Math.max(0.001, s * 1.35 * up); P.cup.y = (0.5 + 1.5 * up + 0.06 * Math.sin(u * 2) * m) * s; P.cup.ry = u * 0.8 * m; props.set(P.cup);
-      if (m && u > P.next && u < P.dur - 0.9) { P.next = u + rand(0.42, 0.62); const v = new Vector3(rand(-0.75, 0.75), rand(0.16, 0.5), -1), D = 150; rocket(rig.eye.x + v.x * D * Math.min(1, core.aspect) * 0.45, rig.eye.y + v.y * D * (core.aspect < 1 ? 0.95 : 0.6), rig.eye.z - D, SONG[Math.floor(rand(0, 5.4))], rand(17, 25)); }
-      for (const g of P.lights) { g.t += dt; g.p = 1.15 * Math.min(1, g.t / 0.25) * Math.exp(-Math.max(0, g.t - 0.25) * 1.7); }
-      core.glints = core.glints.filter(g => !(g.live && g.t > 2.6));
-      // newest bursts first, so they win one of the limited reflection slots
-      core.glints.sort((a, b) => (b.live ? 1 : 0) - (a.live ? 1 : 0));
-    }
-    if (u >= P.dur) { const r = P.done; P.done = () => {}; r(); }
+  // Opening: low over the water towards the sun, the town lights up, Kroko surfs into the picture and straightens his shades
+  function tickIntro(dt) {
+    const I = intro, u = I.t += dt; lightTown(ease((u - 0.3) / 2.3));
+    if (!I.landed) { const k = ease(clamp((u - 0.7) / 1.9)), g = I.spot, side = (1 - k) * -17, x = g.x + side + Math.sin(k * 6) * 0.5 * (1 - k), z = g.z - (1 - k) * 12; kroko.yaw = 0.35; kroko.pitch = (1 - k) * 0.2; kroko.x = x; kroko.z = z; kroko.y = g.y + Math.sin(core.time * 1.7) * 0.05; Object.assign(core.boat, { x, z, dx: 0.8, dz: 0.6, wake: 0.9 * (1 - k) }); if (k < 0.97) { trail.point(x, 0.1, z, 0.8 * (1 - k * 0.6), 0.3); core.burst(2, () => [x, 0.1, z, rand(-2.5, 0.5), rand(1, 2.8), rand(-1.4, 1.4), [0.55, 0.9, 1], 0.6, 0.16, 5]); } else trail.fade(dt); if (u > 2.7) { I.landed = true; kroko.over("cheer3"); core.wave(g.x, g.z, NEON.turquoise, 0.5, 6, 1.6); } }
+    else { trail.fade(dt); kroko.pitch = 0; core.boat.wake = 0; kroko.y = I.spot.y + Math.sin(core.time * 1.1) * 0.06; kroko.roll = Math.sin(core.time * 0.9) * 0.03; }
   }
 
   // ------------------------------------------------------------ loop
-  function tick(now) {
+  function tick(at) {
     raf = 0; if (!alive || mode === "hidden" || document.hidden || lost) return; raf = requestAnimationFrame(tick);
-    const gap = (now - last) / 1000; if (gap < 1 / 100) return; /* 120 Hz screens render every other frame */ last = now; if (gap > 0.5) core.skipFpsWindow(); else core.watchFps(gap);
+    const gap = (at - last) / 1000; if (gap < 1 / 100) return; /* 120 Hz screens render every other frame */
+    // While the player reads or types nothing big moves: half the frames are enough and save the battery
+    if (board.moved()) restless = Math.max(restless, 0.35);
+    const lazy = mode === "play" && restless <= 0 && !cam && !trip && !intro && !rider.act; if (lazy && gap < 1 / 34) return;
+    last = at; restless -= gap; if (gap > 0.5 || lazy) core.skipFpsWindow(); else core.watchFps(gap);
     step(Math.min(gap, 0.05));
   }
   function step(dt) {
-    if (mode === "surf") surf.update(dt); else if (mode === "party") tickParty(dt); else if (mode === "map") tickMap(dt); else if (mode === "play") tickPlay(dt);
-    kroko.update(dt); core.render(dt);
+    if (mode === "surf") surf.update(dt);
+    else if (mode === "worlds") { worlds.tick(dt); moveCamera(dt); if (!cam) core.aim(); }
+    else {
+      if (fresh && !cam && !trip && !pan && !intro && !rider.act && !party.state) { fresh = false; restless = 1; const at = { x: kroko.x, y: kroko.y, z: kroko.z, yaw: kroko.yaw }; rebuild(); if (rider.on) { Object.assign(kroko, at); rider.start(S.here, mode === "play", { face: yawTo(S.here) }); } }
+      tickScene(dt); if (intro) tickIntro(dt);
+      if (party.state) { const P = party.state, r = party.tick(dt), c = party.camera(P.t), cut = P.shot !== c.shot && P.shot >= 0 && !P.hold; if (P.shot !== c.shot) { P.shot = c.shot; if (cut) { cam = null; apply(shifted(c)); } } camGoal = () => shifted(party.camera(party.state ? party.state.t : 0)); if (!cam && !P.hold) apply(shifted(c)); under.fx.a = pool.fx.a = 0; if (!P.hold && r.u >= (calm ? 2.6 : LENGTH[P.kind]) && !P.over) { P.over = true; release(); } }
+      moveCamera(dt);
+    }
+    const keep = sway3d(dt); kroko.update(dt); board.update(dt, ease(S.beat)); core.render(dt); if (mode === "worlds") tellWorlds(); else tellHead(); const at = kroko.riding ? "surf" : "land"; if (canvas.dataset.kroko !== at) canvas.dataset.kroko = at; if (keep) rig.eye.copyFrom(keep);
   }
+  // Celebrations are centred in the space the app leaves free
+  const shifted = c => { const r = figureOf && figureOf(), k = r && r.height > 60 ? r : { x: 0, y: 0, width: core.W, height: core.H }, sy = 1 - (k.y + k.height / 2) / core.H * 2, sx = (k.x + k.width / 2) / core.W * 2 - 1, far = Math.max(1, 0.72 * core.H / k.height), eye = c.eye.subtract(c.at).scale(far).add(c.at); eye.y = Math.max(0.5, eye.y); return { ...c, eye, sx, sy, roll: c.roll || 0 }; };
   function wake() { if (!raf && alive && mode !== "hidden" && !document.hidden && !lost) { last = performance.now(); core.skipFpsWindow(); raf = requestAnimationFrame(tick); } }
-  const onVis = () => { if (!document.hidden) wake(); };
+  const onVis = () => { if (!document.hidden) wake(); }, onPoint = e => { if (e.pointerType !== "mouse") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; };
   const onSize = () => {
-    if (!alive || !canvas.clientWidth) return; const w = core.W, h = core.H; core.resize(); if (Math.abs(core.W - w) < 1 && Math.abs(core.H - h) < 1) return;
-    if (mode === "map") { const t = trip; trip = null; const goal = t ? t.isl : here; map.current = goal.id; buildMap(); setCam(mapCamera()); camT = 1; anchors(); if (t) t.done(); } else if (mode === "play") frame(rect);
+    if (!alive || !canvas.clientWidth) return; const w = core.W, h = core.H; core.resize(); if (Math.abs(core.W - w) < 1 && Math.abs(core.H - h) < 1) return; restless = 1;
+    if (mode === "worlds") { if (!cam) apply(worlds.pose(worldInset)); tellWorlds(); }
+    rebuild();
   };
-  document.addEventListener("visibilitychange", onVis); const watch = new ResizeObserver(onSize); watch.observe(canvas);
+  const rebuild = () => {
+    if (mode === "map" || mode === "play") { if (trip) finishRide(); pan = null; map.current = S.here.id; const s = sink; buildMap(); sink = s; dive(); if (intro) { intro.spot = floatSpot(); Object.assign(kroko, intro.spot); kroko.board(true); rider.stop(); kroko.play("surf"); } else if (mode === "play" && onLand) { stand(S.here); kroko.play("idle"); turn(); } if (camGoal && !cam) apply(camGoal()); if (mode === "map" && !intro) anchors(!cam); }
+  };
+  document.addEventListener("visibilitychange", onVis); addEventListener("pointermove", onPoint, { passive: true }); const watch = new ResizeObserver(onSize); watch.observe(canvas);
   core.engine.onContextLostObservable.add(() => { lost = true; }); core.engine.onContextRestoredObservable.add(() => { lost = false; core.setQuality(core.level); wake(); });
-
   core.ready(); canvas.style.visibility = "hidden";
 
+  // Three-quarter view, turned towards the board
+  const yawTo = isl => (face === "down" ? -0.45 : -0.38) + isl.ry * 0.5;
+  function turn() { kroko.yaw = (face === "right" ? 0.62 : face === "left" ? -0.62 : 0.38) + S.here.ry * 0.5; }
+  const floatSpot = () => ({ x: S.ox + 2, y: 0.12, z: 34, s: 1.7, yaw: 0.3, roll: 0, pitch: 0 });
+  const isMap = () => mode === "map" || mode === "play" || mode === "party";
+  const defaults = () => { if (!map) map = { subject: "", bay: 0, islands: ["a", "b", "c", "d"].map(id => ({ id })), current: "a", finale: null, inset: {}, theme: themeOf({}) }; };
+
   // ------------------------------------------------------------ public API
-  return {
+  const api = {
+    /** The bay from above. Resolves when the camera has arrived. Another bay of the same subject lies to the side, another subject behind the sky. */
     showMap(o) {
-      const soft = mode === "party" && !calm, from = soft && { eye: rig.eye.clone(), at: rig.at.clone(), fov: rig.fov };
-      if (mode !== "map" || trip) enter("map"); map = { ...o, islands: o.islands || [], finaleHere: !!o.finale, finale: o.finale || { id: "finale", done: false } }; lastAnchors = ""; core.resize(); buildMap();
-      if (soft) { camFrom = from; camT = 0; const c = mapCamera(); setCam(c); anchors(false); } else { setCam(mapCamera()); anchors(); }
-      kroko.play("idle");
+      const before = map, from = mode, wasIntro = !!intro, sunk = sink; restless = 2; onLand = false; const inParty = !!party.state;
+      map = { ...o, islands: o.islands || [], finale: o.finale || null, bay: o.bay || 0, inset: o.inset || {}, theme: o.theme || themeOf({}) };
+      const other = before && isMap() && !wasIntro && before.subject !== map.subject, dir = before && !other ? Math.sign(map.bay - before.bay) : 0, moved = before && !wasIntro && from === "map" && dir;
+      const oldKroko = { x: kroko.x, y: kroko.y, z: kroko.z, s: kroko.s, yaw: kroko.yaw }, old = S.isles.map(s => ({ name: s.name, x: s.x, z: s.z, s: s.prop.s, ry: s.ry }));
+      fetchIslands(map.subject); if (from !== "worlds") enter("map"); core.resize(); lastAnchors = ""; level = 0; streak = 0; figureOf = null; board.tone(NEON.main);
+      return new Promise(resolve => {
+        const arrive = () => { anchors(true); resolve(); };
+        if (from === "worlds") return flyIn(arrive);
+        if (other && !calm && from !== "hidden") { // over the sky into the other subject
+          const start = now(); sinkGoal = 0; camGoal = () => start; cam = { from: start, t: 0, dur: 1.25, style: "sky", side: 1, done: arrive, at: { u: 0.5, run: () => { S.ox = 0; sink = 0; mapStyle(); buildMap(); anchors(false); core.bootT = 0.35; const p = mapPose(); if (cam) cam.from = p; camGoal = mapPose; } } }; return;
+        }
+        if (moved) { S.ox += dir * span(); } else if (dir || other) S.ox = 0;
+        mapStyle(); buildMap(moved && !calm ? old : null); sinkGoal = 0; if (from === "play" && !dir && !other && !calm) { sink = sunk; dive(); } else sink = 0;
+        anchors(false);
+        // From the task, or after another choice, he surfs on from where he is
+        if ((from === "play" || from === "map") && !dir && !other && !wasIntro && !calm) { Object.assign(kroko, oldKroko); ride(S.here, 1); }
+        if (moved && !calm) { const isl = S.here; Object.assign(kroko, oldKroko); ride(isl, 1.15); pan = { from: S.ox - dir * span() }; fly(mapPose, 1.15, { style: "pan", done: () => { pan = null; const r = trip; if (r) finishRide(); buildMap(); arrive(); } }); return; }
+        if (wasIntro && !calm) { Object.assign(kroko, oldKroko); ride(S.here, 1.7); fly(mapPose, 1.8, { style: "follow", done: arrive }); return; }
+        if (from === "hidden" && o.arrive && !calm) { apply({ eye: V(S.ox - 5, 1.5, 62), at: V(S.ox, 5, -60), fov: 0.8 }); fly(mapPose, 1.5, { done: arrive }); core.bootT = 0; intro = null; return; }
+        if (from === "hidden" || inParty || from === "surf" || calm) { fly(mapPose, inParty ? 1.1 : 0, { done: arrive }); if (from === "hidden" || from === "surf") apply(mapPose()); return; }
+        fly(mapPose, from === "play" ? 1.05 : 0.5, { done: arrive });
+      });
     },
-    travel(id) {
-      if (mode !== "map" || !spots[id]) return Promise.resolve(); if (trip) { const r = trip.done; trip = null; r(); }
-      const isl = spots[id]; map.current = id;
-      const a = { x: kroko.x, z: kroko.z, s: kroko.s }; if (isl === here && Math.hypot(a.x - isl.x, a.z - isl.z) < 3 * isl.s) { stand(isl); return Promise.resolve(); }
-      if (calm) { here = isl; stand(isl); return Promise.resolve(); }
-      const yaw = kroko.yaw + kroko.side; here = isl; stand(isl); const b = { x: kroko.x, z: kroko.z, s: kroko.s }, d = Math.hypot(b.x - a.x, b.z - a.z); Object.assign(kroko, { x: a.x, z: a.z, s: a.s, yaw: yaw - kroko.side });
-      kroko.board(true); kroko.play("surf", { fade: 0.15 }); trail.reset();
-      const side = b.x > a.x ? 1 : -1, near = Math.max(a.z, b.z);
-      return new Promise(done => { trip = { isl, from: a, to: b, mid: { x: (a.x + b.x) / 2 + side * d * 0.12, z: mix((a.z + b.z) / 2, near, 0.75) + 1.2 * a.s }, t: 0, dur: clamp(0.95 + d / 160, 1, 1.5), yaw, done }; });
+    /**
+     * The worlds from above. worlds: [{ id, theme, done, soon }]. onAnchors gets [{ id, x, y, near, visible, chosen }] in every changed frame.
+     * showMap() from here flies into the chosen world.
+     */
+    showWorlds(o) {
+      const from = mode, near = from !== "hidden" && from !== "surf" && S.star && !calm ? { ...S.star } : null; worldInset = o.inset || {}; if (near) sinkGoal = 0;
+      const open = () => { onWorlds = o.onAnchors || null; lastMarks = ""; worlds.build(o.worlds.map(w => ({ ...w, emblem: emblem[w.theme?.emblem] })), o.current); };
+      const set = () => { dark(); map && map.onAnchors && anchors(false); enter("worlds"); core.resize(); sink = sinkGoal = 0; rider.reset(); kroko.board(false); kroko.play("idle"); core.sun.r = 0.075; core.sun.dir.set(-0.34, 0.075, -1).normalize(); trail.reset(); open(); core.setLook(LOOKS.voyage, near ? 0.9 : 0); };
+      if (!near) { set(); const p = () => worlds.pose(worldInset); apply(p()); camGoal = p; return Promise.resolve(); }
+      enter("map"); anchors(false); restless = 3; core.setLook(LOOKS.voyage, 1.2);
+      return new Promise(done => fly(() => worlds.match(near.x, near.z, near.s), 0.75, { style: "in", done: () => { if (mode !== "map" || S.star?.x !== near.x) return done(); set(); const w = worlds.chosen; apply(worlds.match(w.x, w.z, 1.5)); fly(() => worlds.pose(worldInset), 0.95, { style: "out", done }); } }));
     },
-    showPlay({ rect: r } = {}) { if (mode !== "play") { enter("play"); } streak = 0; rect = r; core.resize(); buildPlay(); kroko.play("idle"); },
-    setRect(r) { rect = r; if (mode === "play") frame(r); },
-    mood(name, { streak: n } = {}) {
-      if (mode === "hidden" || mode === "surf" || mode === "party") return;
-      streak = name === "correct" || name === "cheer" ? n ?? 0 : 0;
-      kroko.play(name === "cheer" ? ["cheer1", "cheer2", "cheer3"][Math.floor(Math.random() * 3)] : name === "correct" && streak >= 5 ? "cheer2" : name);
-      if ((name === "correct" || name === "cheer") && mode === "play" && !calm) {
-        const hot = streak >= 3; core.wave(0, 0, hot ? NEON.gold : NEON.turquoise, hot ? 0.75 : 0.42, hot ? 9 : 6, hot ? 1.9 : 1.4);
-        if (hot) { const id = setTimeout(() => mode === "play" && core.wave(0, 0, NEON.turquoise, 0.55, 9, 1.8), 380); clear.push(() => clearTimeout(id)); }
-        const c = rgb(hot ? NEON.gold : NEON.turquoise); core.burst(hot ? 26 : 10, () => { const a = rand(0, 6.28); return [Math.cos(a) * 1.5, 0.25, Math.sin(a) * 1.5, Math.cos(a) * 0.3, rand(0.9, hot ? 2.6 : 1.6), Math.sin(a) * 0.3, c, rand(0.9, 1.6), 0.085]; });
-      }
+    turnWorlds(id) { if (mode === "worlds") { worlds.turn(id); restless = 2; } },
+    /** The opening. figure: free rectangle for Kroko. Stays with a floating Kroko until the next call. */
+    showTitle({ figure, face: f = "down", quick = false } = {}) {
+      defaults(); mapStyle(); enter("map"); core.resize(); figureOf = figure || null; face = f; S.ox = 0; sink = sinkGoal = 0; buildMap(); const spot = floatSpot(); Object.assign(kroko, spot); kroko.board(true); rider.stop(); kroko.play("surf", { fade: 0 }); intro = { t: 0, spot, landed: false };
+      const pose = () => focusPose({ ...spot }, { el: 0.06 });
+      if (calm || quick) { intro.landed = true; intro.t = 9; apply(pose()); camGoal = pose; return Promise.resolve(); }
+      kroko.play("surf", { fade: 0 }); lightTown(0.02); core.bootT = 0; kroko.x -= 60; apply({ eye: V(S.ox - 3, 0.95, 96), at: V(S.ox + 6, 3.4, -80), fov: 0.95 }); restless = 5; return new Promise(done => { fly(pose, 3.1, { done }); });
     },
-    setGear(name) { kroko.setGear(name); },
-    celebrate(kind) {
-      if (!map) map = { islands: ["a", "b", "c", "d"].map(id => ({ id, stars: 3, gold: true })), current: "a", finale: { id: "finale", done: kind === "world" }, finaleHere: true };
-      enter("party"); core.resize(); return new Promise(done => startParty(kind, done));
+    /** Kroko on an island, seen from close. figure: function returning his free rectangle; face: where the board stands. */
+    showPlay({ island, figure, face: f = "right", map: place, land: ashore = false } = {}) {
+      onLand = ashore; face = f;
+      if (mode === "worlds") enter("hidden");
+      // An island of another bay: go there first
+      if (place && (!map || map.subject !== place.subject || map.bay !== (place.bay || 0) || (island && !spots[island]))) { map = { inset: {}, finale: null, ...place, bay: place.bay || 0, theme: place.theme || themeOf({}) }; S.ox = 0; S.isles = []; if (mode !== "hidden") enter("hidden"); }
+      defaults(); fetchIslands(map.subject); mapStyle(); const from = mode; if (from === "hidden" || from === "surf") { enter("map"); core.resize(); if (!S.isles.length || from === "surf") buildMap(); apply(mapPose()); } else if (from === "party") { enter("map"); buildMap(); } else { if (intro) { enter("map"); buildMap(); } }
+      const goal = spots[island] || S.here, same = mode === "play" && goal === S.here, hidden = from === "hidden" || from === "surf"; mode = "play"; figureOf = figure || null; face = f; streak = 0; level = 0; restless = 2.5; pan = null; map.current = goal.id; anchors(false); wake();
+      const view = (k, live) => () => focusPose(live ? { ...k, wide: 2.25, zoom: rider.zoom, jump: rider.act?.h } : k, { az: goal.ry * 0.5, el: live ? 0.15 : 0.1 });
+      if (ashore) { stand(goal); S.here = goal; kroko.play("idle"); turn(); sinkGoal = 1; if (calm || hidden) { sink = 1; dive(); } return new Promise(done => fly(view(kroko), hidden ? 0 : 0.95, { done })); }
+      if (same) { rider.start(goal, true, { face: yawTo(goal) }); camGoal = view(rider.home(goal, true), true); return Promise.resolve(); }
+      const rides = ride(goal, 1.15); sinkGoal = 1;
+      const pose = view(rider.home(goal, true), true);
+      return new Promise(done => { fly(pose, hidden ? 0 : rides ? 1.4 : 0.95, { style: rides ? "follow" : "glide", done }); if (calm || hidden) { sink = 1; dive(); } });
     },
-    surf(o = {}) {
-      enter("surf"); core.resize(); sway = []; bobbing = []; core.sun.r = 0.15 * core.P.sunScale; core.sun.dir.set(0, 0.085, -1).normalize(); surf = startSurf(core, kroko, trail, extra, o); return surf.api;
+    /** Finishes a flight at once. */
+    skip() { if (intro && !intro.landed) { intro.t = 2.71; lightTown(1); Object.assign(kroko, intro.spot); } if (trip) finishRide(); if (cam && !(party.state && !party.state.hold)) { const c = cam; if (c.at) { c.at.run(); c.at = null; } if (camGoal) apply(camGoal()); if (cam === c) cam = null; c.done && c.done(); } if (sink !== sinkGoal) { sink = sinkGoal; dive(); } restless = 1; },
+    /** source: function returning the rectangle of the HTML board { x, y, width, height, opacity? }, or null. */
+    setBoard(source) { board.set(source); restless = Math.max(restless, 0.6); },
+    tone(name) { board.tone({ good: "#23e0a8", bad: "#ff8a3d", boss: NEON.pink, gold: NEON.gold }[name] || NEON.main); restless = Math.max(restless, 0.8); },
+    mood(name, { streak: n, first = true } = {}) {
+      if (mode !== "play" && mode !== "map") return; const good = name === "correct" || name === "cheer"; if (name !== "idle") restless = 2.8; if (good) streak = n ?? 0; else if (name === "wrong") streak = 0;
+      if (good || name === "wrong") level = LEVELS.filter(v => v && streak >= v).length;
+      const h = S.here, hot = level > 0, hue = hot ? NEON.gold : NEON.turquoise, k = h.s; if (good) { S.beat = 1; board.burst(name === "cheer" || hot ? NEON.gold : "#23e0a8", level); }
+      if (!rider.on) { if (!trip) kroko.play(name === "correct" ? "cheer1" : name === "cheer" ? pick(["cheer1", "cheer2", "cheer3"], Math.floor(Math.random() * 3)) : name); }
+      else if (calm) { if (good) { kroko.over("correct", { part: "face" }); core.wave(kroko.x, kroko.z, hue, 0.4, 2.2 * k, 2.4); } return; }
+      else if (good) rider.stunt(level, { small: !first && name === "correct" });
+      else if (name === "wrong") rider.wobble(); else if (name === "idle") { rider.cancel(); kroko.over(null); } else kroko.over(name);
+      if (!good || calm) return;
+      core.wave(h.x, h.z, hue, hot ? 0.8 : 0.5, (hot ? 9 : 6.5) * k, 1.7); if (hot) { const id = setTimeout(() => mode === "play" && core.wave(h.x, h.z, NEON.turquoise, 0.55, 8 * k, 1.7), 360); pending.push(() => clearTimeout(id)); }
+      // A spray of sparks around his shoulders, the fountains follow with the jump
+      core.burst(14 + level * 14, i => { const a = rand(0, 6.28), r = kroko.s; return [kroko.x, kroko.y + 1.4 * r, kroko.z - 0.3 * r, Math.cos(a) * rand(1.5, 4) * r, Math.sin(a) * rand(1.5, 4) * r, 0, i % 2 ? rgb(NEON.second) : rgb(hue), rand(0.6, 1.1), rand(0.06, 0.12) * r, 1.5 * r, 1]; });
     },
+    /** Touching the water at a point of the window sends out a ring. */
+    splash(px, py) {
+      if (mode === "hidden" || mode === "surf" || calm) return; const t = Math.tan(rig.fov / 2), f = rig.at.subtract(rig.eye).normalize(), a = (px / core.W * 2 - 1 - rig.shiftX) * t * core.aspect, b = (1 - py / core.H * 2 - rig.shiftY) * t, d = f.add(core.right.scale(a)).add(core.up.scale(b)); if (d.y > -0.02) return;
+      const k = -rig.eye.y / d.y, x = rig.eye.x + d.x * k, z = rig.eye.z + d.z * k; if (k > 260) return; core.wave(x, z, NEON.turquoise, 0.5, 1.2 + k * 0.11, 1.3); restless = Math.max(restless, 1.4);
+      core.burst(7, () => [x, 0.1, z, rand(-1, 1) * k * 0.05, rand(0.8, 2) * k * 0.05, rand(-1, 1) * k * 0.05, [0.6, 0.95, 1], 0.6, 0.0035 * k, 0.12 * k]);
+    },
+    /** fn returns the beat of the music as a growing number (one per beat), or null while it is silent. */
+    set clock(fn) { core.clock = fn; },
+    /** gear: one of the wearable parts, "mirror" for golden lenses, or null. The shades are always on. */
+    setGear(name) { kroko.setGear(name); restless = Math.max(restless, 1.5); },
+    /** Kroko beside a closed chest. celebrate("level") opens it. */
+    showChest({ figure } = {}) { defaults(); const from = mode; if (!isMap()) { enter("map"); core.resize(); buildMap(); apply(mapPose()); } else if (intro || pan || party.state) { enter("map"); buildMap(); } if (trip) finishRide(); mode = "party"; figureOf = figure || null; anchors(false); sinkGoal = 1; party.start("level", { hold: true }); if (calm) { sink = 1; dive(); } kroko.play("wave"); restless = 3; wake(); return new Promise(done => fly(() => shifted(party.camera(0)), from === "hidden" ? 0 : 1, { done })); },
+    celebrate(kind, { figure } = {}) {
+      defaults(); restless = 9; if (figure) figureOf = figure; const chest = party.state && party.state.hold && kind === "level";
+      if (chest) { cam = null; party.open(); }
+      else { if (!isMap() || party.state || intro || pan) enter("map"); if (trip) finishRide(); if (kind === "world" && !map.finale) map.finale = { id: "finale", done: true }; core.resize(); buildMap(); mode = "party"; anchors(false); sink = sinkGoal = 1; party.start(kind); dive(); cam = null; wake(); }
+      return new Promise(done => pending.push(done));
+    },
+    surf(o = {}) { enter("surf"); board.set(null); core.resize(); S.sway = []; drift = []; figureOf = null; camGoal = null; sink = sinkGoal = 0; dark(); rider.reset(); core.sun.r = 0.15 * core.P.sunScale; core.sun.dir.set(0, 0.085, -1).normalize(); surf = startSurf(core, kroko, trail, extra, o); return surf.api; },
+    set onHead(fn) { onHead = fn; lastHead = ""; },
     hide() { enter("hidden"); },
-    dispose() { if (!alive) return; settle(); alive = false; cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", onVis); watch.disconnect(); if (surf) surf = null; core.dispose(); },
-    stats() { return { fps: Math.round(core.fps), mode, clip: kroko.clip, drawCalls: core.drawCalls || 0, triangles: Math.round(core.scene.getActiveIndices() / 3), quality: core.level }; },
+    dispose() { if (!alive) return; alive = false; if (cam?.done) cam.done(); release(); cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", onVis); removeEventListener("pointermove", onPoint); watch.disconnect(); surf = null; core.dispose(); },
+    stats() { return { fps: Math.round(core.fps), mode: mode === "party" ? "party" : mode, clip: kroko.clip, surfing: kroko.riding, stunt: rider.name, drawCalls: core.drawCalls || 0, triangles: Math.round(core.scene.getActiveIndices() / 3), quality: core.level, moving: !!(cam || trip || pan) }; },
     // For the demo page and the browser test only
-    debug: { step, core, kroko, get surf() { return surf; } },
+    debug: { step, core, kroko, rider, S, get surf() { return surf; }, party },
   };
+  // Down from the open sea into the chosen world: close up on its landmark, cut to the same view in the bay, and on
+  function flyIn(arrive) {
+    const w = worlds.chosen, open = () => { enter("map"); S.ox = 0; sink = sinkGoal = 0; onWorlds = null; buildMap(); anchors(false); };
+    if (calm || !w || w.soon) { mapStyle(); mode = "map"; worlds.stop(); open(); mapStyle(); fly(mapPose, 0, { done: arrive }); return; }
+    mode = "worlds"; onWorlds && onWorlds([]); onWorlds = null; core.setLook(lookOf(map.theme), 1.5); const s = 1.5;
+    fly(() => worlds.match(w.x, w.z, s), 0.85, { style: "in", done: () => { if (mode !== "worlds") return arrive(); worlds.stop(); open(); const g = S.star || S.here; apply(worlds.match(g.x, g.z, g.s)); fly(mapPose, 1, { style: "out", done: arrive }); } });
+  }
+  // Neighbouring bays are just out of sight of each other
+  const span = () => { const L = layout || mapLayout(core.W, core.H, map.inset, false), far = Math.max(...S.isles.filter(s => !s.fin).map(s => L.height - s.z), 40); return 2 * Math.tan(L.fov / 2) * core.aspect * far * 1.12 + 12; };
+  return api;
 }

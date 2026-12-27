@@ -1,7 +1,9 @@
 /** Learning report. It only reads: no change of profile, subject or progress. */
 import { h } from "../dom.js";
 import { app, go, today } from "../app.js";
-import { backButton, footer, header } from "../parts.js";
+import { backButton, board, hud } from "../parts.js";
+import { arrive, setBoard } from "../world.js";
+import { backdrop } from "./map.js";
 import { reportModel } from "../../core/report.js";
 import { DAY, dayOf } from "../../core/util.js";
 import { T } from "../text.de.js";
@@ -70,15 +72,14 @@ function subjectReport(p, subject) {
 export function report(root, { id = app.db.cur } = {}) {
   const p = app.db.profiles[id];
   const all = Object.entries(app.db.profiles);
-  root.append(
-    header(),
-    h("main", { class: "page wide" },
-      backButton(),
+  const sign = board({ card: h("article", { class: "card" },
       h("h2", { class: "title", "data-focus": true }, T.report),
       h("p", { class: "soft" }, T.reportLead(p.name)),
       all.length > 1 ? h("div", { class: "row", role: "group", "aria-label": T.screen.profiles }, all.map(([key, x]) =>
         h("button", { type: "button", class: "btn small quiet", "aria-pressed": String(key === id), data: { profile: key }, onclick: () => go("report", { id: key }) }, x.name))) : null,
       app.cat.subjects.map((s) => subjectReport(p, s)),
-      h("p", { class: "soft" }, T.reportFoot)),
-    footer());
+      h("p", { class: "soft" }, T.reportFoot)) });
+  root.append(hud({ back: backButton() }), h("main", { class: "desk" }, sign));
+  arrive(sign, backdrop());
+  return () => setBoard(null);
 }

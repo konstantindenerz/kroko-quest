@@ -7,14 +7,16 @@
 }
 .wordmark.small { font-size: 1.6rem; padding-inline: 0.1em; }
 .wordmark.large {
-  flex-direction: column;
-  gap: 0;
+  gap: 0.18em;
   width: fit-content;
-  font-size: clamp(5rem, 26vw, 9rem);
+  font-size: clamp(4.2rem, min(21vw, 13svh), 8rem);
   line-height: 0.86;
   transform: rotate(-5deg);
 }
-.wordmark.large .tube:last-child { margin-left: 0.55em; }
+@media (max-aspect-ratio: 11/10) {
+  .wordmark.large { flex-direction: column; gap: 0; }
+  .wordmark.large .tube:last-child { margin-left: 0.7em; }
+}
 .wordmark .tube {
   color: var(--tube-core);
   text-shadow:

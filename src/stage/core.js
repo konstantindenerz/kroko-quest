@@ -17,10 +17,11 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh.js";
 import "@babylonjs/core/Meshes/thinInstanceMesh.js";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData.js";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer.js";
+import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration.js";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color.js";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector.js";
-import { LOOKS, DEFAULT_LOOK, rgb } from "./palette.js";
-import { skyShader, waterShader, fxShader, sparkShader, MAX_LIGHTS } from "./shaders.js";
+import { LOOKS, DEFAULT_LOOK, NEON, rgb } from "./palette.js";
+import { skyShader, waterShader, fxShader, sparkShader, MAX_LIGHTS, RINGS } from "./shaders.js";
 
 const V = (x, y, z) => new Vector3(x, y, z);
 const col = h => Color3.FromArray(typeof h === "string" ? rgb(h) : h);
@@ -30,7 +31,7 @@ export const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
 
 // Quality ladder, best first. Each step drops the most expensive thing that is left.
 const QUALITY = [
-  { dpr: 2, glow: 0.5, lights: 12, sparks: 1, beams: true, occlude: true },
+  { dpr: 2, glow: 0.5, lights: 12, sparks: 1, beams: true, occlude: true, bloom: true },
   { dpr: 1.6, glow: 0.4, lights: 10, sparks: 0.8, beams: true, occlude: true },
   { dpr: 1.3, glow: 0.3, lights: 7, sparks: 0.6, beams: true, occlude: false },
   { dpr: 1, glow: 0.25, lights: 5, sparks: 0.4, beams: false, occlude: false },
@@ -38,7 +39,10 @@ const QUALITY = [
 ];
 
 export function createCore(canvas, { reducedMotion = false, look, quality } = {}) {
-  const P = LOOKS[look] || LOOKS[DEFAULT_LOOK];
+  // The live look: colours as rgb arrays, so that it can fade from one mood to another while the scene runs
+  const COLORS = ["sunGlow", "waterDeep", "waterNear", "waterTint", "haze", "hemiSky", "hemiGround", "key", "rim"], NUMBERS = ["stars", "sunScale", "sunPower", "hemi", "keyPower", "rimPower"];
+  const live = L => { const o = { sky: L.sky.map(([h, c]) => [h, rgb(c).slice()]), sun: L.sun.map(c => rgb(c).slice()), hue: {} }; for (const k of COLORS) o[k] = rgb(L[k]).slice(); for (const k of NUMBERS) o[k] = L[k]; for (const k in L.hue) o.hue[k] = rgb(L.hue[k]).slice(); return o; };
+  const P = live(LOOKS[look] || LOOKS[DEFAULT_LOOK]);
   const engine = new Engine(canvas, true, { stencil: false, powerPreference: "high-performance", audioEngine: false, preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: false }, false);
   if (engine.version < 2 && engine.webGLVersion < 2) { engine.dispose(); return null; }
   const scene = new Scene(engine);
@@ -47,7 +51,11 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
   scene.clearColor = Color4.FromColor3(col(P.waterDeep), 1);
   scene.fogMode = Scene.FOGMODE_LINEAR; scene.fogStart = 60; scene.fogEnd = 520; scene.fogColor = col(P.haze);
 
-  const core = { engine, scene, P, reducedMotion, time: 0, dt: 0, W: 1, H: 1, aspect: 1, level: 0, q: QUALITY[0], dim: 1, scroll: 0, boot: reducedMotion ? 1 : 0 };
+  // Deeper shadows and a light vignette. Applied inside the materials, so it costs no extra pass on phones.
+  const CONTRAST = 0.32, VIGNETTE = 0.5, grading = scene.imageProcessingConfiguration;
+  grading.contrast = 1 + CONTRAST; grading.vignetteEnabled = true; grading.vignetteWeight = 1.6; grading.vignetteColor = new Color4(0.02, 0.01, 0.09, 1); grading.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
+
+  const core = { engine, scene, P, reducedMotion, time: 0, dt: 0, W: 1, H: 1, aspect: 1, level: 0, q: QUALITY[0], dim: 1, scroll: 0, flow: { x: 0, z: 0 }, boot: reducedMotion ? 1 : 0 };
 
   // ---------------------------------------------------------------- camera
   const cam = new FreeCamera("cam", V(0, 5, 10), scene); cam.minZ = 0.3; cam.maxZ = 1200; cam.inputs.clear();
@@ -87,7 +95,7 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
   core.resetLights(); core.lamps = { hemi, key, rim };
 
   // Small reflection cube painted in code: dark sky, warm horizon, two soft boxes
-  const N = 32, cube = [], top = rgb(P.sky[6][1]), mid = rgb(P.sky[4][1]), hor = rgb(P.sky[1][1]), gr = rgb(P.waterDeep), neon = rgb(P.hue.turquoise);
+  const N = 32, paintCube = () => { const cube = [], top = rgb(P.sky[6][1]), mid = rgb(P.sky[4][1]), hor = rgb(P.sky[1][1]), gr = rgb(P.waterDeep), neon = rgb(P.hue.turquoise);
   const FACE = [(a, b) => [1, -b, -a], (a, b) => [-1, -b, a], (a, b) => [a, 1, b], (a, b) => [a, -1, -b], (a, b) => [a, -b, 1], (a, b) => [-a, -b, -1]];
   for (const f of FACE) {
     const d = new Uint8Array(N * N * 4);
@@ -103,10 +111,11 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     }
     cube.push(d);
   }
-  const env = new RawCubeTexture(scene, cube, N, Engine.TEXTUREFORMAT_RGBA, Engine.TEXTURETYPE_UNSIGNED_BYTE, true, false, Engine.TEXTURE_TRILINEAR_SAMPLINGMODE);
+  return cube; };
+  const env = new RawCubeTexture(scene, paintCube(), N, Engine.TEXTUREFORMAT_RGBA, Engine.TEXTURETYPE_UNSIGNED_BYTE, true, false, Engine.TEXTURE_TRILINEAR_SAMPLINGMODE);
 
   // ---------------------------------------------------------------- materials
-  const SPEC = { matte: [0.07, 18, 0.05], gloss: [0.5, 90, 0.42], metal: [0.9, 60, 0.95], glass: [0.8, 120, 0.7], skin: [0.24, 34, 0.22] };
+  const SPEC = { matte: [0.07, 18, 0.05], gloss: [0.5, 90, 0.42], metal: [0.9, 60, 0.95], glass: [0.8, 120, 0.7], mirror: [1, 70, 1], skin: [0.24, 34, 0.22] };
   const mats = new Map();
   core.material = (kind, { double = false, rim: edge } = {}) => {
     const id = kind + double + (edge || ""); if (mats.has(id)) return mats.get(id);
@@ -116,6 +125,7 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
       m.reflectionTexture = env; m.reflectionFresnelParameters = new FresnelParameters({ bias: kind === "metal" ? 0.55 : 0.06, power: 2.4, leftColor: new Color3(r, r, r).scale(1.6), rightColor: new Color3(r, r, r).scale(kind === "metal" ? 0.8 : 0.18) });
     }
     if (edge) { m.emissiveColor = col(edge).scale(0.62); m.emissiveFresnelParameters = new FresnelParameters({ bias: 0.02, power: 3.2, leftColor: Color3.White(), rightColor: Color3.Black() }); }
+    if (kind === "mirror") { m.diffuseColor = col("#ffb02e"); m.emissiveColor = col("#6a3a00"); }
     if (double) { m.backFaceCulling = false; m.twoSidedLighting = true; }
     mats.set(id, m); return m;
   };
@@ -124,9 +134,13 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
   function neonMaterial(mesh, c) {
     const m = new StandardMaterial("neon", scene); m.disableLighting = true; m.specularColor = Color3.Black(); m.sideOrientation = Material.CounterClockWiseSideOrientation; m.backFaceCulling = false;
     mesh.material = m; const i = tubes.length;
-    const t = { mesh, m, c, p: -1, gain: 1, ring: false, delay: 0.25 + (i * 0.37 % 1) * 1.7, soft: false }; tubes.push(t); mesh.tube = t; return t;
+    const t = { mesh, m, c, p: -1, gain: 1, ring: false, delay: 0.25 + (i * 0.37 % 1) * 1.7, soft: false }; tubes.push(t); mesh.tube = t;
+    // Tubes in one of the standard colours follow the look; rewards keep their gold
+    if (!/^(chest|coin|trophy|car)/.test(mesh.name)) for (const k in NEON) if (rgb(NEON[k]).every((v, j) => Math.abs(v - c[j]) < 0.02)) t.key = k;
+    if (Math.min(...c) > 0.99) t.key = "second"; // emblem of the world
+    if (t.key) t.c = P.hue[t.key]; return t;
   }
-  core.setTubeColor = (t, c) => { t.c = c; t.p = -1; };
+  core.setTubeColor = (t, c) => { t.c = c; t.p = -1; t.key = null; };
   // One tube: a dim blink, a pause, then steady. Two rises in about 0.6 s stay below three flashes per second.
   const ignite = u => u < 0 ? 0 : u < 0.12 ? 0.55 * u / 0.12 : u < 0.34 ? 0.55 * (1 - (u - 0.12) / 0.22) + 0.06 : u < 0.62 ? 0.06 + 0.94 * ease((u - 0.34) / 0.28) : 1;
   function updateTubes() {
@@ -137,7 +151,12 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
   }
   core.bootT = 0;
 
-  let glow = null;
+  // Bloom over the whole picture is reserved for strong devices and loaded only there
+  let glow = null, pipeline = null, wantBloom = false;
+  async function makeBloom() {
+    wantBloom = !!core.q.bloom; if (pipeline && !wantBloom) { pipeline.dispose(); pipeline = null; grading.applyByPostProcess = false; }
+    if (!wantBloom || pipeline) return; const { createBloom } = await import("./bloom.js"); if (wantBloom && !pipeline && !scene.isDisposed) pipeline = createBloom(scene, cam);
+  }
   function makeGlow() {
     if (glow) { glow.dispose(); glow = null; }
     if (!core.q.glow) return;
@@ -160,36 +179,52 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
 
   // ---------------------------------------------------------------- sky and water
   const skyU = ["uSky", "uGlow", "uSun", "uSunR", "uSunP", "uTime", "uDim"];
-  const sky = new ShaderMaterial("sky", scene, skyShader, { attributes: skyShader.attributes, uniforms: ["viewProjection", "uEye", "uS1", "uS2", "uS3", "uStars", ...skyU] });
-  const water = new ShaderMaterial("water", scene, waterShader, { attributes: waterShader.attributes, uniforms: ["viewProjection", "uEye", "uR", "uU", "uDeep", "uNear", "uTint", "uCity", "uScroll", "uLd", "uLc", "uN", "uRip", "uRipC", "uBoat", "uWake", ...skyU] });
+  const sky = new ShaderMaterial("sky", scene, skyShader, { attributes: skyShader.attributes, uniforms: ["viewProjection", "uEye", "uS1", "uS2", "uS3", "uStars", "uB1", "uB2", "uBars", "uBeat", "uGrade", ...skyU] });
+  const water = new ShaderMaterial("water", scene, waterShader, { attributes: waterShader.attributes, uniforms: ["viewProjection", "uEye", "uR", "uU", "uDeep", "uNear", "uTint", "uCity", "uScroll", "uLd", "uLc", "uN", "uRip", "uRipC", "uBoat", "uWake", "uShal", "uShalC", "uB1", "uB2", "uGrid", "uBeat", "uGrade", ...skyU] });
   core.sun = { dir: V(0, 0.09, -1).normalize(), r: 0.12 };
-  for (const m of [sky, water]) {
-    m.backFaceCulling = false;
-    m.setArray4("uSky", P.sky.flatMap(([h, c]) => [...rgb(c), h])); m.setColor3("uGlow", col(P.sunGlow)); m.setFloat("uSunP", P.sunPower);
+  for (const m of [sky, water]) m.backFaceCulling = false;
+  sky.disableDepthWrite = true; water.setColor3("uCity", col("#ffb878"));
+  function showLook() {
+    for (const m of [sky, water]) { m.setArray4("uSky", P.sky.flatMap(([h, c]) => [...c, h])); m.setColor3("uGlow", col(P.sunGlow)); m.setFloat("uSunP", P.sunPower); }
+    ["uS1", "uS2", "uS3"].forEach((u, i) => sky.setColor3(u, col(P.sun[i]))); sky.setFloat("uStars", P.stars);
+    water.setColor3("uDeep", col(P.waterDeep)); water.setColor3("uNear", col(P.waterNear)); water.setColor3("uTint", col(P.waterTint)); water.setColor3("uShalC", col(P.hue.turquoise)); for (const m of [sky, water]) { m.setColor3("uB1", col(P.hue.main)); m.setColor3("uB2", col(P.hue.second)); }
+    scene.fogColor = col(P.haze); core.resetLights(); for (const t of tubes) { if (t.key) t.c = P.hue[t.key]; t.p = -1; }
   }
-  sky.setColor3("uS1", col(P.sun[0])); sky.setColor3("uS2", col(P.sun[1])); sky.setColor3("uS3", col(P.sun[2])); sky.setFloat("uStars", P.stars); sky.disableDepthWrite = true;
-  water.setColor3("uDeep", col(P.waterDeep)); water.setColor3("uNear", col(P.waterNear)); water.setColor3("uTint", col(P.waterTint)); water.setColor3("uCity", col("#ffb878"));
+  // Colours are changed in place: everything that points at them follows
+  let fade = null;
+  const blend = (a, b, t) => { const v = (o, x, y) => { for (let i = 0; i < 3; i++) o[i] = mix(x[i], y[i], t); };
+    P.sky.forEach((s, i) => { s[0] = mix(a.sky[i][0], b.sky[i][0], t); v(s[1], a.sky[i][1], b.sky[i][1]); }); P.sun.forEach((s, i) => v(s, a.sun[i], b.sun[i]));
+    for (const k of COLORS) v(P[k], a[k], b[k]); for (const k of NUMBERS) P[k] = mix(a[k], b[k], t); for (const k in P.hue) v(P.hue[k], a.hue[k] || P.hue[k], b.hue[k] || P.hue[k]); showLook(); };
+  const snapshot = () => live({ ...P, sky: P.sky, hue: P.hue });
+  let wanted = "";
+  core.setLook = (L, seconds = 0) => { const k = JSON.stringify([L.sky, L.hue]); if (k === wanted) return; wanted = k; const b = live(L); if (!seconds || reducedMotion) { fade = null; blend(b, b, 1); env.update(paintCube(), Engine.TEXTUREFORMAT_RGBA, Engine.TEXTURETYPE_UNSIGNED_BYTE, true); } else fade = { a: snapshot(), b, t: 0, dur: seconds }; };
+  function updateLook(dt) { if (!fade) return; fade.t += dt; const u = clamp(fade.t / fade.dur); blend(fade.a, fade.b, ease(u)); if (u >= 1) { fade = null; env.update(paintCube(), Engine.TEXTUREFORMAT_RGBA, Engine.TEXTURETYPE_UNSIGNED_BYTE, true); } }
+  showLook();
   const X = [-1, 1], sp = [], si = []; for (const x of X) for (const y of X) for (const z of X) sp.push(x, y, z);
   si.push(0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3);
   const skyMesh = plain("sky", { positions: sp, indices: si }); skyMesh.material = sky;
   const waterMesh = plain("water", { positions: [-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1], indices: [0, 1, 2, 0, 2, 3] }); waterMesh.material = water;
 
   core.glints = [];                       // [{ x, y, z, c: rgb, p: power, size }] mirrored in the water
-  core.ripples = [0, 1, 2].map(() => ({ x: 0, z: 0, r: 0, p: 0, c: [1, 1, 1], v: 0, fade: 1 }));
+  core.ripples = Array.from({ length: RINGS }, () => ({ x: 0, z: 0, r: 0, p: 0, c: [1, 1, 1], v: 0, fade: 1 }));
+  core.shallows = [];                     // [{ x, z, r, p }] islands with bright shallow water, five at most
+  core.bars = 0; core.grid = 0;           // wreath of the sun and light lines on the water, both follow the beat
   core.boat = { x: 0, z: 0, dx: 0, dz: -1, wake: 0 };
   let nextRipple = 0;
   // A calm wave of light that runs outwards over the water
-  core.wave = (x, z, color, power = 0.6, speed = 7, life = 1.4) => { Object.assign(core.ripples[nextRipple++ % 3], { x, z, r: 0.6, p: power, p0: power, c: rgb(color), v: speed, t: 0, life }); };
-  const ld = new Float32Array(MAX_LIGHTS * 4), lc = new Float32Array(MAX_LIGHTS * 3), rp = new Float32Array(12), rc = new Float32Array(9), sunC = rgb(P.sun[1]);
+  core.wave = (x, z, color, power = 0.6, speed = 7, life = 1.4) => { Object.assign(core.ripples[nextRipple++ % RINGS], { x, z, r: 0.6, p: power, p0: power, c: rgb(color), v: speed, t: 0, life }); };
+  const ld = new Float32Array(MAX_LIGHTS * 4), lc = new Float32Array(MAX_LIGHTS * 3), rp = new Float32Array(RINGS * 4), rc = new Float32Array(RINGS * 3), sh = new Float32Array(20), sunC = P.sun[1];
   function updateWater() {
     const e = rig.eye; let n = 0;
     const put = (x, y, z, c, p, size) => { if (n >= core.q.lights || p < 0.01) return; const dx = x - e.x, dy = -y - e.y, dz = z - e.z, l = Math.hypot(dx, dy, dz); ld.set([dx / l, dy / l, dz / l, clamp(size / l, 0.006, 0.2)], n * 4); lc.set([c[0] * p, c[1] * p, c[2] * p], n * 3); n++; };
     const s = core.sun; put(e.x + s.dir.x * 900, s.dir.y * 900 - e.y, e.z + s.dir.z * 900, sunC, 0.5 * P.sunPower, s.r * 620);
+    for (const g of core.boardGlints || []) put(g.x, g.y, g.z, g.c, g.p, g.size);
     for (const g of core.glints) put(g.x, g.y, g.z, g.c, g.p * (g.live ? 1 : core.boot), g.size || 0.6);
     core.ripples.forEach((r, i) => { if (r.p > 0) { r.t += core.dt; r.r += r.v * core.dt; r.p = r.p0 * clamp(1 - r.t / r.life) ** 1.3; } rp.set([r.x, r.z, r.r, r.p], i * 4); rc.set(r.c, i * 3); });
     const t = reducedMotion ? 3 : core.time;
-    for (const m of [sky, water]) { m.setVector3("uEye", cam.position); m.setVector3("uSun", s.dir); m.setFloat("uSunR", s.r); m.setFloat("uTime", t); m.setFloat("uDim", core.dim); }
-    water.setVector3("uR", core.right); water.setVector3("uU", core.up); water.setVector2("uScroll", { x: 0, y: -core.scroll });
+    for (const m of [sky, water]) { m.setVector3("uEye", cam.position); m.setVector3("uSun", s.dir); m.setFloat("uSunR", s.r); m.setFloat("uTime", t); m.setFloat("uDim", core.dim); m.setFloat("uBeat", core.beat); m.setVector4("uGrade", pipeline ? { x: 0, y: 0, z: 0, w: 0 } : { x: CONTRAST, y: VIGNETTE, z: 1 / engine.getRenderWidth(), w: 1 / engine.getRenderHeight() }); }
+    sky.setFloat("uBars", core.bars); water.setFloat("uGrid", core.grid); sh.fill(0); core.shallows.slice(0, 5).forEach((o, i) => sh.set([o.x, o.z, o.r, o.p ?? 1], i * 4)); water.setArray4("uShal", sh);
+    water.setVector3("uR", core.right); water.setVector3("uU", core.up); water.setVector2("uScroll", { x: core.flow.x, y: core.flow.z - core.scroll });
     water.setArray4("uLd", ld); water.setArray3("uLc", lc); water.setFloat("uN", n); water.setArray4("uRip", rp); water.setArray3("uRipC", rc);
     const b = core.boat; water.setVector4("uBoat", { x: b.x, y: b.z, z: b.dx, w: b.dz }); water.setFloat("uWake", b.wake);
   }
@@ -209,22 +244,25 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
   core.shape = (kind, style, color, a = 0) => { const m = plain("fx", SHAPES[kind] || kind); m.material = fx; m.fx = { c: rgb(color), a, style }; m.isVisible = false; shapes.push(m); return m; };
 
   // ---------------------------------------------------------------- particles
-  const MAX = 700, sd = { p: new Float32Array(MAX * 12), n: new Float32Array(MAX * 12), c: new Float32Array(MAX * 16), a: new Float32Array(MAX * 16).fill(-99), u: new Float32Array(MAX * 8), i: [] };
+  const MAX = 1500, sd = { p: new Float32Array(MAX * 12), n: new Float32Array(MAX * 12), c: new Float32Array(MAX * 16), a: new Float32Array(MAX * 16).fill(-99), u: new Float32Array(MAX * 8), i: [] };
   for (let i = 0; i < MAX; i++) { sd.u.set([-1, -1, 1, -1, 1, 1, -1, 1], i * 8); sd.i.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); for (let k = 0; k < 4; k++) sd.a[i * 16 + k * 4 + 1] = 1; }
   const sparkMesh = plain("sparks", { positions: sd.p, normals: sd.n, colors: sd.c, uvs: sd.u, indices: sd.i, dynamic: true });
   sparkMesh.setVerticesBuffer(new VertexBuffer(engine, sd.a, "aux", true, false, 4));
   const spark = new ShaderMaterial("spark", scene, sparkShader, { attributes: sparkShader.attributes, uniforms: ["viewProjection", "uR", "uU", "uTime", "uDrag"], needAlphaBlending: true });
   spark.alphaMode = Engine.ALPHA_ONEONE; spark.disableDepthWrite = true; spark.backFaceCulling = false; spark.setFloat("uDrag", 1.5); sparkMesh.material = spark; sparkMesh.isVisible = false;
-  let si2 = 0, sparkDirty = false, sparkEnd = 0;
+  let si2 = 0, sent = 0, sparkDirty = false, sparkEnd = 0;
   // drag 0..1 scales air resistance, delay in seconds
   core.spark = (x, y, z, vx, vy, vz, c, life, size, grav = 0, drag = 0, delay = 0) => {
     const i = si2++ % MAX; for (let k = 0; k < 4; k++) { sd.p.set([x, y, z], i * 12 + k * 3); sd.n.set([vx, vy, vz], i * 12 + k * 3); sd.c.set([c[0], c[1], c[2], drag], i * 16 + k * 4); sd.a.set([core.time + delay, life, size, grav], i * 16 + k * 4); }
     sparkDirty = true; sparkEnd = Math.max(sparkEnd, core.time + delay + life);
   };
-  core.burst = (n, make) => { n = Math.round(n * core.q.sparks); for (let i = 0; i < n; i++) core.spark(...make(i, n)); };
+  core.burst = (n, make) => { n = Math.round(n * core.q.sparks * 1.9); for (let i = 0; i < n; i++) core.spark(...make(i, n)); };
   function updateSparks() {
     sparkMesh.isVisible = core.time < sparkEnd; if (!sparkMesh.isVisible) return;
-    if (sparkDirty) { sparkMesh.updateVerticesData("position", sd.p); sparkMesh.updateVerticesData("normal", sd.n); sparkMesh.updateVerticesData("color", sd.c); sparkMesh.updateVerticesData("aux", sd.a); sparkDirty = false; }
+    if (sparkDirty) { // only the new ones travel to the graphics card
+      const n = Math.min(MAX, si2 - sent), a = sent % MAX, parts = a + n > MAX ? [[0, MAX]] : [[a, n]]; sent = si2; sparkDirty = false;
+      for (const [k, d, w] of [["position", sd.p, 12], ["normal", sd.n, 12], ["color", sd.c, 16], ["aux", sd.a, 16]]) for (const [i, c] of parts) sparkMesh.getVertexBuffer(k).updateDirectly(d.subarray(i * w, (i + c) * w), i * w * 4, true);
+    }
     spark.setVector3("uR", core.right); spark.setVector3("uU", core.up); spark.setFloat("uTime", core.time);
   }
 
@@ -237,10 +275,11 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
         if (p.mat === "neon") neonMaterial(m, p.color).ring = !!p.ring; else m.material = core.material(p.mat, { double: p.double }); return m; }) };
       batches.set(id, b); return b;
     };
-    make(tpl.parts, name).kids = Object.entries(tpl.kids || {}).map(([k, v]) => { make(v.parts, name + "." + k); return { id: name + "." + k, pivot: v.pivot }; });
+    make(tpl.parts, name).kids = Object.entries(tpl.kids || {}).map(([k, v]) => { make(v.parts, name + "." + k); return { id: name + "." + k, pivot: v.pivot, kind: v.kind, axis: v.axis }; });
   };
   const slot = (b, i) => { if (i >= b.cap) { const cap = Math.max(4, b.cap * 2, i + 1), d = new Float32Array(cap * 16); if (b.data) d.set(b.data); b.data = d; b.cap = cap; for (const m of b.meshes) m.thinInstanceSetBuffer("matrix", d, 16, false); } b.dirty = true; };
   const compose = o => { ts.set(o.s * (o.sx || 1), o.s * (o.sy || 1), o.s); Quaternion.RotationYawPitchRollToRef(o.ry || 0, o.rx || 0, o.rz || 0, tq); tp.set(o.x, o.y, o.z); Matrix.ComposeToRef(ts, tq, tp, tm); return tm; };
+  const GEARS = { pinion: -12 / 7 }; // a small wheel of 7 teeth driven by one of 12
   const props = core.props = {
     has: n => batches.has(n), meshes: n => batches.get(n).meshes,
     clear() { for (const b of batches.values()) { b.n = 0; b.dirty = true; } },
@@ -249,13 +288,16 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     set(o) { compose(o).copyToArray(o.b.data, o.i * 16); o.b.dirty = true; },
     // Turns the child parts (chest lid, wheels) of a prop around the x axis through their pivots
     turn(o, angle) { for (const k of o.b.kids) { const b = batches.get(k.id); b.n = Math.max(b.n, o.i + 1); slot(b, o.i); const M = Matrix.RotationX(angle); M.setTranslationFromFloats(...k.pivot); M.multiply(compose(o)).copyToArray(b.data, o.i * 16); } },
+    // Moving parts of an island: spin turns slowly, swing sways, bob moves up and down. t = 0 is the pose of the model.
+    live(o, t) { // on top of the pose the part has in the model
+      o.b.kids.forEach((k, j) => { const b = batches.get(k.id); b.n = Math.max(b.n, o.i + 1); slot(b, o.i); const M = k.kind === "bob" ? Matrix.Translation(0, Math.sin(t * 1.3 + j) * 0.08, 0) : Matrix.RotationAxis(k.axis, k.kind === "spin" ? t * 0.45 * (GEARS[k.id.split(".").pop()] || 1) : Math.sin(t * 1.1 + j) * 0.16); M.addTranslationFromFloats(...k.pivot); M.multiply(compose(o)).copyToArray(b.data, o.i * 16); }); },
     flush() { for (const b of batches.values()) if (b.dirty) { b.dirty = false; for (const m of b.meshes) { m.isVisible = b.n > 0; if (b.n) { m.thinInstanceCount = b.n; m.thinInstanceBufferUpdated("matrix"); } } } },
   };
 
   // ---------------------------------------------------------------- size and quality
   let drop = null, locked = false, slow = 0, frames = 0, spent = 0, settle = 2.5; core.fps = 60;
   function applyScale() { const d = Math.min(globalThis.devicePixelRatio || 1, core.q.dpr); engine.setHardwareScalingLevel(1 / d); engine.resize(); }
-  core.setQuality = l => { core.level = clamp(l, 0, QUALITY.length - 1); core.q = QUALITY[core.level]; applyScale(); makeGlow(); settle = 2; slow = 0; };
+  core.setQuality = l => { core.level = clamp(l, 0, QUALITY.length - 1); core.q = QUALITY[core.level]; applyScale(); makeGlow(); makeBloom(); settle = 2; slow = 0; };
   core.resize = () => { const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; core.W = w; core.H = h; core.aspect = w / h; applyScale(); };
   core.watchFps = dt => {
     frames++; spent += dt; if (spent < 1) return; core.fps = frames / spent; frames = spent = 0;
@@ -270,7 +312,8 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
 
   core.render = dt => {
     core.dt = dt; core.time += dt; core.bootT += dt; core.boot = reducedMotion ? 1 : ease(core.bootT / 2);
-    core.aim(); updateTubes(); updateWater(); updateSparks();
+    core.phase = core.clock?.() ?? core.time / 0.6; core.beat = reducedMotion ? 0.3 : (1 - core.phase % 1) ** 2.2;
+    updateLook(dt); core.aim(); updateTubes(); updateWater(); updateSparks();
     accent.diffuse.set(...core.accent.color); accent.specular.copyFrom(accent.diffuse); accent.intensity = core.accent.power;
     for (const m of shapes) m.isVisible = m.fx.a > 0.003 && (!m.fx.optional || core.q.beams);
     props.flush(); const dc = engine._drawCalls, before = dc ? dc.current : 0; scene.render(false); core.drawCalls = dc ? dc.current - before : 0;

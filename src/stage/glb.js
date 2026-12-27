@@ -70,9 +70,9 @@ export function parseGlb(buf) {
 
 // Bakes each top-level node into a template (see geometry.js). Children called "<name>.lid" or
 // "<name>.wheel.xx" stay separate so they can turn around their x axis.
-// tint(name, rgb) may replace the colour of a neon material (name without the "neon." prefix).
+// Children called "spin.*", "swing.*" and "bob.*" stay separate too and move by themselves (see props.live).
 // Islands: triangles close to the waterline and the shore form the ring and become a part of their own.
-export function readTemplates(glb, tint) {
+export function readTemplates(glb) {
   const out = {}, v = new Vector3();
   const append = (parts, key, props, p, tris, M) => {
     let o = parts.get(key); if (!o) parts.set(key, o = { mat: p.mat, color: p.color, double: p.double, ...props, positions: [], normals: [], colors: [], indices: [] });
@@ -90,8 +90,7 @@ export function readTemplates(glb, tint) {
     if (nd.mesh != null) for (const raw of glb.json.meshes[nd.mesh].primitives) {
       const p = glb.primitive(raw), P = p.positions, tris = []; for (let k = 0; k < p.indices.length; k += 3) tris.push([p.indices[k], p.indices[k + 1], p.indices[k + 2]]);
       if (p.mat !== "neon") { append(parts, p.mat + (p.double ? "2" : ""), {}, p, tris, M); continue; }
-      if (tint) p.color = tint(p.m.name.slice(5), p.color, top);
-      const shore = k => P[k * 3 + 1] < 0.3 && Math.hypot(P[k * 3], P[k * 3 + 2]) > 2.3, ring = top.startsWith("island.") ? tris.filter(t => t.every(shore)) : [];
+      const own = top.startsWith("isle."), shore = k => { if (!own) return P[k * 3 + 1] < 0.3 && Math.hypot(P[k * 3], P[k * 3 + 2]) > 2.3; v.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]); Vector3.TransformCoordinatesToRef(v, M, v); return v.y < 0.1; }, ring = own || top.startsWith("island.") ? tris.filter(t => t.every(shore)) : [];
       if (ring.length) append(parts, "ring", { ring: true }, p, ring, M);
       // Neon colours that look alike share one mesh to save draw calls
       const rest = ring.length ? tris.filter(t => !t.every(shore)) : tris, like = [...parts].find(([, q]) => q.mat === "neon" && !q.ring && Math.hypot(...q.color.map((c, k) => c - p.color[k])) < 0.22);
@@ -102,10 +101,11 @@ export function readTemplates(glb, tint) {
     push(parts, i, M, top);
     for (const c of glb.nodes[i].kids) {
       const W = glb.nodes[c].local.multiply(M);
-      const moving = /\.(lid|wheel\.\w+)$/.exec(glb.nodes[c].name);
+      const own = glb.nodes[c].name, moving = /\.(lid|wheel\.\w+)$/.exec(own) || /^((?:spin|swing|bob)\..+)$/.exec(own);
       if (moving) {
         const pivot = W.getTranslation(), sub = new Map(), R = W.clone(); R.setTranslation(Vector3.Zero());
-        walk({ kids: {} }, sub, c, R, top); tpl.kids[moving[1]] = { pivot: [pivot.x, pivot.y, pivot.z], parts: [...sub.values()] };
+        const kind = own.split(".")[0], axis = Vector3.TransformNormal(kind === "spin" ? Vector3.Up() : new Vector3(1, 0, 0), R).normalize();
+        walk({ kids: {} }, sub, c, R, ""); tpl.kids[moving[1]] = { kind, axis, pivot: [pivot.x, pivot.y, pivot.z], parts: [...sub.values()] };
       } else walk(tpl, parts, c, W, top);
     }
   };

@@ -2515,6 +2515,7 @@ const level = (name, from) => ({ name: name, islands: stations.slice(from, from 
 
 export const world = {
   id: "ma-w1", name: "Rechengesetze und Sachtexte", sub: "Terme, Potenzen, geschickt rechnen",
+  theme: { mood: "evening", neon: ["turquoise", "gold"], landmark: "hotel", emblem: "shapes", layout: "arc" },
   levels: [level("Hafen: Terme verstehen", 0), level("Riff: Potenzen und Gesetze", 4), level("Skyline: Clever rechnen", 8)],
   finale: { id: "mfin", ico: "crown", name: "Probearbeit", sub: "Sechs Teile, 60 Minuten", minutes: 60, build: exam, grade: grade }
 };

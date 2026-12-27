@@ -2,6 +2,8 @@
    check(subjects) throws one error that lists every problem with its place, for example
    en-w1 › s3 › group 1 › task 2 „Is Zoe late?“: no answer in ans */
 
+import { themeProblems } from "../core/themes.js";
+
 const TYPES = {
   fixed: new Set(["c", "b", "t", "v", "k"]),
   generated: new Set(["c", "m", "n", "b", "f", "r", "w"])
@@ -160,6 +162,7 @@ export function check(subjects, { extras = {}, samples = 1 } = {}) {
       const path = [world.id || subject.id + " world without id"];
       claimId("world", world.id, path);
       need(world, ["name", "sub"], path);
+      themeProblems(world.theme).forEach(x => add(path, x));
       if (!Array.isArray(world.levels) || world.levels.length !== 3) { add(path, "needs exactly 3 levels"); if (!Array.isArray(world.levels)) continue; }
       world.levels.forEach((level, li) => {
         const p = [...path, "level " + (li + 1)];

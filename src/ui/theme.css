@@ -59,6 +59,13 @@
   --boss: #ff4f9a;
   --boss-ink: #2b0317;
 
+  --neon-turquoise: #19e3d6;
+  --neon-cyan: #38b6ff;
+  --neon-orange: #ff8a3d;
+  --neon-gold: #ffc83d;
+  --neon-pink: #ff4f9a;
+  --neon: var(--neon-orange);
+
   /* Task cards */
   --card: #fbf8f1;
   --card-ink: #16142b;
@@ -81,6 +88,8 @@
   --r-l: 22px;
   --r-pill: 999px;
   --stroke: 2px;
+  /* Controls lean forward like italic type */
+  --slant: -10deg;
 
   /* Glow: 0 switches it off, 1 is full */
   --glow: 0.85;
@@ -88,11 +97,12 @@
   --glow-gold: 0 0 calc(18px * var(--glow)) rgb(255 200 61 / 0.45);
   --glow-boss: 0 0 calc(18px * var(--glow)) rgb(255 79 154 / 0.4);
   --glow-ok: 0 0 0 3px #23cfb0, 0 0 calc(34px * var(--glow)) rgb(35 207 176 / 0.75);
-  --sky: radial-gradient(110% 38% at 50% 106%, rgb(255 138 61 / 0.34) 0%, rgb(160 58 120 / 0.2) 50%, transparent 100%), linear-gradient(var(--night), var(--night-2));
+  --sky: linear-gradient(#1c174c, #3d2877 9%, #70357c 13%, #b9485f 16%, #ff8f62 18.5%, #7a3f7c 18.7%, #1b2a66 32%, #0b0d33);
 
   /* Motion */
   --t-press: 90ms;
   --t-fast: 180ms;
   --t-view: 280ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.3, 1.7, 0.5, 1);
 }

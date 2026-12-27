@@ -12,6 +12,9 @@ const isObject = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 
 export const cleanName = (name) => String(name == null ? "" : name).replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
 
+/** The sunglasses used to be an item. Kroko always wears them now, so nothing else is put on. */
+const wearing = (id) => (id && id !== "shades" ? id : null);
+
 /** Fills in missing fields so that older or incomplete states stay playable. */
 export function complete(p) {
   const src = isObject(p) ? p : {};
@@ -22,7 +25,7 @@ export function complete(p) {
     st: part("st"), it: part("it"), seen: part("seen"), world: part("world"), days: part("days"),
     dates: part("dates"), exams: part("exams"), drafts: part("drafts"),
     log: Array.isArray(src.log) ? src.log : [],
-    subj: src.subj || "", gear: src.gear || null, mute: !!src.mute,
+    subj: src.subj || "", gear: wearing(src.gear), mute: !!src.mute,
     rw: { ...freshRewards(), ...part("rw"), chests: isObject(src.rw?.chests) ? { ...src.rw.chests } : {} },
   };
 }

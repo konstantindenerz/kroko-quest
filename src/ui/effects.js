@@ -37,19 +37,24 @@ export function sparks(el, count = 14, colors = NEON) {
   }
 }
 
-/** A star or a label such as "+1" flies from one element to another. */
-export function fly(from, to, content = "★", { delay = 0, onland } = {}) {
-  if (calm() || !from || !to) return void onland?.();
-  const a = centre(from);
-  const b = centre(to);
-  const el = particle("flyer", a.x, a.y);
-  el.textContent = content;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
+/** Big italic letters jump up behind the upper edge of the board and fade in the sky. */
+export function shout(board, text, color) {
+  if (calm() || !board) return;
+  // One frame later the board has the size it takes for the explanation.
+  requestAnimationFrame(() => jump(board, text, color));
+}
+
+function jump(board, text, color) {
+  const r = board.getBoundingClientRect();
+  const wide = r.left > innerWidth * 0.2;
+  const el = particle("shout", r.left + r.width * (wide ? 0.5 : 0.7), r.top - (wide ? 95 : 40), `--c:${color}`);
+  el.textContent = text;
+  const at = (y, s) => `translate(-50%, calc(-50% + ${y}px)) skewX(-6deg) scale(${s})`;
   play(el, [
-    { transform: "translate(-50%,-50%) scale(.4)", opacity: 0 },
-    { transform: `translate(calc(-50% + ${dx * 0.15}px), calc(-50% + ${dy * 0.15 - 46}px)) scale(1.5)`, opacity: 1, offset: 0.35 },
-    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.7)`, opacity: 0.9 },
-  ], { duration: 480, delay, easing: "ease-in-out" });
-  if (onland) setTimeout(onland, delay + 460);
+    { transform: at(20, 0.3), opacity: 0 },
+    { transform: at(-14, 1.18), opacity: 1, offset: 0.16 },
+    { transform: at(-10, 1), opacity: 1, offset: 0.28 },
+    { transform: at(-26, 1), opacity: 1, offset: 0.7 },
+    { transform: at(-70, 0.9), opacity: 0 },
+  ], { duration: 1250, easing: "ease-out" });
 }

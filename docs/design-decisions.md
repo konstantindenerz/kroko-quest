@@ -27,8 +27,9 @@ Newest entries at the end. Status is `decided`, `default` (used until a choice i
 - **decided:** short, relaxed sentences. No baby talk, no pressure, mistakes are treated as normal.
 
 ## Content
-- **decided:** all English characters, places and texts are original.
-- **decided:** the English world is set in the invented town Port Lumen, around a youth radio station in an old lighthouse. The crew is Zoe, Kai, Priya, Theo and Ms Hart, plus Disco the flamingo. Their facts are listed at the top of `src/content/en-w1.js`.
+- **superseded:** the English world was rewritten around an invented radio crew. It brought in words the class does not know.
+- **decided:** the original tasks of the predecessor stay. Names are replaced by neutral ones in one table, vocabulary is typed, and every word is checked against a list (ADR 20).
+- **open:** a reading text and some gap sentences are still too close to the textbook. They must be replaced or cleared before anything is published.
 
 ## Learning flow
 - **decided:** typed words get staged help: compare letters, then first letter and length, then copy the solution. A copied word returns at the end of the round. The first wrong letter is marked by colour and an arrow.
@@ -47,3 +48,4 @@ Newest entries at the end. Status is `decided`, `default` (used until a choice i
 - **decided:** choosing a world is a 3D scene of its own. Each world appears as a small archipelago and has its own theme (sky, water, neon, landmark), within the sunset family.
 - **decided:** the character always surfs while the player is in a level, on the map as well as during tasks, and performs stunts with spray and sparks after a correct answer. A streak makes the stunts bigger. The predecessor did this, and the client missed it when the character only stood on the island.
 - **decided:** every island has its own landmark that fits its topic. English is a radio town by the sea with places and people, maths is a neon arcade of geometry and machines.
+- **decided:** the game runs in real full screen without browser bars where the device allows it, started by the play button. Leaving full screen is respected.

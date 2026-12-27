@@ -1,8 +1,10 @@
 /** Shared state of the interface: catalog, saved profiles, current place on the map and the visible screen. */
-import { $, announce, h } from "./dom.js";
+import { $, announce, calm, h } from "./dom.js";
 import { addLog, closedRun, currentWorld, worldState } from "../core/progress.js";
 import { loadDB, saveDB } from "../core/storage.js";
 import { dayOf, daysUntil } from "../core/util.js";
+import { themeOf } from "../core/themes.js";
+import { world as scene } from "./world.js";
 import { setMuted, stopSpeech } from "./sound.js";
 import { T } from "./text.de.js";
 
@@ -56,6 +58,7 @@ export function useProfile(id) {
   app.p = p;
   if (!p) return;
   setMuted(p.mute);
+  scene.gear(p.gear);
   useSubject(p.subj);
 }
 
@@ -70,6 +73,8 @@ export function useWorld(world, level) {
   app.world = world;
   app.p.world[world.subj] = world.id;
   app.level = level ?? worldState(app.p, world).current;
+  // Signs and details take the second neon colour of the world.
+  document.body.style.setProperty("--neon", `var(--neon-${themeOf(world).neon[1]})`);
 }
 
 /** Another tab saved: take over its state unless a round is running here. */
@@ -101,23 +106,48 @@ let cleanup = null;
 
 export const register = (name, render) => { screens[name] = render; };
 
+/** An embedded page may not be allowed to write the history. */
+const pushPlace = () => {
+  try { history.pushState({ kroko: true }, ""); } catch { /* the back button of the game still works */ }
+};
+
+/** The head-up display of the old screen glides off the edges while the new one comes in. */
+function slideOut() {
+  if (calm()) return;
+  document.querySelector("#ghost")?.remove();
+  const parts = [...document.querySelectorAll("#app .hud, #app .bay, #app .top-row, #app .deck")];
+  if (!parts.length) return;
+  const ghost = h("div", { id: "ghost", "aria-hidden": "true", inert: true }, parts.map((el) => {
+    const r = el.getBoundingClientRect();
+    const copy = el.cloneNode(true);
+    for (const x of [copy, ...copy.querySelectorAll("[id]")]) x.removeAttribute("id");
+    copy.style.cssText = `position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;margin:0`;
+    return copy;
+  }));
+  document.body.append(ghost);
+  setTimeout(() => ghost.remove(), 320);
+}
+
 /** Shows a screen. A screen renders into its own section and may return a clean-up function. */
 export function go(name, params = {}) {
   if (cleanup) cleanup();
   cleanup = null;
   stopSpeech();
+  scene.onHead(null);
+  slideOut();
   document.body.dataset.view = name;
   const root = h("section", { class: `view view-${name}`, "aria-label": T.screen[name] });
   $("#app").replaceChildren(root);
-  scrollTo(0, 0);
   app.view = name;
   cleanup = screens[name](root, params) || null;
   const title = root.querySelector("[data-focus]");
-  if (title) {
+  const kept = params.focus && root.querySelector(params.focus);
+  if (kept) kept.focus({ preventScroll: true });
+  else if (title) {
     title.tabIndex = -1;
     title.focus({ preventScroll: true });
   } else announce(T.screen[name]);
-  if (name !== "map" && name !== "welcome" && !history.state?.kroko) history.pushState({ kroko: true }, "");
+  if (name !== "map" && name !== "welcome" && !history.state?.kroko) pushPlace();
 }
 
 /** Back to the map, with a stop at the trophy when a world has just been cleared. */

@@ -5,7 +5,7 @@ import { app, endRun, go, home, logRound, save, today } from "../app.js";
 import { button, starRow, withIcon } from "../parts.js";
 import { sparks } from "../effects.js";
 import { sound } from "../sound.js";
-import { mood } from "../stage-view.js";
+import { world as scene } from "../world.js";
 import { maths as mx } from "../markup.js";
 import { freshCard, later, say } from "../play.js";
 import { wordCount } from "../tasks/writing.js";
@@ -47,7 +47,7 @@ function showResult({ tag, title, lines = [], stars = null, extra = [], symbol =
   $("#count").textContent = "";
   if (cheerful) {
     sound.win();
-    mood("cheer");
+    scene.mood("cheer", { streak: G.streak });
   }
   const chest = waitingChests(app.p, G.world)[0];
   const main = chest
@@ -62,6 +62,7 @@ function showResult({ tag, title, lines = [], stars = null, extra = [], symbol =
     chest ? h("p", { class: "hint strong" }, T.levelCleared(chest.no)) : "",
     main,
     ...extra.filter(Boolean));
+  if (cheerful) scene.tone(stars === 3 ? "gold" : "good");
   focusSoon(main);
 }
 

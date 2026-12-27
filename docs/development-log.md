@@ -91,3 +91,19 @@ What was tried, what feedback came back and what changed because of it. Entries 
 - Level 1 of both subjects has its own island models. English uses natural shores, quays and piers in warm materials, maths uses machined slabs with exact edges, clipped trees and crystals.
 - Signs on the maths islands follow the lessons and show only correct calculations.
 - Not yet seen inside the app. The remaining 16 islands and two finale places wait for the client's opinion.
+
+## 2026-12-27: Unknown words found in the English world
+
+- The client asked whether all content comes from the class material. A comparison showed that it does not: 20 of 132 typed answers do not occur in it, 10 of them names of invented characters. Many sentences also use words the class has not learned.
+- Cause: the brief for the rewrite asked for new characters and places, but gave no word list as a limit.
+- Consequence: ADR 20, a correction of the English world and a test against a word list. Maths is checked against its material as well.
+- Decision by the client: the original tasks stay. The English world is restored from the predecessor; only personal data and names change, and vocabulary is typed.
+- Restored: 539 English tasks with their original ids, 11 duplicates merged, 155 answers are typed. None of the typed answers is an unknown word; only names spelled out aloud are new.
+- Maths compared with the predecessor over 47,700 seeded runs: only names and personal details differ.
+- The restored English file is not committed yet, because a reading text in it is too close to the textbook for a public repository.
+
+## 2026-12-27: Round 1 finished
+
+- Full-screen world, head-up display, flight to the island, task board in the scene, surfing character with stunts, own islands for level 1, real full-screen mode.
+- 71 unit tests and both browser runs pass. Found on the way: a resumed English round showed a maths island, and answers were cut off on phones in landscape.
+- The client gets it as a private preview. Real phones are still untested.

@@ -128,3 +128,11 @@ test("import explains what is wrong with a file", () => {
   assert.equal(code('{"v":7,"profiles":{}}'), "version");
   assert.equal(code('{"v":1,"profiles":{}}'), "empty");
 });
+
+test("shades from an old state become the default look and nothing is lost", () => {
+  const db = { app: "kroko-quest", v: 1, ts: 1, cur: "a", profiles: { a: { name: "Kim", gear: "shades", rw: { games: 3, best: 90 } }, b: { name: "Lou", gear: "cap" } } };
+  const { profiles } = loadDB(store(JSON.stringify(db))).db;
+  assert.equal(profiles.a.gear, null);
+  assert.deepEqual([profiles.a.rw.games, profiles.a.rw.best], [3, 90]);
+  assert.equal(profiles.b.gear, "cap");
+});

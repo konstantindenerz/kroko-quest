@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { defineConfig } from "vite";
 
 /** GitHub Pages must serve the folder as is. */
@@ -8,7 +8,11 @@ const noJekyll = {
   writeBundle: ({ dir }) => writeFileSync(`${dir}/.nojekyll`, ""),
 };
 
+/** Worlds that bring their own island models, so that the app never asks for a missing file. */
+const islands = readdirSync(new URL("public/models/", import.meta.url)).flatMap((f) => /^islands-(.+)\.glb$/.exec(f)?.[1] ?? []);
+
 export default defineConfig({
+  define: { __ISLANDS__: JSON.stringify(islands) },
   base: "./",
   build: {
     outDir: "dist",

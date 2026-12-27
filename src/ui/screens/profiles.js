@@ -1,8 +1,11 @@
 /** Profiles, exam dates, export and import. */
 import { h } from "../dom.js";
 import { app, discardBroken, go, save, useProfile } from "../app.js";
-import { ask, backButton, button, footer, header, withIcon } from "../parts.js";
+import { ask, backButton, board, button, hud, legal, withIcon } from "../parts.js";
+import { arrive, setBoard } from "../world.js";
+import { backdrop } from "./map.js";
 import { icon } from "../icons.js";
+import { installed } from "../fullscreen.js";
 import { sound } from "../sound.js";
 import { subjectStars } from "../../core/progress.js";
 import { addProfile, exportText, importInto, NAME_MAX, parseImport, removeProfile, renameProfile } from "../../core/storage.js";
@@ -96,10 +99,7 @@ function dateField(subject) {
 export function profiles(root, { note = "" } = {}) {
   const redraw = (text) => go("profiles", { note: text });
   const name = h("input", { class: "field", id: "new-name", maxlength: NAME_MAX, "aria-label": T.newProfileName, placeholder: T.newProfileName, autocomplete: "off", spellcheck: "false" });
-  root.append(
-    header(),
-    h("main", { class: "page" },
-      backButton(),
+  const sign = board({ card: h("article", { class: "card" },
       h("h2", { class: "title", "data-focus": true }, T.screen.profiles),
       note ? h("p", { class: "good-note", role: "status" }, note) : null,
       app.blocked === "broken" ? h("div", { class: "notice" }, h("p", null, T.storageBroken), rescueButtons()) : null,
@@ -117,6 +117,9 @@ export function profiles(root, { note = "" } = {}) {
         h("p", { class: "soft" }, T.datesHint),
         h("div", { class: "dates" }, app.cat.subjects.map(dateField))),
       h("section", { class: "block" },
+        h("h3", null, T.gearTitle),
+        button("", withIcon("gear", T.changeGear), () => go("gear", { from: "map" }), { id: "to-gear" })),
+      h("section", { class: "block" },
         h("h3", null, T.report),
         h("p", { class: "soft" }, T.reportHint),
         button("", withIcon("report", T.openReport), () => go("report"), { id: "report" })),
@@ -125,6 +128,10 @@ export function profiles(root, { note = "" } = {}) {
         h("p", { class: "soft" }, T.dataHint),
         h("div", { class: "row" },
           button("quiet", withIcon("down", T.exportFile), () => download(exportText(app.db), `kroko-quest-${fileDate()}.json`), { id: "export" }),
-          importButton((result) => redraw(T.imported(result)))))),
-    footer());
+          importButton((result) => redraw(T.imported(result))))),
+      installed() ? null : h("section", { class: "block", id: "homescreen" }, h("h3", null, T.homescreenTitle), h("p", { class: "soft" }, T.homescreenHint)),
+      h("section", { class: "block" }, h("p", { class: "soft" }, T.privacyLine), legal())) });
+  root.append(hud({ back: backButton() }), h("main", { class: "desk" }, sign));
+  arrive(sign, backdrop());
+  return () => setBoard(null);
 }

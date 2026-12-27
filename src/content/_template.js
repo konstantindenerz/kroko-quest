@@ -26,6 +26,8 @@ const mix = withIds([T("in, on, at oder to?", "The race is ___ Sunday.", "on", {
 
 export const world = worldWithIds({
   id: "en-w2", name: "Name der Welt", sub: "Worum es geht",
+  /* Optional look of the world, see docs/adding-content.md. Every field may be left out. */
+  theme: { mood: "mix", neon: ["cyan", "gold"], landmark: "pool", emblem: "palm", layout: "wave" },
   levels: [
     { name: "Hafen: …", islands: [w2s1, island(2), island(3), island(4)] },
     { name: "Riff: …", islands: [5, 6, 7, 8].map(island) },

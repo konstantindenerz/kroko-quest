@@ -51,10 +51,11 @@ test("gear unlocks with chests, a cleared world and an all-gold world", () => {
   const world = cat.worlds.m1;
   clear(p, world.levels[0], true);
   openChest(p, world.levels[0]);
-  assert.ok(unlockedGear(cat, p).includes("shades"));
+  assert.ok(unlockedGear(cat, p).includes("headphones"));
   assert.ok(!unlockedGear(cat, p).includes("jacket2"));
   p.st["m1-fin"] = { stars: 1, perfect: false };
   assert.ok(unlockedGear(cat, p).includes("jacket2"));
   assert.ok(unlockedGear(cat, p).includes("crown"));
   assert.equal(GEAR.length, 6);
+  assert.ok(!GEAR.some((g) => g.id === "shades"), "the shades always belong to Kroko");
 });

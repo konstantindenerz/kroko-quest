@@ -11,7 +11,7 @@ export function tone(freq, at = 0, length = 0.12, type = "triangle", volume = 0.
   if (muted) return;
   try {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state !== "running") ctx.resume();
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     const start = ctx.currentTime + at;

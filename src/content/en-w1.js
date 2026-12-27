@@ -580,6 +580,7 @@ const writingExam = { min: 6, hint: "Lighthouse Radio sucht neue Stimmen. Write 
 /* ================= World ================= */
 export const world = worldWithIds({
   id: "en-w1", name: "Lighthouse Radio", sub: "be, can, Zeit und Wortschatz",
+  theme: { mood: "sunset", neon: ["cyan", "orange"], landmark: "lighthouse", emblem: "mast", layout: "wave" },
   levels: [
     { name: "Hafen: Wer bist du?", islands: [s1, s2, s3, s4] },
     { name: "Riff: Was geht, was gibt es?", islands: [s5, s6, s7, s8] },

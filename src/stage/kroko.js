@@ -22,12 +22,13 @@ export function createKroko(core, glb) {
   nodes.forEach(nd => {
     if (nd.mesh == null) return;
     meshes[nd.name] = json.meshes[nd.mesh].primitives.map(raw => {
-      const p = glb.primitive(raw), m = core.mesh(nd.name, p, root); m.skeleton = p.joints ? skeleton : null; m.numBoneInfluencers = 4;
+      const p = glb.primitive(raw); if (nd.name === "gear.board" && p.colors) p.colors = p.colors.map((v, i) => i % 4 === 3 ? v : Math.min(v, 0.6)); /* its white underside would glare in the light of a stunt */ const m = core.mesh(nd.name, p, root); m.skeleton = p.joints ? skeleton : null; m.numBoneInfluencers = 4;
       if (!p.joints) nd.local.decompose(m.scaling, m.rotationQuaternion = new Quaternion(), m.position);
-      if (p.mat === "neon") core.neonMaterial(m, p.color).delay = 0; else m.material = core.material(p.m.name === "skin" ? "skin" : p.mat, { double: p.double, rim: core.P.hue.cyan });
+      if (p.mat === "neon") core.neonMaterial(m, p.color).delay = 0; else m.material = core.material(p.m.name === "skin" ? "skin" : p.mat, { double: p.double, rim: core.P.hue.cyan }); if (p.m.name === "lens") m.lens = m.material;
       return m;
     });
   });
+  const mirror = core.material("mirror");
   const show = (name, on) => { for (const m of meshes["gear." + name] || []) m.setEnabled(on); };
 
   // Clips: per node and path one sampler
@@ -45,10 +46,15 @@ export function createKroko(core, glb) {
 
   const pose = nodes.map(n => ({ t: new Float32Array(3), r: new Float32Array(4), s: new Float32Array(3), rest: n, g: new Matrix(), wt: 0, wr: 0, ws: 0 }));
   const order = []; const visit = i => { order.push(i); nodes[i].kids.forEach(visit); }; nodes.forEach((n, i) => n.parent < 0 && visit(i));
-  let layers = [];
+  let layers = [], over = null;
+  // Everything above the hips; a gesture can play here while the legs keep standing on the board
+  const at = n => nodes.findIndex(x => x.name === n), below = i => { const out = []; const go = j => { out.push(j); nodes[j].kids.forEach(go); }; if (i >= 0) go(i); return out; };
+  const maskOf = i => { const m = new Uint8Array(nodes.length); for (const j of below(i)) m[j] = 1; return m; }, masks = { body: maskOf(at("spine")), face: maskOf(at("head")) };
+  const J = Object.fromEntries(["hips", "leg.L", "shin.L", "foot.L", "leg.R", "shin.R", "foot.R", "arm.R", "fore.R", "hand.R"].map(n => [n, at(n)])), kin = Object.fromEntries(Object.entries(J).map(([n, i]) => [n, below(i)]));
 
-  function sample(layer, w) {
+  function sample(layer, full, mask, inside, outside) {
     for (const c of layer.clip.tracks) {
+      const w = full * (mask ? (mask[c.node] ? inside : outside) : 1); if (w <= 0) continue;
       const n = c.t.length; let i = c.at; if (i >= n - 1 || c.t[i] > layer.t) i = 0; while (i < n - 2 && c.t[i + 1] <= layer.t) i++; c.at = i;
       const j = Math.min(n - 1, i + 1), d = c.t[j] - c.t[i], u = c.step || d <= 0 ? 0 : Math.max(0, Math.min(1, (layer.t - c.t[i]) / d)), A = i * c.stride + c.off, B = j * c.stride + c.off, o = pose[c.node];
       if (c.path === "r") {
@@ -61,17 +67,39 @@ export function createKroko(core, glb) {
   const S = new Vector3(), Q = new Quaternion(), T = new Vector3(), L = new Matrix();
   function applyPose() {
     for (const o of pose) { o.t.fill(0); o.r.fill(0); o.s.fill(0); o.wt = o.wr = o.ws = 0; }
-    const sum = layers.reduce((a, l) => a + l.w, 0) || 1; for (const l of layers) sample(l, l.w / sum);
+    const sum = layers.reduce((a, l) => a + l.w, 0) || 1; for (const l of layers) sample(l, l.w / sum, over?.mask, 1 - (over?.w || 0), 1); if (over) sample(over, 1, over.mask, over.w, 0);
     for (const i of order) {
       const o = pose[i], n = o.rest, rt = 1 - o.wt, rr = 1 - o.wr, rs = 1 - o.ws;
       S.set(o.s[0] + n.s[0] * rs, o.s[1] + n.s[1] * rs, o.s[2] + n.s[2] * rs); T.set(o.t[0] + n.t[0] * rt, o.t[1] + n.t[1] * rt, o.t[2] + n.t[2] * rt);
       Q.set(o.r[0] + n.r[0] * rr, o.r[1] + n.r[1] * rr, o.r[2] + n.r[2] * rr, o.r[3] + n.r[3] * rr); Q.normalize();
       Matrix.ComposeToRef(S, Q, T, L); if (n.parent < 0) o.g.copyFrom(L); else L.multiplyToRef(pose[n.parent].g, o.g);
     }
+    if (K.crouch > 0.001) crouch(); if (K.grab > 0.001) reach("arm.R", "fore.R", "hand.R", Vector3.Lerp(pose[J["hand.R"]].g.getTranslation(), GRAB, K.grab));
     joints.forEach((j, i) => { bones[i].getLocalMatrix().copyFrom(pose[j].g); bones[i].markAsDirty(); });
   }
 
+  // Two bones reach for a point: the first turns about its root, the second about the new elbow or knee
+  const GRAB = new Vector3(0.02, 0.1, 0.22), M1 = new Matrix(), M2 = new Matrix(), M3 = new Matrix();
+  function swing(list, pivot, from, to) {
+    Quaternion.FromUnitVectorsToRef(from.normalizeToNew(), to.normalizeToNew(), Q); Matrix.FromQuaternionToRef(Q, M1); Matrix.TranslationToRef(-pivot.x, -pivot.y, -pivot.z, M2); M2.multiplyToRef(M1, M3); M3.addTranslationFromFloats(pivot.x, pivot.y, pivot.z);
+    for (const j of list) { pose[j].g.multiplyToRef(M3, M1); pose[j].g.copyFrom(M1); }
+  }
+  function reach(a, b, c, target) {
+    const p = n => pose[J[n]].g.getTranslation(), A = p(a), B = p(b), C = p(c), l1 = Vector3.Distance(A, B), l2 = Vector3.Distance(B, C), dir = target.subtract(A), d = Math.max(Math.abs(l1 - l2) + 0.01, Math.min(l1 + l2 - 0.002, dir.length())); dir.normalize();
+    const pole = B.subtract(A); pole.subtractInPlace(dir.scale(Vector3.Dot(pole, dir))); if (pole.length() < 1e-4) pole.set(0, 0, 1); pole.normalize();
+    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), B2 = A.add(dir.scale(x)).add(pole.scale(Math.sqrt(Math.max(0, l1 * l1 - x * x))));
+    swing(kin[a], A, B.subtract(A), B2.subtract(A)); swing(kin[b], B2, p(c).subtract(B2), A.add(dir.scale(d)).subtract(B2));
+  }
+  // The body sinks, the feet stay where they are
+  function crouch() {
+    const feet = ["L", "R"].map(s => pose[J["foot." + s]].g.clone()); for (const j of kin.hips) pose[j].g.addAtIndex(13, -K.crouch);
+    ["L", "R"].forEach((s, i) => { reach("leg." + s, "shin." + s, "foot." + s, feet[i].getTranslation()); pose[J["foot." + s]].g.copyFrom(feet[i]); });
+  }
+
+  const CENTRE = new Vector3(0, 0.95, 0), F = new Quaternion(), C2 = new Vector3();
   const K = {
+    // flip: turns about the middle of the body, board included. crouch: how far the hips sink. grab: hand to the edge of the board.
+    flip: { x: 0, y: 0, z: 0 }, crouch: 0, grab: 0,
     root, clip: "idle", x: 0, y: 0, z: 0, s: 1, yaw: 0, pitch: 0, roll: 0, speed: 1, clips: Object.keys(clips),
     // Starts a clip with a soft cross-fade. One-shots return to `then` (default idle) by themselves.
     play(name, { fade = 0.28, then = "idle", loop, speed = 1, from = 0 } = {}) {
@@ -80,7 +108,13 @@ export function createKroko(core, glb) {
       for (const l of layers) l.out = fade;
       layers.push({ clip: clips[n], t: from, w: layers.length ? 0 : 1, in: fade, loop: looping, speed, then }); return clips[n].end;
     },
-    setGear(name) { for (const g of GEAR) show(g, g === name); },
+    // A gesture of the upper body over the running clip, until `to` seconds of its clip. null ends it.
+    over(name, { from = 0, to, fade = 0.2, speed = 1, part = "body" } = {}) { if (!name) { if (over) over.to = 0; return; } const clip = clips[find(name)]; over = { clip, t: from, to: to ?? clip.end - 0.2, w: over ? over.w : 0, fade, speed, mask: masks[part], loop: LOOPS.has(clip.name) && to == null }; },
+    /** A point of the figure in the world, in body units. */
+    at(x, y, z) { return Vector3.TransformCoordinates(new Vector3(x, y, z), root.getWorldMatrix()); },
+    get riding() { return K.clip === "surf" && !!meshes["gear.board"]?.[0].isEnabled(); },
+    // The shades are part of the character. "mirror" swaps their lenses for golden ones.
+    setGear(name) { for (const g of GEAR) show(g, g === "shades" || g === name); for (const m of meshes["gear.shades"] || []) if (m.lens) m.material = name === "mirror" ? mirror : m.lens; },
     board(on) { show("board", on); },
     visible(on) { root.setEnabled(on); },
     // World position of a joint, for effects that start at the body
@@ -93,8 +127,14 @@ export function createKroko(core, glb) {
       }
       layers = layers.filter(l => l === top || l.w > 0.001);
       if (top && !top.loop && top.t >= top.clip.end - 0.24 && top.then) K.play(top.then, { fade: 0.24 });
+      if (over) { over.t += dt * over.speed * K.speed; if (over.loop) over.t %= over.clip.end; const on = over.loop ? over.to !== 0 : over.t < over.to; over.w = on ? Math.min(1, over.w + dt / over.fade) : over.w - dt / 0.25; if (!on && over.w <= 0) over = null; }
       applyPose();
       root.position.set(K.x, K.y, K.z); root.scaling.setAll(K.s); Quaternion.RotationYawPitchRollToRef(K.yaw, K.pitch, K.roll, root.rotationQuaternion);
+      const f = K.flip; if (f.x || f.y || f.z) { // turn first about the length of the board, then about the vertical
+        Quaternion.RotationAxisToRef(Vector3.Up(), f.y, F); F.multiplyInPlace(Quaternion.RotationAxis(new Vector3(0, 0, 1), f.z)); F.multiplyInPlace(Quaternion.RotationAxis(new Vector3(1, 0, 0), f.x));
+        CENTRE.rotateByQuaternionToRef(F, C2); CENTRE.subtractToRef(C2, C2); C2.scaleInPlace(K.s).rotateByQuaternionToRef(root.rotationQuaternion, C2); root.position.addInPlace(C2); root.rotationQuaternion.multiplyInPlace(F);
+      }
+      root.computeWorldMatrix(true);
     },
   };
   K.setGear(null); K.board(false); K.play("idle"); K.update(0);

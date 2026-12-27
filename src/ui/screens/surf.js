@@ -2,52 +2,36 @@
 import { $, announce, focusSoon, h, replay } from "../dom.js";
 import { icon } from "../icons.js";
 import { app, go, save } from "../app.js";
-import { backButton, button, footer, header, withIcon } from "../parts.js";
+import { backButton, board, button, hud, withIcon } from "../parts.js";
 import { sparks } from "../effects.js";
 import { sound } from "../sound.js";
-import { getStage, mountStage } from "../stage-view.js";
+import { rideStage, setBoard, world } from "../world.js";
+import { beside } from "./gear.js";
 import { flatSurf } from "../surf-2d.js";
-import { finishGame, GEAR, refundGame, takeGame, unlockedGear } from "../../core/rewards.js";
+import { finishGame, refundGame, takeGame } from "../../core/rewards.js";
 import { T } from "../text.de.js";
-
-function gearPicker() {
-  const open = unlockedGear(app.cat, app.p);
-  const pick = (id) => () => {
-    app.p.gear = app.p.gear === id ? null : id;
-    save();
-    sound.tap();
-    list.replaceWith(gearPicker());
-  };
-  const list = h("ul", { class: "gear", id: "gear" }, GEAR.map(({ id }) => {
-    const free = open.includes(id);
-    return h("li", null, h("button", { type: "button", class: "gear-item", data: { gear: id }, disabled: !free, "aria-pressed": free ? String(app.p.gear === id) : null, onclick: pick(id) },
-      h("b", null, T.gear[id].name), h("small", null, !free ? T.gear[id].how : app.p.gear === id ? T.gearOn : T.gearOff)));
-  }));
-  return list;
-}
 
 export function surf(root, { result = null } = {}) {
   const { rw } = app.p;
   const canPlay = rw.games > 0;
   const start = button("primary big", withIcon("play", result ? T.surfAgain : T.surfStart), () => go("run"), { id: "start" });
   start.disabled = !canPlay;
-  root.append(
-    header(),
-    h("main", { class: "page surf-start" },
-      backButton(),
-      h("h2", { class: "title", "data-focus": true }, T.surf),
-      result ? h("section", { class: "surf-result", role: "status", id: "result" },
-        h("b", { class: `score${result.record ? " record" : ""}`, id: "score" }, String(result.score)),
-        h("p", null, result.record ? T.newRecord : T.recordIs(rw.best)),
-        h("p", { class: "soft" }, T.coins(result.coins))) : h("p", { class: "lead" }, T.surfLead),
-      h("dl", { class: "facts" },
-        h("div", null, h("dt", null, T.stock), h("dd", { id: "stock" }, String(rw.games))),
-        h("div", null, h("dt", null, T.record), h("dd", { id: "best" }, String(rw.best)))),
-      start,
-      canPlay ? h("p", { class: "soft" }, T.surfControls) : h("p", { class: "soft", id: "empty" }, T.surfEmpty),
-      h("section", { class: "block" }, h("h3", null, T.gearTitle), gearPicker())),
-    footer());
+  const sign = board({ card: h("article", { class: "card" },
+    h("h2", { class: "question", "data-focus": true }, T.surf),
+    result ? h("section", { class: "surf-result", role: "status", id: "result" },
+      h("b", { class: `score${result.record ? " record" : ""}`, id: "score" }, String(result.score)),
+      h("p", { class: "hint strong" }, result.record ? T.newRecord : T.recordIs(rw.best)),
+      h("p", { class: "hint" }, T.coins(result.coins))) : h("p", { class: "hint" }, T.surfLead),
+    h("dl", { class: "facts" },
+      h("div", null, h("dt", null, T.stock), h("dd", { id: "stock" }, String(rw.games))),
+      h("div", null, h("dt", null, T.record), h("dd", { id: "best" }, String(rw.best)))),
+    start,
+    canPlay ? h("p", { class: "soft" }, T.surfControls) : h("p", { class: "soft", id: "empty" }, T.surfEmpty),
+    button("quiet small", withIcon("gear", T.changeGear), () => go("gear"), { id: "to-gear" })) });
+  root.append(hud({ back: backButton() }));
+  const release = beside(root, sign, result?.record ? "gold" : "idle");
   if (result?.record) setTimeout(() => sparks($("#score"), 30, ["var(--gold)"]), 250);
+  return release;
 }
 
 /** The run fills the screen. Without the 3D stage the same course is drawn in 2D. */
@@ -124,11 +108,9 @@ export function run(root) {
   const hidden = () => { if (document.hidden) pause(true); };
   document.addEventListener("visibilitychange", hidden);
 
-  let release = () => {};
+  setBoard(null);
   try {
-    if (getStage()) {
-      release = mountStage(slot, (s) => { s.setGear(app.p.gear); game = s.surf(options); });
-    } else game = flatSurf(slot, options);
+    game = (world.ready && rideStage(options)) || flatSurf(slot, options);
   } catch (err) {
     console.error("The run could not start:", err);
     refundGame(app.p);
@@ -144,6 +126,5 @@ export function run(root) {
     removeEventListener("keydown", keys);
     document.removeEventListener("visibilitychange", hidden);
     game?.dispose?.();
-    release();
   };
 }

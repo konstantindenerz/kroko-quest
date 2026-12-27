@@ -2,7 +2,7 @@
  * Plays the built app in a real browser: npm run test:browser
  * Runs without WebGL first (everything must work with still images and the 2D run), then once with the 3D stage.
  * Screenshots go to shots/app/. An argument runs only the steps whose name contains it.
- * Set KROKO_WEBGL=swiftshader on machines without a graphics card.
+ * Set KROKO_WEBGL=swiftshader on machines without a graphics card, KROKO_DIST to test a build in another folder.
  */
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -30,7 +30,7 @@ async function step(name, fn) {
   }
 }
 
-const server = await serve(join(root, "dist"), "/kroko-quest/");
+const server = await serve(process.env.KROKO_DIST || join(root, "dist"), "/kroko-quest/");
 const url = `${server.url}?test`;
 const K = "window.__kroko";
 const DAY0 = Math.floor(Date.now() / 864e5);
@@ -145,7 +145,7 @@ async function playRound(page, { wrong = [], stop = () => false } = {}) {
     }
     await page.sleep(s.mode === "exam" ? 60 : 20);
   }
-  throw new Error("The round does not end");
+  throw new Error(`The round does not end: ${await page.ev(`JSON.stringify({ i: ${K}.G.i, n: ${K}.G.queue.length, busy: ${K}.G.busy, t: ${K}.G.cur?.t, mode: ${K}.G.mode })`)}`);
 }
 
 const inside = (page, selector) => page.ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; })()`);
@@ -157,6 +157,7 @@ const flat = await launch();
 await step("first start: choose a name, no preset profiles", async () => {
   const page = await open(flat, { reduced: false });
   assert.equal(await view(page), "welcome");
+  assert.equal(await page.ev(`document.querySelectorAll(".legal a").length`), 2, "imprint and privacy are linked on the first screen");
   await page.sleep(1300);
   await shot(page, "390-welcome");
   await page.click("#begin");
@@ -170,7 +171,8 @@ await step("first start: choose a name, no preset profiles", async () => {
   await shot(page, "390-map-start");
   assert.equal(await page.ev(`document.querySelectorAll(".island").length`), 4);
   assert.ok(await page.ev("document.documentElement.scrollHeight <= innerHeight + 1"), "the map needs no scrolling");
-  assert.deepEqual(await page.ev(`[...document.querySelectorAll(".foot a")].map((a) => a.getAttribute("href"))`), ["../legal-disclosure/", "../privacy-policy/"]);
+  await page.click("#who");
+  assert.deepEqual(await page.ev(`[...document.querySelectorAll(".legal a")].map((a) => a.getAttribute("href"))`), ["../legal-disclosure/", "../privacy-policy/"]);
   await page.reload();
   assert.equal(await view(page), "map");
   await finish(page);
@@ -328,11 +330,17 @@ await step("rewards: chest, gear, surf by keys, swipe and buttons, high score", 
   await page.sleep(300);
   await shot(page, "390-chest");
   assert.equal(await page.ev(`${K}.p.rw.games`), 5);
-  assert.equal(await page.ev(`${K}.p.gear`), "shades");
+  assert.equal(await page.ev(`${K}.p.gear`), "headphones");
   await page.click("#to-surf");
   await page.sleep(400);
   await shot(page, "390-surf-start");
+  await page.click("#to-gear");
   assert.equal(await page.ev(`document.querySelectorAll(".gear-item:not(:disabled)").length`), 1);
+  await page.click(".gear-item:not(:disabled)");
+  assert.equal(await page.ev(`${K}.p.gear`), null, "gear can be taken off");
+  await page.click(".gear-item:not(:disabled)");
+  assert.equal(await page.ev(`${K}.p.gear`), "headphones");
+  await page.click("#back");
   await page.click("#start");
   assert.equal(await page.ev(`${K}.p.rw.games`), 4);
   await page.sleep(2500);
@@ -422,7 +430,7 @@ await step("daily mix, writing island, finale, trophy", async () => {
   await page.click("#onward");
   await page.click("#worlds");
   await shot(page, "390-worlds");
-  await page.click(".world-card.done");
+  await page.click('.world-sign.done[data-world="en-w1"]');
   await page.click('.level[data-level="2"]');
   assert.equal(await page.ev(`document.querySelectorAll(".island").length`), 5, "a finished world stays playable");
   await finish(page);
@@ -455,7 +463,7 @@ await step("profiles: create, switch, rename, delete, dates, import", async () =
   assert.ok((await page.ev(`document.querySelector("#import-note").textContent`)).length > 10);
   await pick(JSON.stringify({ v: 3, profiles: { z: { name: "Alt", st: { s13: { stars: 3, perfect: true } }, it: {} } } }));
   assert.ok(await page.ev(`Object.values(${K}.db.profiles).some((p) => p.name === "Alt" && p.st.s9.stars === 3)`));
-  await page.click(".view .back");
+  await page.click("#back");
   assert.ok(await page.ev(`!!document.querySelector(".tag")`), "the map counts the days");
   await finish(page);
 });
@@ -501,8 +509,8 @@ await step("layout: no sideways scrolling, targets large enough, labels apart", 
       await page.sleep(250);
       await check(`map ${level + 1}`);
       await shot(page, `${w}-map-${level + 1}`);
-      const boxes = await page.ev(`[...document.querySelectorAll(".scene, .island")].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; })`);
-      const [scene, ...labels] = boxes;
+      const boxes = await page.ev(`[document.querySelector(".islands"), ...document.querySelectorAll(".island")].map((e, i) => { const b = e.getBoundingClientRect(); return i ? [b.left, b.top, b.right, b.bottom] : [0, document.querySelector(".top").getBoundingClientRect().bottom, innerWidth, document.querySelector(".deck").getBoundingClientRect().top]; })`);
+      const [scene, ...labels] = boxes; // free water between head-up display and controls
       labels.forEach((a, i) => {
         assert.ok(a[0] >= scene[0] - 1 && a[1] >= scene[1] - 1 && a[2] <= scene[2] + 1 && a[3] <= scene[3] + 1, `label ${i} leaves the scene at ${w}, level ${level + 1}`);
         labels.slice(i + 1).forEach((b) => assert.ok(a[2] <= b[0] + 1 || b[2] <= a[0] + 1 || a[3] <= b[1] + 1 || b[3] <= a[1] + 1, `labels overlap at ${w}, level ${level + 1}`));
@@ -519,6 +527,58 @@ await step("layout: no sideways scrolling, targets large enough, labels apart", 
     await check("vocabulary");
     if (w >= 820) await shot(page, `${w}-vocab`);
     await finish(page);
+    // Back on the map the open round has the longest text on the main button
+    const again = await open(flat, { size: [w, h], state: seed({ st: stars(["s1"]) }) });
+    await island(again, "s2", { fresh: false });
+    await answer(again);
+    await again.sleep(100);
+    await again.goto(url);
+    await again.until(`document.querySelector("#go")`);
+    await again.sleep(300);
+    assert.match(await again.ev(`document.querySelector("#go").innerText`), /von/);
+    const cut = await again.ev(`[...document.querySelectorAll(".deck button")].filter((e) => { const b = e.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth; }).map((e) => e.id || e.className)`);
+    assert.deepEqual(cut, [], `controls inside the window at ${w}`);
+    await finish(again);
+  }
+});
+
+await step("full screen: switched on by the start button, never forced again", async () => {
+  const page = await open(flat, { state: seed({ st: stars(["s1"]) }) });
+  const full = () => page.ev("!!document.fullscreenElement");
+  assert.equal(await full(), false);
+  await page.click("#go");
+  await page.until("!!document.fullscreenElement", 3000);
+  await page.sleep(300);
+  assert.equal(await page.ev("document.fullscreenElement === document.documentElement"), true, "the whole page, not only the canvas");
+  assert.ok(await inside(page, ".hud .back") && await inside(page, "#board"), "display and board stay visible");
+  await page.click(".hud .fullscreen");
+  await page.until("!document.fullscreenElement", 3000);
+  await page.click("#back");
+  await page.click("#go");
+  await page.sleep(400);
+  assert.equal(await full(), false, "leaving is respected");
+  await page.goto(url);
+  await page.click("#go");
+  await page.sleep(400);
+  assert.equal(await full(), false, "also after a restart");
+  const key = (target) => page.ev(`(() => { const e = new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true }); (${target}).dispatchEvent(e); return e.defaultPrevented; })()`);
+  assert.equal(await key("document.body"), true, "F switches");
+  await page.ev(`document.body.append(Object.assign(document.createElement("input"), { id: "probe" }))`);
+  assert.equal(await key(`document.querySelector("#probe")`), false, "F is a letter while typing");
+  await page.ev(`document.querySelector("#probe").remove()`);
+  await finish(page);
+
+  // A device without the function, or one that refuses: no button, no error
+  for (const how of ["delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen;", "Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no'));"]) {
+    const other = await flat.page(390, 844, { reduced: true });
+    await other.cmd("Page.addScriptToEvaluateOnNewDocument", { source: how });
+    await other.goto(url);
+    await other.ev(`localStorage.setItem("kroko-quest-v1", ${JSON.stringify(JSON.stringify(seed()))})`);
+    await other.reload();
+    await other.click("#go");
+    await other.sleep(300);
+    assert.equal(await other.ev(`[...document.querySelectorAll(".fullscreen")].every((b) => b.hidden)`), true);
+    await finish(other);
   }
 });
 
@@ -546,7 +606,8 @@ await step("3D stage: map, task, chest and surf", async () => {
   for (const size of [[390, 844], [820, 1180]]) {
     const w = size[0];
     const page = await open(deep, { size, state: seed({ st: stars(["s1", "s2", "s3", "s4"]), gear: "shades" }), reduced: false });
-    await page.until(`document.querySelector(".has-stage")`, 60000);
+    assert.equal(await page.ev(`${K}.p.gear`), null, "the shades are part of Kroko now");
+    await page.until(`document.body.dataset.stage === "ready"`, 60000);
     await page.sleep(2000);
     await shot(page, `${w}-3d-map`);
     await page.click('.level[data-level="2"]');
@@ -554,31 +615,106 @@ await step("3D stage: map, task, chest and surf", async () => {
     await shot(page, `${w}-3d-map-finale`);
     await page.click('.level[data-level="0"]');
     await page.click("#go");
-    await page.sleep(900);
+    await page.until(`document.querySelector("#open") && !document.querySelector(".board.arriving")`, 6000);
+    await page.sleep(500);
     await page.click("#open");
     await page.sleep(1500);
     await shot(page, `${w}-3d-chest`);
+    await page.until(`!document.querySelector(".board.away")`, 9000);
+    await page.sleep(400);
     await page.click("#to-surf");
+    await page.until(`document.querySelector("#start") && !document.querySelector(".board.arriving")`, 6000);
+    await page.sleep(500);
     await page.click("#start");
     await page.sleep(4000);
     await shot(page, `${w}-3d-surf`);
     await page.click("#pause");
     await page.click("#stop");
     await page.until(`document.querySelector("#result")`);
-    await page.click(".back");
+    await page.sleep(1500);
+    await page.click("#back");
+    await page.sleep(1500);
     await page.click('.level[data-level="0"]');
-    await page.sleep(600);
+    await page.sleep(1600);
     await page.click('.island[data-id="s2"]');
     await page.until(`${K}.view === "play"`, 10000);
-    await page.sleep(300);
+    await page.until(`!document.querySelector(".board.arriving")`, 6000);
+    await page.sleep(500);
     if (await page.ev(`!!document.querySelector("#normal")`)) await page.click("#normal");
     await page.sleep(1200);
     await shot(page, `${w}-3d-task`);
     await answer(page);
     await page.sleep(300);
     await shot(page, `${w}-3d-right`);
+    // The neon frame of the scene follows the board, and leaving flies back to the map
+    assert.equal(await page.ev(`document.querySelector("#board").dataset.tone`), "good");
+    await page.click("#back");
+    await page.until(`document.querySelectorAll(".island.lit").length === 4`, 6000);
     await finish(page);
   }
+});
+
+await step("3D surfing: inside a level Kroko never leaves his board", async () => {
+  const islands = Array.from({ length: 11 }, (_, i) => `s${i + 1}`);
+  const page = await open(deep, { state: seed({ st: stars(islands), rw: { chests: { "en-w1.1": 1, "en-w1.2": 1, "en-w1.3": 1 } } }), reduced: false });
+  // Looks ten times a second; two looks in a row on land inside a level count as a mistake
+  await page.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `window.dry = []; window.wet = 0; { let last = false; setInterval(() => {
+    const where = window.__kroko?.view, at = document.querySelector("canvas.stage")?.dataset.kroko;
+    if (!at || !["map", "play"].includes(where)) { last = false; return; }
+    if (at === "surf") { wet++; last = false; } else { if (last) dry.push(where + " " + (window.__kroko.G?.mode || "")); last = true; } }, 100); }` });
+  const check = async (what, least = 8) => {
+    const [dry, wet] = await page.ev("[dry, wet]");
+    assert.deepEqual([...new Set(dry)], [], `${what}: Kroko stands on land`);
+    assert.ok(wet >= least, `${what}: watched for long enough (${wet})`);
+    await page.ev("void (wet = 0)");
+  };
+  const arrived = async () => { await page.until(`!document.querySelector(".board.arriving")`, 6000); await page.sleep(500); };
+  const fresh = async () => { await page.goto(url); await page.until(`document.body.dataset.stage === "ready"`, 60000); await page.sleep(600); };
+
+  await fresh();
+  await page.sleep(1200);
+  await check("map");
+  await island(page, "s2", { fresh: false, choice: "#none" });
+  await arrived();
+  await check("flight and introduction");
+  await press(page, "#normal, #begin");
+  await page.sleep(900);
+  await answer(page, true);
+  await page.sleep(1300);
+  await check("stunt");
+  await playRound(page, { wrong: [1, 2, 3] });
+  await page.sleep(1500);
+  await check("second try, repeated mistakes and result");
+  await press(page, "#home");
+  await page.sleep(1500);
+  await check("way back");
+  await page.click("#mix");
+  await arrived();
+  await playRound(page);
+  await page.sleep(900);
+  await check("daily mix");
+  await fresh();
+  await island(page, "s12", { fresh: false });
+  await arrived();
+  await check("writing task");
+  await fresh();
+  await page.click('.level[data-level="2"]');
+  await page.sleep(1500);
+  await page.click(".island.finale");
+  await arrived();
+  await press(page, "#begin");
+  await playRound(page, { stop: (list) => list.length === 5 });
+  await check("finale");
+  await fresh();
+  await page.ev(`[...document.querySelectorAll(".subject")].at(-1).click()`);
+  await page.sleep(1600);
+  await check("map of the other subject");
+  await island(page, "m1", { fresh: false, choice: "#boss" });
+  await arrived();
+  await playRound(page, { stop: (list) => list.length === 3 });
+  await page.sleep(900);
+  await check("boss");
+  await finish(page);
 });
 
 await deep.close();

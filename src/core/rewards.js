@@ -50,12 +50,15 @@ export function finishGame(p, { score = 0, coins = 0 }) {
 
 /* ---------- Gear ---------- */
 
-/** In unlock order. chests: opened chests; world: worlds cleared; gold: worlds with all islands golden. */
+/**
+ * In unlock order. The sunglasses are not listed: Kroko always wears them. "mirror" gives them golden lenses.
+ * chests: opened chests; world: worlds cleared; gold: worlds with all islands golden.
+ */
 export const GEAR = [
-  { id: "shades", need: { chests: 1 } },
-  { id: "headphones", need: { chests: 2 } },
-  { id: "cap", need: { chests: 3 } },
-  { id: "chain", need: { chests: 4 } },
+  { id: "headphones", need: { chests: 1 } },
+  { id: "cap", need: { chests: 2 } },
+  { id: "chain", need: { chests: 3 } },
+  { id: "mirror", need: { chests: 4 } },
   { id: "jacket2", need: { world: 1 } },
   { id: "crown", need: { gold: 1 } },
 ];

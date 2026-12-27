@@ -2,10 +2,10 @@
 import { $, announce, calm, esc, focusSoon, h, replay } from "./dom.js";
 import { icon } from "./icons.js";
 import { app, daysLeft, endRun, go, save, today, useSubject, useWorld } from "./app.js";
-import { ask, button } from "./parts.js";
+import { ask, button, morph, say } from "./parts.js";
 import { canSpeak, sound, speak, stopSpeech } from "./sound.js";
-import { fly, sparks } from "./effects.js";
-import { mood } from "./stage-view.js";
+import { shout } from "./effects.js";
+import { world as scenery } from "./world.js";
 import { maths as mx, rule, steps, withGap } from "./markup.js";
 import { scene, column } from "./tasks/scenes.js";
 import { english } from "./tasks/english.js";
@@ -13,7 +13,7 @@ import { maths } from "./tasks/maths.js";
 import { vocab } from "./tasks/vocab.js";
 import { writingTask } from "./tasks/writing.js";
 import { finishBoss, finishExam, finishMix, finishRound, finishText, mixAgain } from "./screens/result.js";
-import { mountPlay, setProgress, setStreak } from "./screens/play-view.js";
+import { fit, isWide, mountPlay, roundTone, setProgress, setStreak } from "./screens/play-view.js";
 import { T } from "./text.de.js";
 import { asList } from "../core/util.js";
 import { MIX_ID } from "../core/catalog.js";
@@ -137,12 +137,9 @@ export function dispose() {
 
 /* ---------- Showing tasks ---------- */
 
-export function say(text) {
-  const bubble = $("#bubble");
-  if (!bubble) return;
-  bubble.textContent = text;
-  replay(bubble, "pop");
-}
+export { say };
+
+const { mood, tone } = scenery;
 
 /** Remembers the round. i: the task to continue with. */
 function remember(i, extra = {}) {
@@ -192,10 +189,24 @@ function introCard({ tag, symbol, title, text, go: label, run, extra = null }) {
 /** Replaces the card so that every task slides in once. */
 export function freshCard(cls = "", animate = true) {
   const card = h("article", { class: `card ${cls}${animate ? " enter" : ""}`, id: "card" });
+  const before = $("#board").offsetHeight;
   $("#card").replaceWith(card);
   $("#sheet").hidden = true;
+  $(".view-play").classList.remove("cheering");
   card.parentElement.scrollTop = 0;
+  tone(roundTone());
+  // The caller fills the card in the same step; then the board takes its new height.
+  queueMicrotask(() => { if (card.isConnected) settle(before); });
   return card;
+}
+
+/** Fits the board to its new content and lets it grow or shrink instead of jumping. */
+function settle(before) {
+  const el = $("#board");
+  fit();
+  const after = el.offsetHeight;
+  if (calm() || el.classList.contains("arriving") || Math.abs(after - before) < 3) return;
+  el.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
 }
 
 function islandIntro(st) {
@@ -204,8 +215,8 @@ function islandIntro(st) {
   const count = st.groups.reduce((n, g) => n + g.n, 0);
   G.busy = true;
   setProgress();
-  say(gold ? T.play.alreadyGold : T.play.dare);
   const boss = (st.boss || []).length;
+  say(gold ? T.play.alreadyGold : boss ? T.play.dare : T.play.start);
   freshCard("centred").append(
     h("span", { class: "tag-line" }, T.level(st.level + 1)),
     h("h2", { class: "question" }, st.name),
@@ -310,25 +321,37 @@ function sheet(kind, html, action, label = T.next) {
   const el = $("#sheet");
   el.className = `sheet ${kind}`;
   const btn = button("primary", label, action, { id: "next" });
-  el.replaceChildren(h("div", { class: "sheet-text", html }), btn);
-  el.hidden = false;
+  morph($("#board"), () => {
+    el.replaceChildren(h("div", { class: "sheet-text", html }), btn);
+    el.hidden = false;
+    // Everything that was needed to answer makes room for the explanation.
+    $("#card").classList.add("judged");
+    fit();
+    // No room for Kroko's stunt: it comes first, the explanation unfolds afterwards. The button works all the time.
+    const root = $(".view-play");
+    if (kind !== "good" || calm() || isWide() || $("#figure").offsetHeight >= 190) return;
+    root.classList.add("cheering");
+    fit();
+    later(() => { if (el.isConnected) morph($("#board"), () => { root.classList.remove("cheering"); fit(); }); }, 1450);
+  });
+  el.scrollIntoView({ block: "nearest" });
   // Typed tasks keep the focus so that the on-screen keyboard does not jump; Enter continues there too.
   if (!document.activeElement?.matches("#typed, #word")) focusSoon(btn);
 }
 
-/** Light edge, sparks, streak and a point flying to the counter. */
+/** Streak and points jump up in the scene, everything around the board answers. */
 function cheer(first) {
   const { G } = app;
-  const card = $("#card");
   if (first) G.streak++;
+  // Frame, wave, island, Kroko and sound answer in the same beat.
   sound.ok(first ? G.streak : 0);
-  card.style.setProperty("--power", Math.min(1, 0.45 + G.streak * 0.12));
-  replay(card, "lit");
+  tone("good");
   if (first) {
-    fly(card, $("#count"), G.streak >= 3 ? "★" : "+1", { onland: () => { setStreak(); replay($("#count"), "bump"); } });
-    if (G.streak >= 3 && G.streak % 3 === 0) sparks($("#streak"), 10);
+    shout($("#board"), T.shout(G.streak), G.streak >= 3 ? "var(--heat)" : "var(--act)");
+    setStreak();
+    replay($("#streak"), "bump");
   }
-  mood("correct", { streak: G.streak });
+  mood("correct", { streak: G.streak, first });
   say(!first ? T.play.fixed : G.streak >= 3 ? T.play.streak(G.streak) : T.praise[Math.floor(Math.random() * T.praise.length)]);
 }
 
@@ -338,6 +361,7 @@ function stumble(text) {
   setStreak();
   sound.bad();
   mood("wrong");
+  tone("bad");
   if (!calm()) replay($("#card"), "shake");
   say(text);
 }
@@ -381,7 +405,7 @@ function judge(it, ok, info) {
     cheer(first);
     if (!it.ma) speak(it.scene?.k === "hear" ? it.scene.say : info.text);
     sheet("good", `<h3>${esc(info.near || (first ? T.right : T.play.fixed))}</h3>${it.ma && !info.near ? "" : solved}${why}`, next);
-    G.timer = later(next, info.near ? 5200 : why ? 3000 : 1800);
+    G.timer = later(next, info.near ? 5200 : why ? 3000 + ($(".view-play.cheering") ? 1300 : 0) : 1800);
     return;
   }
 
@@ -423,6 +447,7 @@ function vocabMiss(it, first, stage) {
   G.stage = stage;
   remember(G.i, { stage });
   stumble(T.play.oneMore);
+  later(() => { if (!G.busy) tone(roundTone()); fit(); }, 900);
 }
 
 function vocabSolved(it, { clean, copied }) {
@@ -447,6 +472,7 @@ export function next() {
   clearTimeout(G.timer);
   stopSpeech();
   mood("idle");
+  tone(roundTone());
   Object.assign(G, { second: false, struck: null, stage: 0 });
   G.i++;
   advance();

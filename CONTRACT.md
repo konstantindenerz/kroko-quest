@@ -69,14 +69,16 @@ export const subjects = [
 One canvas fills the window behind the whole interface and is never moved (ADR 18). The camera travels between places in one world; the interface lies on top as HTML.
 
 ```js
-export async function createStage(canvas, { reducedMotion, baseUrl }): Promise<Stage | null>   // null without WebGL 2 or on load failure
+export async function createStage(canvas, { reducedMotion, baseUrl, islands }): Promise<Stage | null>   // null without WebGL 2 or on load failure
+
+// islands: ids of the worlds that have a file islands-<id>.glb; it is fetched when showMap or showPlay first names that world (subject)
 
 // Places. Each call returns a promise that resolves when the camera has arrived. A new call cancels the running one.
 stage.showMap({ subject, bay, theme, islands: [{ id, stars, gold }], current, finale: { id, done } | null, inset: { top, bottom }, onAnchors, arrive })
 //   onAnchors([{ id, x, y, width, visible }]): the app hangs the name signs there. inset: space taken by its controls.
 //   Another bay of the same subject lies to the side, another subject behind the sky. From the worlds the camera flies into the chosen one.
-stage.showPlay({ island, figure, face: "right" | "down" | "left", map })
-//   Kroko surfs to the island, everything in front of it dives. figure() returns the rectangle he may fill, face says where the board stands.
+stage.showPlay({ island, figure, face: "right" | "down" | "left", map, land })
+//   Kroko surfs to the water in front of the island, everything in front of it dives. land: he stands on it instead (gear only). figure() returns the rectangle he may fill, face says where the board stands.
 //   map: options of showMap for the case that the island lies in another bay.
 stage.showTitle({ figure, face, quick, theme }); stage.showWorlds({ worlds: [{ id, theme, done, soon }], current, inset, onAnchors }); stage.turnWorlds(id)
 stage.showChest({ figure }); stage.celebrate("level" | "world", { figure })
@@ -87,12 +89,15 @@ stage.hide(); stage.dispose(); stage.stats()   // { fps, mode, clip, drawCalls, 
 // Board and reactions
 stage.setBoard(fn | null)            // fn returns the rectangle of the HTML board; neon tube, plate, posts and reflection follow it in every frame
 stage.tone("idle" | "good" | "bad" | "boss" | "gold")   // colour of the tube
-stage.mood(name, { streak }?)        // "correct" | "wrong" | "cheer" | "think" | "wave" | "idle"; right answers send rings and sparks
+stage.mood(name, { streak, first }?) // "correct" | "wrong" | "cheer" | "think" | "wave" | "idle"; first: false after a second try
+                                     // "idle" ends a running stunt at once
 stage.splash(x, y)                   // a ring where the player touches the water
 stage.setGear(name | null)           // "headphones" | "cap" | "chain" | "mirror" | "crown" | "jacket2"; the shades are always on
 stage.onHead = fn                    // fn({ x, y, height, still }): where the speech bubble belongs
 ```
 
+- **Kroko surfs all the time inside a level**: map, flight, introduction, tasks, feedback, writing, finale, mix and result. He is on land only for the chest, the celebrations and the gear. `canvas.dataset.kroko` says `surf` or `land`; the browser test watches it.
+- Stunts (`src/stage/stunts.js`) move the whole figure with the board: backflip, spin, roll, grab, jump over a neon ring, never the same one twice in a row. Streaks of 3, 5 and 8 raise them. A stunt lasts at most about 1.4 s and never blocks input. With reduced motion there is only light, a smile and a calm ring.
 - All rectangles and points are CSS pixels of the window. The stage never captures clicks.
 - `theme` comes from `themeOf(world)` in `src/core/themes.js`; see "Look of a world" in `docs/adding-content.md`.
 - The app must be fully playable with `stage === null`.

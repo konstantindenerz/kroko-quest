@@ -102,8 +102,9 @@ test("rounds: every island of the real content can be played and resumed", () =>
 
 test("rounds: vocabulary is typed, never laid from letter tiles", () => {
   const vocab = real().stations.s9.groups.flatMap((g) => g.items);
-  assert.ok(vocab.length > 20);
-  assert.ok(vocab.every((it) => it.t === "v"));
+  assert.ok(vocab.filter((it) => it.t === "v").length > 20);
+  // Questions about the meaning ("What do you say?") stay multiple choice.
+  assert.ok(vocab.every((it) => it.t === "v" || it.t === "c"));
 });
 
 test("mistakes from the finale return in the daily mix", () => {
