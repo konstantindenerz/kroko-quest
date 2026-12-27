@@ -1,0 +1,12 @@
+{
+  "name": "Kroko Quest",
+  "short_name": "Kroko Quest",
+  "description": "Englisch und Mathe üben, Inseln erobern, mit Kroko surfen.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#100d33",
+  "theme_color": "#100d33",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
