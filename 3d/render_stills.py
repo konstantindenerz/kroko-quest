@@ -348,14 +348,14 @@ def reward_still():
 
 def kroko_still():
     start((1000, 1200), 128, transparent=True)
-    kr = load_kroko("wave", .45, ("gear.shades",))
+    kr = load_kroko("idle", .0, ("gear.shades",))
     if not kr: return
     sky(MOODS[args.mood], .35)
     light((-3.5, -5, 4.5), (0, 0, 1.1), "#ffeeda", 330, 3)
     light((4, -2.5, 2.5), (0, 0, 1.1), "#7fd8ff", 150, 3)
     light((-2.5, 3.5, 3.5), (0, 0, 1.2), "#19e3d6", 330, 2)
     light((3, 3.5, 3), (0, 0, 1.2), "#ff8a3d", 330, 2)
-    camera((-1.3, -7.6, 1.75), (.0, 0, 1.0), 85)
+    camera((-3.6, -6.8, 1.6), (.0, 0, 1.0), 85)
     src = render("kroko")
     # crop to the visible part with a small margin
     im = bpy.data.images.load(src); w, h = im.size

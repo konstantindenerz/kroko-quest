@@ -143,7 +143,7 @@ def key(t, *ks):
 
 
 def S(t, period, phase=0.0): return math.sin(TAU * (t / period + phase))
-def blink(t, *at): return max([0] + [math.sin(math.pi * (t - a) / .17) for a in at if a < t < a + .17]) * 48
+def blink(t, *at): return max([0] + [math.sin(math.pi * (t - a) / .17) for a in at if a < t < a + .17]) * 42
 
 
 def clips(rig):
@@ -180,7 +180,7 @@ def clips(rig):
         return dict(armR=key(t, *th), handR=key(t, (0, B["handR"]), (.42, [-6, 6]), (.56, [4, -4]), (1.15, [0, 0]), (1.7, B["handR"])), fingR=key(t, (0, RELAX), (.25, FIST), (.42, THUMB), (1.2, THUMB), (1.7, RELAX)),
                     hips=d("hips", .010 * e, -.01 * e, key(t, (0, [0]), (.16, [-.024]), (.42, [.0]), (.56, [-.012]), (.8, [0]), (1.7, [0]))[0], 0, -2 * e, -4 * e), chest=d("chest", -2 * e, 3 * e, 9 * e), spine=d("spine", 0, 2 * e, 4 * e),
                     head=key(t, (0, B["head"]), (.2, B["head"] + v3(-9, 0, 0)), (.46, B["head"] + v3(11, 5, -6)), (.68, B["head"] + v3(-3, 6, -8)), (1.15, B["head"] + v3(-1, 6, -8)), (1.7, B["head"])),
-                    lid=v3(-3 * e, key(t, (0, [0]), (.62, [0]), (.72, [46]), (.92, [46]), (1.05, [0]), (1.7, [0]))[0]), brow=v3(6 * e, 0, 4, 0), jaw=v3(5 * e), clavR=v3(4 * e, 8 * e))
+                    lid=v3(-3 * e, key(t, (0, [0]), (.62, [0]), (.72, [40]), (.92, [40]), (1.05, [0]), (1.7, [0]))[0]), brow=v3(6 * e, 0, 4, 0), jaw=v3(5 * e), clavR=v3(4 * e, 8 * e))
 
     def wrong(t):      # 2.2 s: shrug, small head shake, wave it off
         e = key(t, (0, [0]), (.14, [-.12]), (.48, [1.06]), (.62, [1]), (1.02, [1]), (1.36, [0]), (2.2, [0]))[0]
@@ -285,7 +285,7 @@ def clips(rig):
         return dict(armR=key(t, (0, B["armR"]), (.14, B["armR"] + v3(-5, 0, 6, 0, 0)), (.52, temple), (.70, up), (.86, temple), (1.0, temple + v3(4, 0, 8, 0, 0)), (1.30, pt + v3(4, 0, -4, 0, 0)), (1.44, pt), (1.95, pt), (2.6, B["armR"])), handR=key(t, (0, B["handR"]), (.52, [6, -10]), (.70, [-10, -14]), (.86, [4, -10]), (1.05, [24, 0]), (1.32, [-8, 0]), (1.46, [0, 0]), (1.95, [0, 0]), (2.6, B["handR"])),
                     fingR=key(t, (0, RELAX), (.45, v3(8, 60, 78, 24)), (.95, v3(8, 60, 78, 24)), (1.25, POINT), (2.0, POINT), (2.6, RELAX)), hips=d("hips", .012 * e, -.02 * e, key(t, (0, [0]), (.2, [-.012]), (.5, [0]), (1.1, [-.02]), (1.34, [0]), (2.6, [0]))[0], 0, -2 * e, 9 * e), spine=d("spine", 0, 2 * e, 4 * e), chest=d("chest", 2 * h - 4 * e, 3 * e, 8 * e),
                     head=key(t, (0, B["head"]), (.45, B["head"] + v3(14, -2, -6)), (.70, B["head"] + v3(4, -2, -5)), (.9, B["head"] + v3(8, -2, -5)), (1.32, B["head"] + v3(-6, 4, -14)), (1.55, B["head"] + v3(-2, 5, -14)), (1.75, B["head"] + v3(4, 5, -14)), (1.95, B["head"] + v3(-1, 5, -14)), (2.6, B["head"])),
-                    lid=v3(8 * h - 3 * e, 8 * h + key(t, (0, [0]), (1.5, [0]), (1.6, [46]), (1.8, [46]), (1.92, [0]), (2.6, [0]))[0]), brow=v3(7 * e, 0, 4 + 2 * h, 0), jaw=v3(7 * e), clavR=v3(0, 10 * e), footL=B["footL"], tail=d("tail", -8 * e, 0))
+                    lid=v3(8 * h - 3 * e, 8 * h + key(t, (0, [0]), (1.5, [0]), (1.6, [40]), (1.8, [40]), (1.92, [0]), (2.6, [0]))[0]), brow=v3(7 * e, 0, 4 + 2 * h, 0), jaw=v3(7 * e), clavR=v3(0, 10 * e), footL=B["footL"], tail=d("tail", -8 * e, 0))
 
     def open_(t):      # 2.8 s: grab the lid, heave it open, lean back, arms wide
         g = key(t, (0, [0]), (.42, [1]), (.72, [1.05]), (1.12, [.12]), (1.35, [0]), (2.8, [0]))[0]; e = sstep(t, 1.08, 1.4) * sstep(t, 2.6, 2.1); pl = sstep(t, .1, .4) * sstep(t, 2.7, 2.2)

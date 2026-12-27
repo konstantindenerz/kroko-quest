@@ -19,9 +19,9 @@ A3 = lambda *x: np.array(x, float)
 # ------------------------------------------------------------ Proportions and colours
 K = dict(
     green="#6fae3f", dark="#2f7446", spike="#1c5641", belly="#e6e8ae", iris="#59d8c8",
-    shx=.215, shz=1.345, neck=.076, chest=.92, waist=.86, arm=.84, thigh=.066, cran=(.120, .158, .136), cheek=.054,
-    sw=.78, sl=1.16, sdeep=.84, nose=.022, mound=1.06, eye=.058, eyex=.080,      # snout width, length, depth, upturn; eyes
-    lid=40, lidtilt=9, low=-34, smirk=.054, brow=.95, browtilt=9, teeth=.8)
+    shx=.215, shz=1.345, neck=.090, chest=.92, waist=.86, arm=.84, thigh=.066, cran=(.120, .158, .136), cheek=.054,
+    sw=.78, sl=1.16, sdeep=.84, nose=.022, mound=1.06, eye=.049, eyex=.076,      # snout width, length, depth, upturn; eyes
+    lid=14, lidtilt=8, low=-24, smirk=.092, brow=.95, browtilt=9, teeth=.8)
 GREEN, DARK, SPIKE, BELLY = (lin(K[k]) for k in ("green", "dark", "spike", "belly"))
 WHITE, TEAL, PINK, INK = lin("#f4f1ea"), lin("#12b8bf"), lin("#ff4f9a"), lin("#151327")
 NAVY, ORANGE, CREAM = lin("#17246b"), lin("#ff8a3d"), lin("#fff0d2")
@@ -39,7 +39,7 @@ Vh = A3(0, -1, 0) - U * (U @ A3(0, -1, 0)); Vh /= np.linalg.norm(Vh)
 Nh = np.cross(U, Vh)
 hp = lambda u, v, n: HA + U * u + Vh * v + Nh * n
 HIP, KN, AN = A3(.092, 0, .84), A3(.105, -.012, .47), A3(.110, .02, .12)
-HEAD, JAW, EYE = A3(0, .035, 1.60), A3(0, -.02, 1.665), A3(K["eyex"], -.128, 1.842)
+HEAD, JAW, EYE = A3(0, .035, 1.60), A3(0, -.02, 1.665), A3(K["eyex"], -.134, 1.836)
 RE = K["eye"]
 TAIL = [A3(0, .06, .87), A3(0, .22, .76), A3(0, .39, .615), A3(0, .56, .52), A3(0, .73, .49), A3(0, .90, .53)]
 bone("root", (0, 0, 0)); bone("board", (0, 0, 0), "root")
@@ -184,32 +184,35 @@ def headf(p):
     q = ax_(p); ny = TIP + .045
     d = smin(ell(q, (0, .02, 1.765), K["cran"]), cheeks(q), .05)
     d = smin(d, snout(p), .045)
-    d = smin(d, ell(q, (EYE[0], EYE[1] + .045, EYE[2] - .002), A3(.071, .096, .066) * MO * (RE / .061)), .055)
+    d = smin(d, ell(q, (EYE[0], EYE[1] + .050, EYE[2] + .006), A3(.066, .088, .060)), .045)
+    d = smin(d, ell(q, (EYE[0] * .92, EYE[1] + .013, EYE[2] - .056), (.062, .054, .036)), .045)      # flows from the lower lid into the snout, no bag
     d = smin(d, cap(q, (.052 * SW, -.20, 1.752), (.040 * SW, -.36 * SL, 1.722 + .4 * NO), .020, .012), .035)   # snout ridges
     d = smin(d, ell(q, (.040 * SW, ny, 1.716 + NO), (.026, .034, .020)), .022)
-    d = smin(d, cap(q, (0, .035, 1.36), (0, .02, 1.66), K["neck"] * 1.06, K["neck"] * 1.02), .05)
+    d = smin(d, cap(q, (0, .032, 1.36), (0, .02, 1.66), K["neck"] * 1.20, K["neck"] * .98), .05)
     return d
 def lip(p):
     b = sstep(-sy(p[:, 1]), .34, .06)     # rises towards the back: a grin, stronger on Kroko's left
     side = .5 + .5 * np.clip(p[:, 0] / .07, -1, 1); t = -sy(p[:, 1])
-    return 1.650 + NO * .8 * sstep(t, .25, .5) + b * b * (.022 + K["smirk"] * side) + .0045 * np.sin(t * 38 + .6) * sstep(t, .08, .2)
+    return 1.650 + NO * .8 * sstep(t, .25, .5) + b * b * (.012 + K["smirk"] * side) + .0045 * np.sin(t * 38 + .6) * sstep(t, .08, .2)
 below = lambda p: p[:, 2] - lip(p)
 JY = -.055
 jaws = lambda p: smin(snout(p), cheeks(ax_(p)), .045)
-def carve(p): return np.maximum(np.maximum(below(p) - .002, p[:, 1] - JY), jaws(p) - .010)      # < 0 where the lower jaw sits
+def corner(p): return sstep(p[:, 1], -.20, -.11) * sstep(below(p), -.075, -.035)      # 1 around the corner of the mouth, where jaw and head share one surface
+def reach(p): return jaws(p) - .010 - .06 * corner(p)
+def carve(p): return np.maximum(np.maximum(below(p) - .0016, p[:, 1] - JY), reach(p))      # < 0 where the lower jaw sits
 def upper(p): return smax(headf(p), -carve(p), .005)
-def jawskin(p): return jaws(p) + .0045 + .0015 * sstep(p[:, 1], -.10, -.03)
+def jawskin(p): c = corner(p); return (jaws(p) + .0045 + .0015 * sstep(p[:, 1], -.10, -.03)) * (1 - c) + (headf(p) + .0004) * c
 def lower(p): return smax(smax(jawskin(p), below(p) + .002, .005), p[:, 1] + .005, .01)
-throat = lambda p: np.maximum(np.abs(p[:, 0]) - .058, np.maximum(p[:, 1], p[:, 2] - 1.60))
+throat = lambda p: np.maximum(np.abs(p[:, 0]) - .064, np.maximum(p[:, 1], p[:, 2] - 1.60))
 def headW(V, F):
     n = sstep(V[:, 2] - .25 * (V[:, 1] - .03), 1.52, 1.66); c = 1 - sstep(V[:, 2], 1.38, 1.47)
     return {"head": n, "neck": (1 - n) * (1 - c), "chest": (1 - n) * c}
 skg = lambda p: mix(shade(GREEN, DARK, 1.70, 1.92, .62)(p), DARK, sstep(p[:, 1], .02, .18) * .55)
 # The skin is cut exactly along the lip line; the mouth cavity is a separate coarse surface set back behind it.
 V, F = fine(upper, (-.21, -.68, 1.50), (.21, .06, 1.80), .012, .22)
-emit("kroko", "skin", V, F, headW, (lambda c: below(c) < -.040, [MOUTH, BELLY]), fn=upper, pick=lambda c: (headf(c) < -.0015) & (carve(c) < .012))
+emit("kroko", "skin", V, F, headW, (lambda c: below(c) < -.040, [MOUTH, BELLY]), fn=upper, pick=lambda c: (headf(c) < np.where(c[:, 1] < JY + .012, -.0015, -.0060)) & (carve(c) < .012))
 V, F = fine(headf, (-.21, -.68, 1.34), (.21, .23, 1.98), .0092, .185)
-for q in (lambda p: np.maximum(below(p) - .002, jaws(p) - .010), lambda p: p[:, 1] - JY): V, F = cut(V, F, q, .10)
+for q in (lambda p: np.maximum(below(p) - .0016, reach(p)), lambda p: p[:, 1] - JY): V, F = cut(V, F, q, .10)
 V, F = keep(V, F, carve); V, F = cut(V, F, throat)
 socket = lambda p: np.linalg.norm(ax_(p) - EYE, axis=1) - RE - .003
 V, F = keep(*cut(V, F, socket), socket)
@@ -218,8 +221,10 @@ V, F = fine(lower, (-.21, -.68, 1.52), (.21, .02, 1.78), .012, .22)
 emit("kroko", "skin", V, F, rigid("jaw"), MOUTH, fn=lower, pick=lambda c: (jawskin(c) < -.0015) & (below(c) > -.03))
 V, F = fine(jawskin, (-.21, -.68, 1.52), (.21, .02, 1.82), .0088, .16)
 jl = lambda p: p[:, 2] - lip(p) + .030
-rimline = lambda p: -below(p) - .002
-V, F = keep(*cut(V, F, rimline, .10), rimline); V, F = keep(V, F, lambda p: -.012 - p[:, 1]); V, F = cut(V, F, jl)
+rimline = lambda p: -below(p) - .0016
+V, F = keep(*cut(V, F, rimline, .10), rimline); V, F = keep(V, F, lambda p: -.012 - p[:, 1])
+free = lambda p: np.maximum(headf(p) - .0006, JY + .004 - p[:, 1])      # end the jaw where it meets the neck
+V, F = keep(*cut(V, F, free, .06), free); V, F = cut(V, F, jl)
 emit("kroko", "skin", V, F, rigid("jaw"), (lambda c: jl(c) < 0, [skg, BELLY]), fn=jawskin)
 tf = lambda p: smax(cap(p, (0, -.10, 1.640), (0, TIP + .10, 1.634 + .5 * NO), .060 * SW, .046 * SW, .35), snout(p) + .014, .01)
 V, F = fine(tf, (-.1, -.62, 1.58), (.1, 0, 1.70), .011, .5)
@@ -242,13 +247,13 @@ for s in (1, -1):
     for y, h in ((-.17, .020), (-.235, .027), (-.30, .024), (-.365, .034), (-.42, .024)):
         tooth(edge((0, -.10 + (y + .10) * SL, 0), (s, 0, 0), .004) + up_, -1, .0085 + h * .13, h * T, "head", s * .002)
     for y, h in ((-.20, .018), (-.33, .020), (-.395, .024)):
-        tooth(edge((0, -.10 + (y + .10) * SL, 0), (s, 0, 0), .016) + dn_, 1, .009, h * T, "jaw")
+        tooth(edge((0, -.10 + (y + .10) * SL, 0), (s, 0, 0), .021) + dn_, 1, .009, h * T, "jaw")
     for a, h in ((14, .024), (48, .032)):
         tooth(edge((0, TIP + .062, 0), (s * math.sin(D(a)), -math.cos(D(a)), 0), .005) + up_, -1, .0115, h * T, "head")
 # eyes: colour borders are cut lines on the sphere
 def eyes(s):
     c = EYE * A3(s, 1, 1); ax = A3(s * .05, -1, -.02); ax /= np.linalg.norm(ax); k = ".L" if s > 0 else ".R"
-    V, F = orb(c, RE, 24, 10, ax, 95)
+    V, F = orb(c, RE, 22, 9, ax, 95)
     X = np.cross(ax, A3(0, 0, 1)); X /= np.linalg.norm(X); Y = np.cross(X, ax)
     lo = lambda p: ((p - c) @ X / RE, (p - c) @ Y / RE)
     f1 = lambda p: np.hypot(*lo(p)) - .60
@@ -261,7 +266,7 @@ def eyes(s):
          (lambda p: np.where(f3(p) < 0, 3, np.where(f2(p) < 0, 2, np.where(f4(p) < 0, 1, np.where(f1(p) < 0, 4, 0)))),
           [lin("#f3efda"), lambda p: mix(np.tile(I1, (len(p), 1)), I2, sstep(lo(p)[1], -.2, .5)), INK, np.ones(3), I2 * .5]), N=(V - c) / RE)
     # lids: half shells whose edge crosses the eye, lower on the inner side
-    for low, el, r, tilt in ((0, K["lid"], RE + .0065, K["lidtilt"]), (1, K["low"], RE + .0045, -3)):
+    for low, el, r, tilt in ((0, K["lid"], RE + .0065, K["lidtilt"]), (1, K["low"], RE + .0030, -4)):
         a = D(tilt) * s; R = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
         m = R @ A3(0, math.sin(D(el)), math.cos(D(el))) * (-1 if low else 1)
         V, F = orb(c, r, 24, 7, m, 90); N = (V - c) / r; b = "head" if low else "lid" + k
@@ -272,7 +277,8 @@ both(eyes)
 def brow(s):
     k = K["brow"]; a = D(K["browtilt"]); P = []
     for t, h, dp in ((-1, .45, .6), (-.45, 1.0, 1), (.35, .85, 1), (1, .25, .45)):     # inner -> outer
-        x = EYE[0] + t * .066; z = EYE[2] + .066 * MO + math.sin(a) * t * .052 - .012 * t * t; y = EYE[1] - .030 + .030 * t * t
+        x = EYE[0] + t * .066; z = EYE[2] + .054 + (.011 + .004 * t if s < 0 else 0) + math.sin(a) * t * .052 - .012 * t * t      # Kroko's right brow sits higher
+        y = EYE[1] - .030 + .030 * t * t
         w, u = .021 * dp * (.7 + .3 * k), .017 * h * k
         P.append([(x, y + w, z + u * .4), (x, y - w * .5, z + u), (x, y - w * 1.45, z - u * .15), (x, y - w * .5, z - u * 1.5)])
     P = np.array(P); c = P.mean(1); V, F = grid(P, False, True)
@@ -367,8 +373,10 @@ def loft(p, g, za=None, zb=None):
     z = p[:, 2]; a = cv(z, LZ, LA + g if za is None else za); b = cv(z, LZ, LB + g if zb is None else zb)
     r = ((np.abs(p[:, 0]) / a) ** 2.35 + (np.abs(p[:, 1] - .01) / b) ** 2.35) ** (1 / 2.35)
     return (r - 1) * np.minimum(a, b)
+TRAP = (A3(0, .035, 1.425), A3(.165, .030, 1.372))      # line of the trapezius from neck to shoulder
 def torsof(p, g=0.0):
     q = ax_(p); d = smin(loft(q, g), cap(q, (0, .015, SH[2] - .005), SH + A3(-.03, 0, -.004), .062 + g, .056 * AR + g), .05)
+    d = smin(d, cap(q, *TRAP, .050 + g, .034 + g), .04)
     return smax(d, q[:, 2] - 1.45 - g, .03)
 def spineW(V, F=None):
     z = V[:, 2]; a, b = sstep(z, .90, 1.05), sstep(z, 1.07, 1.24)
@@ -391,6 +399,7 @@ def topf(p, J):
     q = ax_(p); z = q[:, 2]; fl = J["flare"] * np.array([1, .6, .15, 0, 0, 0, 0, 0])
     d = loft(q, 0, LA + J["g"] + fl, LB + J["g"] + fl)
     d = smin(d, cap(q, (0, .015, SH[2] - .012), SH + A3(-.018, 0, 0), J["pad"], J["pad"] + .004), .05)
+    d = smin(d, cap(q, *TRAP, .050 + J["g"], .034 + J["g"]), .04)
     al = (q - SH) @ U; ar = np.linalg.norm(q - SH - np.clip(al, 0, .6)[:, None] * U, axis=1); rr = cv(al, *J["sl"])
     if J is BLAZER:   # gathered folds of the pushed-up sleeve
         s = al - .272; ph = np.arctan2((q - SH) @ Vh, (q - SH) @ Nh)
@@ -408,7 +417,7 @@ def front(x, z, f, lev=0.0):
 def topmesh(f, J, h, ratio):
     q_ = lambda p: np.abs(p[:, 0]); V, F = fine(f, (-.70, -.30, .72), (.70, .32, 1.52), h, ratio)
     for c in (lambda p: np.maximum(q_(p) - cv(p[:, 2], *J["gap"]), p[:, 1]),                                             # open front
-              lambda p: np.maximum(np.hypot(p[:, 0], p[:, 1] - .025) - .112, 1.37 - p[:, 2]),                          # neck
+              lambda p: np.maximum(np.hypot(p[:, 0], p[:, 1] - .028) - .119, 1.37 - p[:, 2]),                          # neck
               lambda p: np.maximum(J["end"][1] - (ax_(p) - J["end"][0]) @ U, J["guard"] - q_(p)),                       # sleeve end
               lambda p: np.maximum(p[:, 2] - J["hem"] - .02 * sstep(-p[:, 1], -.1, .15), q_(p) - .33),                  # hem
               lambda p: np.maximum(np.hypot(p[:, 0], np.maximum(p[:, 2] - .795, 0) * .85) - .092, .02 - p[:, 1])):      # vent for the tail
@@ -443,7 +452,7 @@ def button(name, x, z, f, W, r=.010, col=GOLD, mat="gold"):
 f = lambda p: torsof(p, -.004)
 V, F = fine(f, (-.25, -.2, .86), (.25, .2, 1.48), .0125, .18)
 emit("kroko", "skin", V, F, topW(), GREEN, fn=f, pick=lambda c: ((c[:, 1] < .06) | (c[:, 2] > 1.36)) & (np.abs(c[:, 0]) < .22))
-zs = np.linspace(.90, 1.448, 14)
+zs = np.linspace(.90, 1.428, 14)
 for i in range(len(zs) - 1):
     for a, b, k in ((zs[i], zs[i] + .034, 1.0), (zs[i] + .034, zs[i + 1], .78)):
         z = np.array([a, b]); w = cv(z, [.8, 1.1, 1.3, 1.45], [.085, .100, .098, .058]); P = front(np.linspace(-1, 1, 7)[:, None] * w[None], z[None], f, .0034 if k == 1 else .0022)
@@ -495,11 +504,11 @@ EDGES = [lambda p: np.maximum(np.abs(p[:, 0]) - cv(p[:, 2], *SHIRT["gap"]) - in_
          lambda p: np.maximum(np.hypot(p[:, 0], p[:, 1] - .025) - .112 - in_, 1.37 - p[:, 2])]
 W = topW(.9)
 V, F = topmesh(shirtf, SHIRT, .0125, .20)
-sheet("kroko", V, F, W, lin("#10a0a6"), shirtf, .011, smooth=5); print_cloth(V, F, W); lapels("kroko", lin("#0d8790"), shirtf, SHIRT, .006, W, .070, 1.12)
+sheet("kroko", V, F, W, lin("#10a0a6"), shirtf, .011, smooth=5); print_cloth(V, F, W); lapels("kroko", lin("#0d8790"), shirtf, SHIRT, .006, W, .070, 1.12, .016)
 # gear.jacket2: pale 80s blazer with pushed-up sleeves, worn over the shirt
 J2 = "gear.jacket2"
 V, F = topmesh(blazerf, BLAZER, .0140, .19)
-sheet(J2, V, F, W, WHITE, blazerf, .012, smooth=5); lapels(J2, lin("#ddd9e6"), blazerf, BLAZER, .006, W, .080, 1.0, .030)
+sheet(J2, V, F, W, WHITE, blazerf, .012, smooth=5); lapels(J2, lin("#ddd9e6"), blazerf, BLAZER, .006, W, .080, 1.0, .044)
 def pocket(s): x, z = quad(.150, .222, .835, .905); patch(J2, x * s, z, blazerf, .006, W, lin("#ddd9e6"))
 both(pocket)
 for z in (.955, .89): button(J2, float(cv(np.array([z]), *BLAZER["gap"])[0]) + .020, z, blazerf, W)
@@ -526,20 +535,30 @@ def legW(V, F):
     for n, m in ((".L", L), (".R", 1 - L)): r.update({"leg" + n: l * m * (1 - k), "shin" + n: l * m * k * (1 - a), "foot" + n: l * m * k * a})
     return r
 def legf(p, r0, r1, r2, calf=False):
-    q = np.stack([np.sqrt(p[:, 0] ** 2 + (.024 * sstep(p[:, 2], .66, .80)) ** 2) if not calf else np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1); d = smin(cap(q, HIP + A3(0, 0, -.02), KN, r0, r1), cap(q, KN, AN, r1, r2), .04)
-    return smin(d, ell(q, (KN[0] + .004, .022, .36), (.040, .046, .115)), .03) if calf else d
+    q = np.stack([np.sqrt(p[:, 0] ** 2 + (.024 * sstep(p[:, 2], .66, .80)) ** 2) if not calf else np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1); d = smin(cap(q, HIP + A3(0, 0, -.02), KN, r0, r1), cap(q, KN, AN, r1, r2), .03)
+    if calf:      # two calf heads that taper into the heel tendon, a knee cap and a shin edge
+        d = smin(d, ell(q, (KN[0] + .018, .034, .365), (.032, .046, .098)), .022); d = smin(d, ell(q, (KN[0] - .012, .032, .345), (.030, .044, .092)), .022)
+        d = smin(d, ell(q, (KN[0], -.040, .478), (.030, .022, .036)), .018); d = smin(d, cap(q, KN + A3(.001, -.028, -.06), AN + A3(0, -.014, .06), .016, .012), .02)
+    return d
+def rbox(x, y, hx, hy, r, ri=None):
+    """Rounded rectangle; ri = corner radius on the inner (-x) side."""
+    r = r if ri is None else np.where(x < 0, ri, r)
+    return np.hypot(np.maximum(np.abs(x) - hx + r, 0), np.maximum(np.abs(y) - hy + r, 0)) + np.minimum(np.maximum(np.abs(x) - hx, np.abs(y) - hy) + r, 0) - r
 def pantsf(p):
-    z = p[:, 2]; q = ax_(p); d = cap(q, HIP + A3(.012, 0, -.02), KN + A3(.016, 0, 0), .096, .094)      # two separate legs
-    d = smin(d, q[:, 0] + .5 * np.maximum(.76 - z, 0) + np.maximum(np.abs(p[:, 1]) - .075, 0), .03)      # joined at the crotch
-    d = smin(d, smax(loft(ax_(p), 0, LA + .012, LB + .012), .75 - z, .10), .05)
-    return smax(d, z - .955, .01)
+    """Loose shorts: the front is one flat, smooth panel from the waistband down to both hems."""
+    z = p[:, 2]; x = np.abs(p[:, 0]); k = [.55, .70, .84, .95]
+    X, fr, bk = cv(z, k, [.218, .207, .180, .143]), cv(z, k, [.116, .115, .112, .097]), cv(z, k, [.108, .118, .130, .116])
+    y, hy = p[:, 1] - (bk - fr) / 2, (bk + fr) / 2; inn = .010 + .10 * np.maximum(.68 - z, 0)
+    legs = rbox(x - (X + inn) / 2, y, (X - inn) / 2, hy, .098, .030)
+    seat = smax(rbox(x, y, X, hy, .098), .672 - z, .008)
+    return smax(np.minimum(legs, seat), z - .955, .01)
 HEM = .575
 hem = lambda p: p[:, 2] - HEM
 turnup = lambda p: hem(p) - .029
 seam = lambda p: np.interp(p[:, 2], [.12, .47, .84], [.02, -.012, 0])
 stripe = lambda p: np.where((np.abs(p[:, 0]) > .10) & (p[:, 2] < .9), .0085 - np.abs(p[:, 1] - seam(p)), -.02)
 V, F = fine(pantsf, (-.27, -.21, HEM - .05), (.27, .21, 1.0), .0125, .19)
-V, F = keep(*cut(V, F, hem), hem); V, F = keep(V, F, lambda p: .945 - p[:, 2]); V, F = cut(V, F, turnup); V, F = cut(V, F, stripe, .06)
+V, F = keep(*cut(V, F, hem), hem); V, F = keep(V, F, lambda p: .945 - p[:, 2]); V, F = cut(V, F, turnup); V, F = cut(V, F, lambda p: p[:, 1] - seam(p) - .0085, .04); V, F = cut(V, F, lambda p: p[:, 1] - seam(p) + .0085, .04)
 sheet("kroko", V, F, legW, (lambda c: np.where(turnup(c) < 0, 1, np.where(stripe(c) > 0, 1, 0)), [lin("#f0dfc0"), ORANGE]), pantsf, .010, smooth=4)
 # waistband with a drawstring
 f = np.arange(44) * TAU / 44; dirs = np.stack([np.sin(f), -np.cos(f), 0 * f], 1)
@@ -548,7 +567,7 @@ V, F = band(P, dirs, (0, 0, 1), .030, .008); emit("kroko", "cloth", V, F, rigid(
 for s in (1, -1):
     p = front(.004 * s, .915, pantsf, .012); V, F = pipe(spline([p, p + A3(.016 * s, -.008, -.03), p + A3(.012 * s, -.004, -.075)], 6), .0045, 6); emit("kroko", "cloth", V, F, rigid("hips"), WHITE)
 def legskin(s):
-    g = lambda p: legf(p, TH * .98, .046, .036, True)
+    g = lambda p: legf(p, TH * .98, .045, .029, True)
     V, F = fine(g, (0, -.13, .06), (.24, .15, HEM + .10), .012, .35)
     V, F = keep(V, F, lambda p: HEM + .06 - p[:, 2]); V, F = mir(V, F, s)
     emit("kroko", "skin", V, F, legW, lambda p: mix(np.tile(GREEN, (len(p), 1)), DARK, sstep(p[:, 1], -.02, .06) * .5), fn=g)
@@ -556,7 +575,7 @@ both(legskin)
 def foot(s):
     b = "foot.L" if s > 0 else "foot.R"; X = AN[0]; toes = ((-.040, -.185), (.004, -.205), (.046, -.185))
     def g(p):
-        q = p - A3(X, 0, 0); d = smin(ell(q, (0, .035, .042), (.040, .052, .044)), cap(q, (0, .02, .14), (0, .02, .07), .036, .040), .03)
+        q = p - A3(X, 0, 0); d = smin(ell(q, (0, .035, .042), (.040, .052, .044)), cap(q, (0, .02, .14), (0, .02, .07), .030, .038), .03)
         d = smin(d, cap(q, (0, .01, .058), (.004, -.115, .030), .040, .036), .04)
         for x, y in toes: d = smin(d, cap(q, (x * .55, -.10, .034), (x, y, .022), .026, .021), .018)
         return smax(d, .003 - p[:, 2], .008)
@@ -581,7 +600,7 @@ def links(name, P, r, t):
         o = P[i] - A3(0, .03, P[i][2]); o = o - u * (o @ u); o /= np.linalg.norm(o); w = np.cross(u, o)
         V, F = pipe(P[i] + np.outer(np.cos(a) * L * .36, u) + np.outer(np.sin(a) * r * k, o if i % 2 else w), t * (.4 + .6 * k), 3, True); emit(name, "gold", V, F, CW, GOLD)
 # leather cord with beads and a tooth
-P = neckpath(40, .088, 1.425, .085, .006); V, F = pipe(P, .0045, 5, True); emit("kroko", "cloth", V, F, CW, lin("#4a2b1d"))
+P = neckpath(40, .088, 1.412, .075, .006); V, F = pipe(P, .0045, 5, True); emit("kroko", "cloth", V, F, CW, lin("#4a2b1d"))
 fr = P[np.argmin(P[:, 1] + P[:, 2])]
 for j, i in enumerate(np.argsort(np.linalg.norm(P - fr, axis=1))[1:9]): V, F = orb(P[i] - A3(0, .004, 0), .0105, 8, 6); emit("kroko", "gloss", V, F, CW, [lin("#e8c48a"), TEAL][(j // 2) % 2])
 V, F = pipe([fr + A3(0, -.004, .008), fr + A3(0, -.008, -.014), fr + A3(.004, -.008, -.034), fr + A3(.012, -.006, -.052)], [.007, .012, .009, .001], 8); emit("kroko", "gloss", V, F, CW, WHITE)

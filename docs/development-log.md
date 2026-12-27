@@ -51,3 +51,9 @@ What was tried, what feedback came back and what changed because of it. Entries 
 
 - The surfer replaced the first draft: about 1.5 MB and under 45,000 triangles instead of 4.2 MB and 120,000 faces, now with twelve clips and gear.
 - Review: shirt, necklace and pose work. The eyes are too wide open and look stiff instead of relaxed, the neck is too thin, and the shorts need a plain, loose front. It goes back for another round.
+
+## 2026-12-27: Character, third draft
+
+- Smaller eyes under heavy lids, one raised brow, a crooked grin, a stronger neck and plain, loose shorts. Accepted as the character for the game.
+- The cut-out picture for devices without WebGL showed an open mouth from the front and looked like a grimace. It now shows the calm pose from the side.
+- Known flaws: with the jacket a bit of shirt shows at the right armpit; toes dip slightly into the ground while running and dancing.
