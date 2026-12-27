@@ -14,7 +14,7 @@ Five parts are built in parallel. Each part changes only its own files. If somet
 
 ## Folders and ownership
 
-- Character: `3d/lib.py`, `3d/build_kroko.py`, `3d/check_kroko.mjs`, `public/models/kroko.glb`
+- Character: `3d/lib.py`, `3d/build_kroko.py`, `3d/kroko_anim.py`, `3d/check_kroko.mjs`, `public/models/kroko.glb`
 - World: `3d/build_world.py`, `3d/render_stills.py`, `3d/check_world.mjs`, `public/models/world.glb`, `public/img/` (uses `3d/lib.py`, does not change it)
 - App: `package.json`, `vite.config.js`, `index.html`, `src/main.js`, `src/core/`, `src/ui/`, `public/fonts/`, `test/app*`, `README.md`
 - Content: `src/content/`, `docs/adding-content.md`, `test/content*`

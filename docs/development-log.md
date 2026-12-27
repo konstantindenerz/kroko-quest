@@ -46,3 +46,8 @@ What was tried, what feedback came back and what changed because of it. Entries 
 - The learning logic of the predecessor was split into modules without DOM access; the interface was rebuilt. A browser run plays every island of both subjects without WebGL.
 - Review of the screenshots: celebration and mini game work well. On the phone map the island labels covered islands and the character, so the stage layout goes back for another round.
 - Not tested yet: real phones and tablets, Safari, Firefox.
+
+## 2026-12-27: Character, second draft
+
+- The surfer replaced the first draft: about 1.5 MB and under 45,000 triangles instead of 4.2 MB and 120,000 faces, now with twelve clips and gear.
+- Review: shirt, necklace and pose work. The eyes are too wide open and look stiff instead of relaxed, the neck is too thin, and the shorts need a plain, loose front. It goes back for another round.
