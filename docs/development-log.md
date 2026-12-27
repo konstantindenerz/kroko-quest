@@ -18,4 +18,3 @@ Short notes on what was tried and why it changed.
 
 - Real phones, Safari and Firefox are untested.
 - No native speaker has read the English texts.
-- Permission to publish the textbook texts is not settled.

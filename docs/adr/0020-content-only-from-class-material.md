@@ -9,7 +9,7 @@ When the English world was rewritten around an invented radio crew, new words sl
 
 ## Decision
 
-Every word a player has to know, and every rule and task type, must be backed by the material the project owner provides. Typed vocabulary comes only from the vocabulary of the current unit. Sentences, reading texts and names are taken over as provided and not reworded. A word list derived from the material is checked by a test. Pictures of the textbook are not copied. Before a public release the project owner decides about texts taken over from the textbook.
+Every word a player has to know, and every rule and task type, must be backed by the material the project owner provides. Typed vocabulary comes only from the vocabulary of the current unit. Sentences, reading texts and names are taken over as provided and not reworded. A word list derived from the material is checked by a test. Pictures of the textbook are not copied.
 
 ## Consequences
 

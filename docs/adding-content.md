@@ -39,7 +39,7 @@ Code, comments and file names are English. Everything the player reads is German
 - Task ids are derived from type, question and solution by `worldWithIds()`. Correcting one of these resets the progress of that single task. Changing a tip, a rule or an additional answer does not. `worldWithIds(world, { plain, saved })` can take names out of the text before the id is made (`plain`) and map derived ids to older ones (`saved`); `en-w1.js` uses both, so progress from the previous app stays valid.
 - **Vocabulary is typed** (type `v`). Tiles (type `b`) are for building sentences only.
 - List every valid answer. A right answer marked as wrong is the worst bug a learning app can have.
-- No real people, schools, brands or textbook characters. Invented names are fine. Set them once in `NAMES` at the top of the world file and use `${N.girl}` in the tasks.
+- Take names and sentences from the class material as they are (ADR 20). No private people. Set names once in `NAMES` at the top of the world file and use them as `${N.girl}` in the tasks.
 - Never ask for facts about a character from memory. Show them in the task, for example with the scene `read`.
 - British spelling. List the American spelling as an additional answer if it is common (`colours`, `colors`).
 
