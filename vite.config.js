@@ -9,7 +9,7 @@ const noJekyll = {
 };
 
 /** Worlds that bring their own island models, so that the app never asks for a missing file. */
-const islands = readdirSync(new URL("public/models/", import.meta.url)).flatMap((f) => /^islands-(.+)\.glb$/.exec(f)?.[1] ?? []);
+const islands = readdirSync(new URL("public/models/", import.meta.url)).flatMap((f) => /^islands-(.+)\.json$/.exec(f)?.[1] ?? []);
 
 export default defineConfig({
   define: { __ISLANDS__: JSON.stringify(islands) },

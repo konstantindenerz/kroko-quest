@@ -4,6 +4,7 @@ import { createReadStream, existsSync, mkdtempSync, readdirSync, rmSync, statSyn
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
+import { endWith } from "./end-with.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = {
@@ -48,6 +49,7 @@ export async function launch({ webgl = "off" } = {}) {
     metal: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"],
   }[webgl];
   const proc = spawn(findChrome(), ["--remote-debugging-port=0", `--user-data-dir=${dir}`, "--hide-scrollbars", "--mute-audio", ...gl, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  endWith(proc, dir);
   const wsUrl = await new Promise((resolve, reject) => {
     let log = "";
     proc.stderr.on("data", (d) => {

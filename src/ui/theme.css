@@ -83,13 +83,11 @@
   --mark: #ffe9a8;
 
   /* Shape */
-  --r-s: 8px;
+  --r-s: 12px;
   --r-m: 14px;
   --r-l: 22px;
   --r-pill: 999px;
   --stroke: 2px;
-  /* Controls lean forward like italic type */
-  --slant: -10deg;
 
   /* Glow: 0 switches it off, 1 is full */
   --glow: 0.85;

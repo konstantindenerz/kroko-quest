@@ -1,6 +1,7 @@
-// Simple shapes for every template that world.glb does not (yet) provide. They stay as a fallback.
+// Simple shapes for every template that world.glb does not (yet) provide. They stay as a fallback and are only loaded when something is missing.
 import { Kit } from "./geometry.js";
 import { NEON } from "./palette.js";
+import { arc } from "./extras.js";
 import { rng } from "./surf-sim.js";
 
 const SAND = "#e9c79a", SAND2 = "#b98a6a", ROCK = "#4b3f78", LEAF = "#1fae7d", LEAF2 = "#128a78", TRUNK = "#8a5a4a", DARK = "#1c1746", WHITE = "#f3f0ff", FLAMINGO = "#ff7ba8";
@@ -49,7 +50,7 @@ function skyline() {
   return k.done();
 }
 function sign(paint) { const k = new Kit(); k.tube([[-0.9, 0, 0], [-0.9, 1.3, 0]], 0.05, { color: DARK }).tube([[0.9, 0, 0], [0.9, 1.3, 0]], 0.05, { color: DARK }); paint(k); return k.done(); }
-const arc = (w, h, n = 18, y0 = 0) => Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * i / n; return [-Math.cos(a) * w, y0 + Math.sin(a) * h, 0]; });
+
 
 export const STANDINS = {
   "island.a": () => island(k => { palmInto(k, [-1.5, 0.45, -0.9], 2.9, 0.5); k.ball(0.5, { at: [1.6, 0.5, -1], scale: [1, 0.7, 1], color: ROCK }, 8); }),
@@ -101,36 +102,4 @@ export const STANDINS = {
   crate: () => { const k = new Kit(); k.box(1.15, 0.95, 1.15, { at: [0, -0.1, 0], color: "#a06a48" }); for (const y of [-0.12, 0.72]) k.box(1.22, 0.16, 1.22, { at: [0, y, 0], color: "#6e4238" }); for (const x of [-0.53, 0.53]) for (const z of [-0.53, 0.53]) k.box(0.16, 0.98, 0.16, { at: [x, -0.1, z], color: "#6e4238" }); return k.done(); },
   coin: () => { const k = new Kit(); k.lathe([[0, -0.05], [0.36, -0.05], [0.4, 0], [0.36, 0.05], [0, 0.05]], 20, { at: [0, 0.4, 0], rot: [90, 0, 0], color: NEON.gold, mat: "metal" }).ring(0.37, 0.035, { at: [0, 0.4, 0], rot: [90, 0, 0], mat: "neon", color: NEON.gold }, 18); return k.done(); },
   ramp: () => { const k = new Kit(); k.add([[-0.95, 0, 1.5, 0, 0.94, 0.34], [0.95, 0, 1.5, 0, 0.94, 0.34], [0.95, 1.1, -1.5, 0, 0.94, 0.34], [-0.95, 1.1, -1.5, 0, 0.94, 0.34], [-0.95, 0, -1.5, 0, 0, -1], [0.95, 0, -1.5, 0, 0, -1], [0.95, 1.1, -1.5, 0, 0, -1], [-0.95, 1.1, -1.5, 0, 0, -1]], [[0, 1, 2], [0, 2, 3], [5, 4, 7], [5, 7, 6]], { color: "#2b2f73", mat: "gloss" }); for (const s of [-1, 1]) k.tube([[s * 0.95, 0.03, 1.5], [s * 0.95, 1.13, -1.5]], 0.05, { mat: "neon", color: NEON.turquoise }); for (let i = 0; i < 3; i++) k.tube([[-0.45, 0.28 + i * 0.3, 0.78 - i * 0.82], [0, 0.45 + i * 0.3, 0.33 - i * 0.82], [0.45, 0.28 + i * 0.3, 0.78 - i * 0.82]], 0.045, { mat: "neon", color: NEON.orange }); return k.done(); },
-};
-
-export const EMBLEM = "#fefefe"; // placeholder colour of emblem tubes
-
-// Stage-only props that never come from the file
-export const EXTRAS = {
-  // Coast road, one unit long
-  "x.road": () => { const k = new Kit(); k.box(1, 0.5, 3.4, { at: [0, -0.5, 0], color: "#1a1540" }).box(1, 0.24, 0.12, { at: [0, 0, 1.6], color: "#4a3f86" }).box(1, 0.05, 0.05, { at: [0, 0.24, 1.6], mat: "neon", color: NEON.turquoise }); return k.done(); },
-  // Emblems of the worlds, about 9 units high, facing the camera. The colour is replaced by the theme.
-  "x.mast": () => {
-    const k = new Kit(), o = { color: "#e9e4ff", mat: "gloss" }, neon = { mat: "neon", color: EMBLEM }, w = y => 0.95 * (1 - y / 9.6) + 0.07;
-    k.lathe([[1.7, -0.6], [1.6, 0.35], [1.35, 0.5], [0, 0.5]], 18, { color: "#4a3f86" });
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.tube([[a * w(0.4), 0.4, b * w(0.4)], [a * w(8), 8, b * w(8)]], 0.07, o, 5);
-    for (let i = 0; i < 6; i++) { const y = 0.5 + i * 1.22, y2 = y + 1.22, r = w(y), q = w(y2); for (const s of [-1, 1]) { k.tube([[-r, y, s * r], [q, y2, s * q]], 0.04, o, 4).tube([[r, y, s * r], [-q, y2, s * q]], 0.04, o, 4).tube([[s * r, y, -r], [s * q, y2, q]], 0.04, o, 4); k.tube([[-q, y2, s * q], [q, y2, s * q]], 0.04, o, 4); } }
-    k.tube([[0, 7.8, 0], [0, 9.4, 0]], 0.06, o).ball(0.2, { at: [0, 9.5, 0], ...neon }, 10);
-    // Radio waves to both sides
-    for (const s of [-1, 1]) for (const [r, t] of [[0.95, 0.09], [1.65, 0.085], [2.4, 0.08]]) k.tube(Array.from({ length: 13 }, (_, i) => { const a = (i / 12 - 0.5) * 1.5; return [s * Math.cos(a) * r, 9 + Math.sin(a) * r, 0]; }), t, neon);
-    return k.done();
-  },
-  "x.shapes": () => {
-    const k = new Kit(), neon = { mat: "neon", color: EMBLEM }, cool = { mat: "neon", color: NEON.turquoise }, line = (pts, o) => { for (let i = 0; i < pts.length; i++) k.tube([pts[i], pts[(i + 1) % pts.length]], 0.1, o).ball(0.1, { at: pts[i], ...o }, 8); };
-    // Square, circle and triangle side by side at different heights
-    k.lathe([[2.6, -0.6], [2.5, 0.35], [2.2, 0.5], [0, 0.5]], 18, { color: "#243a78" }); for (const [x, y] of [[-2, 1.7], [0, 4.6], [2, 2.6]]) k.tube([[x * 0.8, 0.4, 0], [x, y, 0]], 0.09, { color: "#e9e4ff", mat: "gloss" });
-    line([[-3.2, 1.7, 0], [-0.8, 1.7, 0], [-0.8, 4.1, 0], [-3.2, 4.1, 0]], cool); line([[0.75, 2.6, 0.2], [3.45, 2.6, 0.2], [2.1, 5, 0.2]], neon);
-    k.tube(Array.from({ length: 41 }, (_, i) => { const a = i / 40 * Math.PI * 2; return [Math.sin(a) * 1.4, 6 + Math.cos(a) * 1.4, 0.1]; }), 0.1, neon);
-    return k.done();
-  },
-  "x.disco": () => new Kit().lathe(Array.from({ length: 11 }, (_, i) => { const a = -Math.PI / 2 + i / 10 * Math.PI; return [Math.max(0.001, Math.cos(a)) * 0.5, Math.sin(a) * 0.5]; }), 18, { color: "#7f8cc0", mat: "gloss", flat: true }).done(),
-  // A ring that stands in the water: the part above it is an arch
-  "x.hoop": () => { const k = new Kit(), ring = R => Array.from({ length: 41 }, (_, i) => { const a = i / 40 * Math.PI * 2; return [Math.sin(a) * R, Math.cos(a) * R, 0]; }); k.tube(ring(1), 0.045, { mat: "neon", color: NEON.pink }).tube(ring(0.86), 0.02, { mat: "neon", color: NEON.gold }); return k.done(); },
-  "x.arch": () => { const k = new Kit(); k.tube(arc(4.9, 5.6, 30), 0.13, { mat: "neon", color: NEON.turquoise }).tube(arc(4.5, 5.15, 30), 0.06, { mat: "neon", color: NEON.cyan }); return k.done(); },
-  "x.archWarm": () => { const k = new Kit(); k.tube(arc(4.9, 5.6, 30), 0.13, { mat: "neon", color: NEON.orange }).tube(arc(4.5, 5.15, 30), 0.06, { mat: "neon", color: NEON.gold }); return k.done(); },
 };

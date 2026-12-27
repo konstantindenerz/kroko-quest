@@ -128,3 +128,48 @@ void main(){ float t=uTime-aux.x,k=t/aux.y; vU=uv; vC=color;
 void main(){ float l=dot(vU,vU); if(l>1.)discard; float a=pow(1.-l,2.4); gl_FragColor=vec4((vC.rgb*a+vec3(.8)*pow(1.-l,14.))*vC.a*.8,1.); }`,
   attributes: ["position", "normal", "color", "uv", "aux"],
 };
+
+// The neon sign around the HTML board, drawn on a rectangle of the screen. Everything is measured in px of the window:
+// a tube of several pieces with holders, a finer one behind it, the plate, a striped sun behind the upper edge and the
+// light of the tube on the water below.
+export const signShader = {
+  vertexSource: `precision highp float; attribute vec3 position; uniform vec4 uArea; uniform vec2 uSize; varying vec2 vP;
+void main(){ vP=mix(uArea.xy,uArea.zw,position.xy); gl_Position=vec4(vP.x/uSize.x*2.-1.,1.-vP.y/uSize.y*2.,.0,1.); }`,
+  fragmentSource: `precision highp float; varying vec2 vP; uniform vec4 uBox,uTitle,uSunAt; uniform vec3 uTone; uniform vec2 uShift; uniform float uMix,uTime,uAge,uRun,uBeat,uOpen;
+float box(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
+float hash(float n){ return fract(sin(n*91.7)*4375.5); }
+float ignite(float u){ return u<0.?0.:u<.12?.55*u/.12:u<.34?.55*(1.-(u-.12)/.22)+.06:u<.62?.06+.94*smoothstep(.34,.62,u):1.; }
+vec3 hue(float k){ return k<.5?mix(vec3(.06,.86,.86),vec3(1.,.2,.56),smoothstep(.12,.5,k)):mix(vec3(1.,.2,.56),vec3(1.,.36,.05),smoothstep(.5,.85,k)); }
+void main(){
+  const float rad=20.;
+  vec2 b=uBox.zw,p=vP-uBox.xy; float d=box(p,b,rad),L=4.*(b.x+b.y);
+  vec4 o=vec4(0.);                                   // premultiplied
+  // --- sun behind the upper edge
+  if(uSunAt.w>0.){ vec2 q=vP-uSunAt.xy+uShift*1.6; float R=uSunAt.z,l=length(q),up=-q.y/R; if(vP.y<uBox.y-b.y+6.){
+    float a=smoothstep(R+.7,R-.7,l),gap=smoothstep(.9,-.9,abs(fract(up*5.2+.18)-.5)*R/5.2-mix(3.4,.6,clamp(up*1.5,0.,1.)));
+    vec3 c=mix(vec3(1.,.22,.5),vec3(1.,.8,.2),smoothstep(.05,.85,up)); float k=ignite(uAge-.55);
+    vec3 dark=vec3(.09,.05,.24); o=vec4(mix(c*(.22+.85*k),dark,step(up,.72)*gap),1.)*a; float ring=exp(-abs(l-R-3.)*.9); o.rgb+=vec3(1.,.55,.2)*(ring*.9+exp(-abs(l-R)/11.)*.35)*k*step(R,l+1.); o.a=max(o.a,ring*.4); } }
+  // --- the finer tube behind
+  { vec2 q=p-vec2(5.,6.)-uShift; float e=abs(box(q,b+3.,23.)),k=ignite(uAge-.35); vec3 c=mix(hue(1.-clamp(.5+.5*dot(q/b,vec2(.5,-.5)),0.,1.)),uTone,uMix*.7); o.rgb+=c*(smoothstep(1.7,.4,e)*.75+exp(-e/7.)*.16)*k; o.a=max(o.a,smoothstep(1.7,.4,e)*.7); }
+  // --- plate, also behind the lettering
+  float plate=d; if(uTitle.w>0.) plate=min(plate,box(vP-uTitle.xy,uTitle.zw,10.));
+  float pa=smoothstep(.8,-.8,plate); o=mix(o,vec4(.071,.055,.215,1.),pa);
+  // --- the tube
+  vec2 q=p; vec2 h=b; if(uTitle.w>0.){ float top=uTitle.y-(uBox.y-b.y); q.y-=top*.5; h.y-=top*.5; }
+  float t=box(q,h+3.,rad+3.),e=abs(t),k=clamp(.5+.5*(q.x/h.x*.62-q.y/h.y*.38),0.,1.);
+  // way along the outline from the upper left corner, 0..1
+  vec2 g=abs(q)-h; float s=g.y>g.x?(q.y<0.?q.x+h.x:2.*h.x+2.*h.y+h.x-q.x):(q.x>0.?2.*h.x+q.y+h.y:4.*h.x+2.*h.y+h.y-q.y); s/=L;
+  float ends=1e3,hold=1e3; vec2 at; for(int i=0;i<5;i++){ at=i==0?vec2(h.x*.30,-h.y-3.):i==1?vec2(h.x+3.,h.y*.22):i==2?vec2(h.x*.46,h.y+3.):i==3?vec2(-h.x*.52,h.y+3.):vec2(-h.x-3.,-h.y*.1); if(i==0&&uTitle.w>0.) at.x=max(at.x,uTitle.x-uBox.x+uTitle.z+34.); if(i==0&&at.x>h.x-30.) continue; vec2 r=q-at; ends=min(ends,length(r)); vec2 along=(i==1||i==4)?vec2(0.,1.):vec2(1.,0.); float n=abs(dot(r,along)); hold=min(hold,box(vec2(n-15.,dot(r,along.yx)),vec2(2.6,5.6),1.6)); }
+  float open1=smoothstep(3.6,5.,ends); if(uTitle.w>0.&&q.y<-h.y*.5&&q.y<0.) { float w=abs(vP.x-uTitle.x)-uTitle.z; if(abs(vP.y-uTitle.y)<uTitle.w+14.){ open1*=smoothstep(-1.,1.,w); ends=min(ends,max(w,0.)+3.); } }
+  float seg=floor(s*5.+.35),on=ignite(uAge-.08-hash(seg+2.)*.55)*(1.+.22*uBeat);
+  vec3 c=mix(hue(k),uTone,uMix); float run=0.; if(uRun>=0.){ float a=fract(uRun-s+1.); run=exp(-a*L/90.)*step(a,.6)+exp(-(1.-a)*L/14.); }
+  float warm=mix(.35,1.,smoothstep(4.,16.,ends)),glow=(exp(-e/5.)*.55+exp(-e/20.)*.26)*mix(.5,1.,smoothstep(0.,14.,ends));
+  float body=smoothstep(3.5,2.3,e)*open1,core=smoothstep(1.9,.3,e)*open1; float inside=smoothstep(4.,-16.,d);
+  o=mix(o,vec4(c*.16,1.),body*.9); o.rgb+=(c*(body*.95+glow*mix(1.,.55,inside))+vec3(1.,.95,.9)*core*.62)*on*warm+(c*.7+.5)*run*(body+exp(-e/9.)*.55)*open1;
+  o.a=max(o.a,glow*.25*on);
+  if(hold<1.){ float a=smoothstep(.7,-.5,hold); o=mix(o,vec4(mix(vec3(.20,.16,.42),c*.5+.18,.35*on)+.14*smoothstep(1.,-2.,hold),1.),a); }
+  // --- its light on the water
+  float y=vP.y-uBox.y-b.y-10.; if(y>0.&&uBox.y+b.y<9e3){ float x=p.x+sin(y*.21+uTime*1.7)*(2.+y*.07),r=smoothstep(b.x+6.,b.x-14.,abs(x)),w=.35+.65*smoothstep(-.2,.9,sin(y*.62-uTime*1.9+sin(x*.035+uTime*.6)*1.7)); o.rgb+=mix(hue(clamp(.31+.31*x/b.x,0.,1.)),uTone,uMix)*r*w*exp(-y/30.)*.42*on*(1.-o.a); }
+  gl_FragColor=vec4(o.rgb,o.a)*uOpen; }`,
+  attributes: ["position"],
+};

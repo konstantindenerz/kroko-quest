@@ -14,7 +14,7 @@ import build_world as W
 from lib import lin, D
 
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
-MODELS, IMG, SHOTS = (os.path.join(ROOT, *p) for p in (("public", "models"), ("public", "img"), ("shots",)))
+MODELS, IMG, SHOTS = (os.path.join(ROOT, *p) for p in (("3d", "models"), ("public", "img"), ("shots",)))
 
 # ------------------------------------------------------------ moods: sky, neon, sun and light in one place
 # sky: (height above the horizon 0..1, colour); neon: overrides by material name; sun: seven bands, top to bottom.

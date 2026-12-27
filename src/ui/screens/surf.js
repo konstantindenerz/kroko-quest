@@ -1,34 +1,52 @@
 /** Kroko-Surf: start screen with stock, high score and gear, the run itself and its result. */
 import { $, announce, focusSoon, h, replay } from "../dom.js";
 import { icon } from "../icons.js";
-import { app, go, save } from "../app.js";
-import { backButton, board, button, hud, withIcon } from "../parts.js";
+import { app, go, save, today } from "../app.js";
+import { board, button, hud, mapButton, withIcon } from "../parts.js";
 import { sparks } from "../effects.js";
 import { sound } from "../sound.js";
 import { rideStage, setBoard, world } from "../world.js";
 import { beside } from "./gear.js";
 import { flatSurf } from "../surf-2d.js";
-import { finishGame, refundGame, takeGame } from "../../core/rewards.js";
+import { finishGame, LEVEL_GIFT, refundGame, takeGame, waitingChests } from "../../core/rewards.js";
+import { dueIds, nextStation } from "../../core/progress.js";
+import { openRun, resume, startMix, startStation } from "../play.js";
 import { T } from "../text.de.js";
+
+/** The quickest way to a new play: what it is called, what it brings, how to get there. */
+function goal() {
+  const { p, world, cat } = app;
+  const chest = waitingChests(p, world)[0];
+  if (chest) return { icon: "chest", name: T.openChest, gives: T.givesPlays(LEVEL_GIFT), act: () => go("chest", { level: chest }) };
+  const run = openRun();
+  const mixGives = p.rw.mixDay !== today();
+  if (mixGives && p.days[app.subj] !== today() && dueIds(cat, p, app.subj, today()).length) return { icon: "bolt", name: T.mix, gives: T.givesPlays(1), act: startMix };
+  const level = world.levels.find((l) => !p.rw.chests[l.key]);
+  if (!level) return null;
+  const st = nextStation(p, world, world.levels.indexOf(level));
+  return { icon: "island", name: st.name, gives: T.levelGives(level.no, LEVEL_GIFT), act: () => (run?.sid === st.id ? resume() : startStation(st)) };
+}
 
 export function surf(root, { result = null } = {}) {
   const { rw } = app.p;
   const canPlay = rw.games > 0;
-  const start = button("primary big", withIcon("play", result ? T.surfAgain : T.surfStart), () => go("run"), { id: "start" });
-  start.disabled = !canPlay;
-  const sign = board({ card: h("article", { class: "card" },
-    h("h2", { class: "question", "data-focus": true }, T.surf),
+  const next = canPlay ? null : goal();
+  const main = canPlay ? button("primary big", withIcon("play", result ? T.surfAgain : T.surfStart), () => go("run"), { id: "start" })
+    : next ? button("primary big two", [h("b", { class: "with-ico" }, withIcon(next.icon, T.getPlay(next.name))), h("small", null, next.gives)], next.act, { id: "get-play" })
+      : button("primary big", withIcon("island", T.toMap), () => go("map"), { id: "to-map" });
+  const stock = h("p", { class: "plays", id: "stock", role: "img", "aria-label": T.plays(rw.games) },
+    Array.from({ length: Math.max(5, Math.min(rw.games, 10)) }, (_, i) => h("i", { class: i < rw.games ? "on" : "", html: icon("board") })), rw.games > 10 ? h("b", null, `+${rw.games - 10}`) : null);
+  const sign = board({ title: T.surf, card: h("article", { class: "card" },
     result ? h("section", { class: "surf-result", role: "status", id: "result" },
       h("b", { class: `score${result.record ? " record" : ""}`, id: "score" }, String(result.score)),
       h("p", { class: "hint strong" }, result.record ? T.newRecord : T.recordIs(rw.best)),
-      h("p", { class: "hint" }, T.coins(result.coins))) : h("p", { class: "hint" }, T.surfLead),
-    h("dl", { class: "facts" },
-      h("div", null, h("dt", null, T.stock), h("dd", { id: "stock" }, String(rw.games))),
-      h("div", null, h("dt", null, T.record), h("dd", { id: "best" }, String(rw.best)))),
-    start,
-    canPlay ? h("p", { class: "soft" }, T.surfControls) : h("p", { class: "soft", id: "empty" }, T.surfEmpty),
-    button("quiet small", withIcon("gear", T.changeGear), () => go("gear"), { id: "to-gear" })) });
-  root.append(hud({ back: backButton() }));
+      h("p", { class: "hint" }, T.coins(result.coins))) : h("p", { class: "hint lead-in" }, T.surfLead),
+    h("div", { class: "stock" }, stock, h("p", { class: "hint strong" }, canPlay ? T.plays(rw.games) : T.noPlay)),
+    !result && rw.best ? h("p", { class: "hint", id: "best" }, T.recordIs(rw.best)) : null,
+    main,
+    canPlay ? h("p", { class: "soft" }, T.surfControls) : next ? null : h("p", { class: "soft", id: "empty" }, T.mixTomorrow),
+    h("div", { class: "row centre" }, button("quiet small", withIcon("gear", T.changeGear), () => go("gear"), { id: "to-gear" }), canPlay || next ? mapButton() : null)) });
+  root.append(hud());
   const release = beside(root, sign, result?.record ? "gold" : "idle");
   if (result?.record) setTimeout(() => sparks($("#score"), 30, ["var(--gold)"]), 250);
   return release;
@@ -57,6 +75,7 @@ export function run(root) {
     // Give the last frame a moment before the result appears.
     setTimeout(() => { if (app.view === "run") go("surf", { result }); }, 450);
   };
+  app.exit = () => game?.stop();
   const options = { seconds: 60, onEnd: end, onScore: (n) => {
     if (score.textContent === String(n)) return;
     if (n - Number(score.textContent) >= 10) replay(score, "bump");
@@ -84,7 +103,7 @@ export function run(root) {
     pauseCard);
 
   const keys = (e) => {
-    const act = { ArrowLeft: move(-1), a: move(-1), ArrowRight: move(1), d: move(1), ArrowUp: jump, w: jump, " ": jump, p: () => pause(!paused), Escape: () => pause(!paused) }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    const act = { ArrowLeft: move(-1), a: move(-1), ArrowRight: move(1), d: move(1), ArrowUp: jump, w: jump, " ": jump, p: () => pause(!paused), Escape: () => (paused ? game?.stop() : pause(true)) }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!act || (paused && e.key === " ")) return;
     e.preventDefault();
     if (!e.repeat) act();

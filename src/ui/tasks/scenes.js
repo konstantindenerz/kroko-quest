@@ -110,7 +110,7 @@ export function column(op, a, b, { given = "", input = null } = {}) {
 
 /* ---------- Scenes ---------- */
 
-const note = (who, body) => `<div class="scene-box note"><span class="who">${who ? T.calculates(esc(who)) : T.calculation}</span>${body}</div>`;
+const note = (who, body) => `<div class="scene-box note"><span class="by">${who ? T.calculates(esc(who)) : T.calculation}</span>${body}</div>`;
 
 /** The term above a finished tree would give the answer away when the task asks for it. */
 function asksForTerm(it, t) {
@@ -135,7 +135,7 @@ export function scene(sc, it) {
     case "calc": return note(sc.who, steps(sc.lines || []));
     case "col": return note(sc.who, sc.text ? steps([sc.text]) : column(sc.op, sc.a, sc.b, { given: String(sc.res) }));
     case "tree": return `<div class="scene-box tree-scroll">${tree(treeLayout(sc.tree), { show: !sc.hide, term: !sc.hide && !asksForTerm(it, sc.tree) })}</div>`;
-    case "law": return `<div class="scene-box law"><span class="who">${esc(sc.title)}</span><b>${maths(sc.formula)}</b></div>`;
+    case "law": return `<div class="scene-box law"><span class="by">${esc(sc.title)}</span><b>${maths(sc.formula)}</b></div>`;
     default: return "";
   }
 }

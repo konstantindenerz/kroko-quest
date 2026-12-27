@@ -3,7 +3,7 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 import { createCore, clamp, mix, ease } from "./core.js";
 import { loadGlb, readTemplates } from "./glb.js";
-import { STANDINS, EXTRAS } from "./standins.js";
+import { EXTRAS, NAMES } from "./extras.js";
 import { bounds, Kit } from "./geometry.js";
 import { createKroko } from "./kroko.js";
 import { startSurf } from "./surf-view.js";
@@ -19,28 +19,31 @@ const rand = (a, b) => a + Math.random() * (b - a), V = (x, y, z) => new Vector3
 const FAR = 330;                                 // distance of the town from the map camera
 const LEVELS = [0, 3, 5, 8];                     // streaks at which the island gets brighter
 
-export async function createStage(canvas, { reducedMotion = false, baseUrl = "./", islands = [], look, quality, onError } = {}) {
+
+export async function createStage(canvas, { reducedMotion = false, baseUrl = "./", islands = [], first = "", look, quality, onError } = {}) {
   let core = null;
   try {
     // Checked on a spare canvas so that a failure leaves the real one untouched
     const probe = document.createElement("canvas").getContext("webgl2"); if (!probe) return null; probe.getExtension("WEBGL_lose_context")?.loseContext();
     const at = p => baseUrl.replace(/\/?$/, "/") + "models/" + p;
-    const [figure, world] = await Promise.all([loadGlb(at("kroko.glb")), loadGlb(at("world.glb")).then(g => readTemplates(g)).catch(e => { onError && onError(e); return {}; })]);
+    // Worlds with island models of their own. Those of the first world are there from the first picture on, the others follow later
+    const loadIslands = id => islands.includes(id) ? loadGlb(at(`islands-${id}.json`)).then(g => readTemplates(g)).catch(e => { onError && onError(e); return {}; }) : null;
+    const [figure, world, own] = await Promise.all([loadGlb(at("kroko.json")), loadGlb(at("world.json")).then(g => readTemplates(g)).catch(e => { onError && onError(e); return {}; }), loadIslands(first)]);
     // The lid's wooden bottom lies exactly in the plane of its gold frame; lift it a little so the two do not flicker
     for (const p of world.chest?.kids.lid?.parts || []) if (p.mat === "matte") p.positions.forEach((v, i) => { if (i % 3 === 1 && Math.abs(v) < 0.001) p.positions[i] = 0.006; });
+    const missing = NAMES.filter(n => !world[n]);
+    if (missing.length) { const { STANDINS } = await import("./standins.js"); for (const n of missing) world[n] = STANDINS[n](); }
     core = createCore(canvas, { reducedMotion, look, quality }); if (!core) return null;
-    // Worlds with island models of their own: the file is fetched when the player enters the world
-    const loadIslands = id => islands.includes(id) ? loadGlb(at(`islands-${id}.glb`)).then(g => readTemplates(g)).catch(e => { onError && onError(e); return {}; }) : null;
-    return build(core, canvas, figure, world, reducedMotion, loadIslands);
+    return build(core, canvas, figure, world, reducedMotion, loadIslands, { ids: islands, first, own });
   } catch (e) { onError ? onError(e) : console.info("Stage unavailable:", e && e.message); try { core && core.dispose(); } catch { /* engine already gone */ } return null; }
 }
 
-function build(core, canvas, figure, world, calm, loadIslands) {
+function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own }) {
   const { rig, props } = core, NEON = core.P.hue, sizes = {};
-  for (const [name, make] of Object.entries(STANDINS)) { const t = world[name] || make(); sizes[name] = bounds(t); core.addTemplate(name, t); }
+  for (const name of NAMES) { sizes[name] = bounds(world[name]); core.addTemplate(name, world[name]); }
   for (const [name, make] of Object.entries(EXTRAS)) core.addTemplate(name, make());
   // Dark outlines of islands for worlds that do not exist yet
-  for (const k of ["a", "b", "d"]) { const t = world["island." + k] || STANDINS["island." + k](); core.addTemplate("x.ghost." + k, { parts: t.parts.map(p => ({ ...p, mat: "matte", colors: p.positions.flatMap((_, i) => i % 3 ? [] : [0.17, 0.15, 0.42, 1]) })) }); }
+  for (const k of ["a", "b", "d"]) { const t = world["island." + k]; core.addTemplate("x.ghost." + k, { parts: t.parts.map(p => ({ ...p, mat: "matte", colors: p.positions.flatMap((_, i) => i % 3 ? [] : [0.17, 0.15, 0.42, 1]) })) }); }
   core.addTemplate("x.sand", new Kit().lathe([[1.5, -0.3], [1.35, 0.02], [0.7, 0.16], [0, 0.18]], 20, { color: "#b98f8a" }).done());
   const kroko = createKroko(core, figure); kroko.side = Math.PI / 2; // surf stance: the board points along the local x axis
   for (const t of core.tubes) if (t.ring) t.delay = 0.9;
@@ -57,8 +60,11 @@ function build(core, canvas, figure, world, calm, loadIslands) {
   const asked = new Set(); let fresh = false;
   const fetchIslands = id => {
     if (!id || asked.has(id)) return; asked.add(id);
-    loadIslands(id)?.then(all => { if (!alive) return; for (const [name, t] of Object.entries(all)) if (name.startsWith("isle.") && !props.has(name)) { sizes[name] = bounds(t); core.addTemplate(name, t); } fresh = true; });
+    loadIslands(id)?.then(all => { if (!alive) return; addIslands(all); if (map?.subject === id) fresh = true; });
   };
+  const addIslands = all => { for (const [name, t] of Object.entries(all)) if (name.startsWith("isle.") && !props.has(name)) { sizes[name] = bounds(t); core.addTemplate(name, t); } };
+  if (own) { asked.add(first); addIslands(own); }
+  setTimeout(() => { if (alive) ids.forEach(fetchIslands); }, 2500);
   // Every model is measured, so that the shore lies where the layout expects it
   const fitOf = name => { const b = sizes[name]; return clamp(6.3 / Math.max(b.hi[0] - b.lo[0], b.hi[2] - b.lo[2], 0.1), 0.6, 1.5); };
   let lit = 1; const lightTown = u => { if (u === lit) return; lit = u; for (const { m, n } of town) for (const s of m.subMeshes) s.indexCount = Math.max(3, Math.floor(n * u) * 3); };
@@ -66,8 +72,8 @@ function build(core, canvas, figure, world, calm, loadIslands) {
   // ------------------------------------------------------------ state
   // S is shared with the celebrations
   const S = { kroko, isles: [], here: null, sway: [], coast: null, ox: 0, beat: 0, stand };
-  let mode = "hidden", map = null, layout = null, spots = {}, drift = [], loose = [], town3 = [], trip = null, surf = null, camGoal = null, cam = null, pan = null, figureOf = null, face = "right", streak = 0, level = 0, glowNow = 0, sink = 0, sinkGoal = 0, arrival = null;
-  let raf = 0, last = 0, alive = true, lost = false, lastAnchors = "", lastHead = "", hold = 0, restless = 0, pending = [], onHead = null, flick = null, flickAt = 9, intro = null, onLand = false;
+  let mode = "hidden", map = null, layout = null, spots = {}, drift = [], loose = [], town3 = [], trip = null, surf = null, camGoal = null, cam = null, pan = null, figureOf = null, faceOf = () => "right", streak = 0, level = 0, glowNow = 0, sink = 0, sinkGoal = 0, arrival = null;
+  let raf = 0, last = 0, alive = true, lost = false, lastAnchors = "", lastHead = "", hold = 0, restless = 0, pending = [], onHead = null, flick = null, flickAt = 9, intro = null, onLand = false, titleRect = null;
   const pointer = { x: 0, y: 0, sx: 0, sy: 0 }, drive = { wait: 5, u: 0, dir: -1, o: null };
   const board = createBoard(core), emblem = { mast: "x.mast", shapes: "x.shapes", arch: "neon.arch", palm: "neon.palm", wave: "neon.wave" };
 
@@ -146,7 +152,7 @@ function build(core, canvas, figure, world, calm, loadIslands) {
     core.dim = 1; core.sun.r = L.sun * core.P.sunScale; core.sun.dir.set(L.sunX, core.sun.r * 0.45, -1).normalize();
     for (const o of old || []) props.put(o.name, { x: o.x, z: o.z, s: o.s, ry: o.ry });
     all.forEach((d, i) => {
-      const fin = i === all.length - 1, [px, py, w] = L.spots[fin ? 4 : i % 4], p = seat(px, py, w, L), s = p.s, base = fin ? "island.finale" : names[i % 4], name = props.has("isle." + d.id) ? "isle." + d.id : base, gold = fin ? !!d.done : !!d.gold;
+      const fin = i === all.length - 1, [px, py, w] = L.spots[fin ? 4 : i % 4], p = seat(px, py, w, L), s = p.s, base = fin ? "island.finale" : names[i % 4], own = fin ? `isle.${(map.subject || "").split("-")[0]}-finale` : "isle." + d.id, name = props.has(own) ? own : base, gold = fin ? !!d.done : !!d.gold;
       const isl = { id: d.id, name, base, x: X + p.x, z: p.z, s, gold, fin, i, ry: fin ? 0 : -(px / core.W * 2 - 1) * 0.35, px, py };
       S.isles.push(isl); spots[d.id] = isl; isl.prop = props.put(name, { x: isl.x, z: p.z, s: name === base ? s : s * fitOf(name), ry: isl.ry }); props.live(isl.prop, 0); isl.tubes = tubesOf(name); isl.hue = gold ? NEON.gold : NEON.main;
       // The island brings its own ring of neon at the waterline: gold once mastered, turquoise before
@@ -200,14 +206,14 @@ function build(core, canvas, figure, world, calm, loadIslands) {
 
   // ------------------------------------------------------------ camera
   const mapPose = () => { const L = layout, p = Math.atan(L.horizon * Math.tan(L.fov / 2)); return { eye: V(S.ox, L.height, 0), at: V(S.ox, L.height - Math.sin(p) * 50, -Math.cos(p) * 50), fov: L.fov, sx: 0, sy: 0, roll: 0 }; };
-  // Pixels per body unit during a stunt, so that the whole jump stays inside the window and beside the board
-  const roomFor = (r, jump) => Math.min(r.height / 2.42, (r.y + r.height - 10) / (jump + 2.25), (r.width / 2 + 30) / 1.3);
-  // Kroko fills the given rectangle: the whole figure when there is room, head and shoulders in a small one
-  function focusPose(k = kroko, { az = 0, el = 0.1 } = {}) {
-    const W = core.W, H = core.H, g = figureOf && figureOf(), r = g && g.height > 8 && g.width > 8 ? g : { x: W * 0.3, y: H * 0.08, width: W * 0.4, height: H * 0.28 };
-    const full = clamp((r.height - 130) / 110), z = k.zoom || 0, tall = z ? r.height / roomFor(r, k.jump) : 0, h = mix(mix(1.0, 2.42, full), tall, z), cy = mix(mix(1.62, 1.12, full), tall / 2 - 0.12, z), fov = 0.62, t = 2 * Math.tan(fov / 2), D = k.s * Math.max(h * H / (t * r.height), mix(k.wide || 1.55, 0.01, z) * H / (t * r.width));
-    const at = V(k.x, k.y + cy * k.s, k.z);
-    return { eye: V(at.x + Math.sin(az) * Math.cos(el) * D, at.y + Math.sin(el) * D, at.z + Math.cos(az) * Math.cos(el) * D), at, fov, sx: (r.x + r.width / 2) / W * 2 - 1, sy: 1 - (r.y + r.height / 2) / H * 2, roll: 0 };
+  // What Kroko covers, in body units around his feet, measured on the model with some air: snout, hands, tail and both ends of the board
+  const BOX = { surf: { x0: -1.05, x1: 1.24, y0: -0.24, y1: 1.76 }, land: { x0: -0.85, x1: 0.95, y0: -0.05, y1: 2.2 }, face: { x0: -0.5, x1: 0.95, y0: 0.92, y1: 1.74 } }, SPIN = 1.38;
+  // Kroko fills the given rectangle with his whole outline. During a stunt (zoom) the jump has to fit as well. Only a very low one shows just his face.
+  function focusPose(k = kroko, { az = 0, box = BOX.surf, eye = 0.95, rect } = {}) {
+    const W = core.W, H = core.H, g = rect || figureOf && figureOf(), r = g && g.height > 8 && g.width > 8 ? g : { x: W * 0.3, y: H * 0.08, width: W * 0.4, height: H * 0.28 }, b = r.height < 96 ? BOX.face : box;
+    const still = Math.min(r.height / (b.y1 - b.y0), r.width / (b.x1 - b.x0)), high = Math.min(still, (r.y + r.height - 4) / ((k.jump || 0) + 2.1), Math.min(r.width / 2 + 14, r.x + r.width / 2) / SPIN), z = k.zoom || 0, px = mix(still, high, z);
+    const fov = 0.8, t = 2 * Math.tan(fov / 2), D = k.s * (H / (t * px) + 0.75), cx = mix((b.x0 + b.x1) / 2, 0, z), cy = mix((b.y0 + b.y1) / 2, r.height / px / 2 - 0.3, z), at = V(k.x + cx * k.s, k.y + cy * k.s, k.z), up = eye * k.s, flat = Math.sqrt(Math.max(1, D * D - up * up));
+    return { eye: V(at.x + Math.sin(az) * flat, at.y + up, at.z + Math.cos(az) * flat), at, fov, sx: (r.x + r.width / 2) / W * 2 - 1, sy: 1 - (r.y + r.height / 2) / H * 2, roll: 0 };
   }
   const mapStyle = () => core.setLook(lookOf(map.theme), mode === "hidden" ? 0 : 0.7);
   const now = () => ({ eye: rig.eye.clone(), at: rig.at.clone(), fov: rig.fov, sx: rig.shiftX, sy: rig.shiftY, roll: rig.roll });
@@ -217,6 +223,29 @@ function build(core, canvas, figure, world, calm, loadIslands) {
     camGoal = goal; if (cam) { const c = cam; cam = null; c.done && c.done(); }
     if (!dur || calm) { cam = null; apply(goal()); done && done(); return; }
     cam = { from: now(), t: 0, dur, style, done, side: Math.sign((spots[S.here?.id]?.x ?? 0) - rig.eye.x) || 1 };
+  }
+  /**
+   * The first ride: the camera stays with Kroko, pulls back and rises until the bay fills the picture. from: his free rectangle at the start.
+   * The picture is shifted so that his whole outline stays inside from the first to the last frame.
+   */
+  function voyage(from, dur, done) {
+    const mid = () => { const w = core.W, h = core.H, size = Math.min(h * 0.4, w * 0.62); return { x: w / 2 - size / 2, y: h * 0.52 - size * 0.4, width: size, height: size }; };
+    fly(mapPose, dur, { done });
+    if (cam) cam.path = u => {
+      const a = ease(u / 0.42), b = ease((u - 0.42) / 0.58), m = mid(), rect = Object.fromEntries(["x", "y", "width", "height"].map(k => [k, mix(from[k], m[k], a)]));
+      const near = focusPose({ x: kroko.x, y: 0.12, z: kroko.z, s: kroko.s }, { eye: mix(0.7, 2.6, a), rect }), far = mapPose();
+      // Never closer than the way between both distances, or the camera would overtake him
+      const k = V(kroko.x, 0.8 * kroko.s, kroko.z), eye = mixV(near.eye, far.eye, b), way = eye.subtract(k), least = mix(Vector3.Distance(near.eye, k), Vector3.Distance(far.eye, k), b);
+      if (way.length() < least) eye.copyFrom(k.add(way.scale(least / way.length())));
+      return { eye, at: mixV(near.at, far.at, b), fov: mix(near.fov, far.fov, b), sx: mix(near.sx, far.sx, b), sy: mix(near.sy, far.sy, b), roll: Math.sin(Math.PI * 2 * u) * -0.03 * Math.sin(Math.PI * u) };
+    };
+  }
+  /** Shifts the picture as far as needed to keep the whole surfer inside, with a margin. */
+  function keepInside() {
+    core.aim(); let l = 1e9, r = -1e9, t = 1e9, d = -1e9; const s = kroko.s, W = core.W, H = core.H, air = Math.min(W, H) * 0.02;
+    for (const [x, z] of [[-1.3, 0], [1.3, 0], [0, -1.3], [0, 1.3]]) for (const y of [-0.3, 1.95]) { const q = core.project(kroko.x + x * s, kroko.y + y * s, kroko.z + z * s); l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); d = Math.max(d, q.y); }
+    const dx = l < air ? air - l : r > W - air ? W - air - r : 0, dy = t < air ? air - t : d > H - air ? H - air - d : 0;
+    if (dx || dy) { rig.shiftX += dx / W * 2; rig.shiftY -= dy / H * 2; }
   }
   const mixV = (a, b, t) => V(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t));
   function moveCamera(dt) {
@@ -228,7 +257,7 @@ function build(core, canvas, figure, world, calm, loadIslands) {
         const k = V(kroko.x, kroko.y + kroko.s, kroko.z), look = ease(u / 0.3) * (1 - ease((u - 0.55) / 0.45)); p.at = mixV(p.at, k, look * 0.75); p.eye.y -= hump * Math.min(3.2, p.eye.y * 0.32); p.eye.x += hump * c.side * 2.2; p.roll += Math.sin(Math.PI * 2 * Math.min(1, u * 1.05)) * -0.085 * c.side; p.fov += hump * 0.12;
       } else if (c.style === "pan") { p.roll += Math.sin(Math.PI * 2 * e) * -0.05 * c.side; p.eye.y -= hump * 2.4; p.at.y -= hump * 2; }
       else if (c.style === "sky") { const up = Math.sin(Math.PI * u) ** 0.8; p.at.y += up * 95; }
-      apply(p); if (c.at && u >= c.at.u) { const f2 = c.at.run; c.at = null; f2(); }
+      apply(c.path ? c.path(u) : p); if (c.path || (trip && !pan)) keepInside(); if (c.at && u >= c.at.u) { const f2 = c.at.run; c.at = null; f2(); }
       if (u >= 1 && cam === c) { cam = null; c.done && c.done(); }
     } else { // gentle catch-up when the free rectangle changes
       const f = calm ? 1 : 1 - Math.exp(-dt * 9), c = now(); apply({ eye: mixV(c.eye, g.eye, f), at: mixV(c.at, g.at, f), fov: mix(c.fov, g.fov, f), sx: mix(c.sx, g.sx, f), sy: mix(c.sy, g.sy, f), roll: mix(c.roll, g.roll || 0, f) });
@@ -276,9 +305,12 @@ function build(core, canvas, figure, world, calm, loadIslands) {
     if (pan) x = rig.eye.x + mix(a.x - pan.from, b.x - S.ox, e); // stays in the picture while the camera pans
     const dx = x - kroko.x, dz = z - kroko.z;
     kroko.s = mix(a.s, b.s, e); kroko.x = x; kroko.z = z; kroko.y = kroko.s * (0.04 + Math.sin(core.time * 7) * 0.02);
-    if (Math.hypot(dx, dz) > 1e-4) { const want = Math.atan2(dx, dz); let d = want - T.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); T.yaw += d * Math.min(1, dt * 10); kroko.pitch = clamp(-d * 0.8, -0.35, 0.35); core.boat.dx = Math.sin(T.yaw); core.boat.dz = Math.cos(T.yaw); }
-    kroko.yaw = T.yaw - kroko.side; kroko.roll = 0; core.boat.x = x; core.boat.z = z; core.boat.wake = 0.9; trail.point(x, 0.12 * kroko.s, z, 0.8, 0.28 * kroko.s);
-    core.burst(3, () => [x, 0.1, z, rand(-1.8, 1.8) * kroko.s, rand(1, 3) * kroko.s, rand(-1.8, 1.8) * kroko.s, [0.3, 0.62, 0.8], 0.6, 0.07 * kroko.s, 5 * kroko.s]);
+    // One jump on the first ride: a wave lifts him in the middle of the way
+    const air = T.hop ? clamp((u - T.hop) / 0.2) : 0, flying = air > 0 && air < 1; if (flying) kroko.y += Math.sin(Math.PI * air) * 0.75 * kroko.s;
+    if (T.hop && air >= 1) { T.hop = 0; core.wave(x, z, NEON.cyan, 0.5, 4 * kroko.s, 1.2); core.burst(20, () => [x, 0.15, z, rand(-3, 3) * kroko.s, rand(1.5, 4) * kroko.s, rand(-2, 2) * kroko.s, [0.6, 0.93, 1], 0.7, 0.1 * kroko.s, 7 * kroko.s]); }
+    if (Math.hypot(dx, dz) > 1e-4) { const want = Math.atan2(dx, dz); let d = want - T.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); T.yaw += d * Math.min(1, dt * (T.soft || 10)); kroko.pitch = clamp(-d * 0.8, -0.35, 0.35) * (T.soft ? 0.4 : 1); core.boat.dx = Math.sin(T.yaw); core.boat.dz = Math.cos(T.yaw); }
+    kroko.yaw = T.yaw - kroko.side; kroko.roll = flying ? Math.cos(Math.PI * air) * 0.22 : 0; core.boat.x = x; core.boat.z = z; core.boat.wake = flying ? 0.2 : 0.9; if (!flying) trail.point(x, 0.12 * kroko.s, z, 0.8, 0.28 * kroko.s);
+    if (!flying) core.burst(3, () => [x, 0.1, z, rand(-1.8, 1.8) * kroko.s, rand(1, 3) * kroko.s, rand(-1.8, 1.8) * kroko.s, [0.3, 0.62, 0.8], 0.6, 0.07 * kroko.s, 5 * kroko.s]);
     if (u >= 1) finishRide();
   }
   function finishRide() {
@@ -340,7 +372,7 @@ function build(core, canvas, figure, world, calm, loadIslands) {
       if (party.state) { const P = party.state, r = party.tick(dt), c = party.camera(P.t), cut = P.shot !== c.shot && P.shot >= 0 && !P.hold; if (P.shot !== c.shot) { P.shot = c.shot; if (cut) { cam = null; apply(shifted(c)); } } camGoal = () => shifted(party.camera(party.state ? party.state.t : 0)); if (!cam && !P.hold) apply(shifted(c)); under.fx.a = pool.fx.a = 0; if (!P.hold && r.u >= (calm ? 2.6 : LENGTH[P.kind]) && !P.over) { P.over = true; release(); } }
       moveCamera(dt);
     }
-    const keep = sway3d(dt); kroko.update(dt); board.update(dt, ease(S.beat)); core.render(dt); if (mode === "worlds") tellWorlds(); else tellHead(); const at = kroko.riding ? "surf" : "land"; if (canvas.dataset.kroko !== at) canvas.dataset.kroko = at; if (keep) rig.eye.copyFrom(keep);
+    const keep = sway3d(dt); kroko.update(dt); board.update(dt, ease(S.beat), pointer); core.render(dt); if (mode === "worlds") tellWorlds(); else tellHead(); const at = kroko.riding ? "surf" : "land"; if (canvas.dataset.kroko !== at) canvas.dataset.kroko = at; if (keep) rig.eye.copyFrom(keep);
   }
   // Celebrations are centred in the space the app leaves free
   const shifted = c => { const r = figureOf && figureOf(), k = r && r.height > 60 ? r : { x: 0, y: 0, width: core.W, height: core.H }, sy = 1 - (k.y + k.height / 2) / core.H * 2, sx = (k.x + k.width / 2) / core.W * 2 - 1, far = Math.max(1, 0.72 * core.H / k.height), eye = c.eye.subtract(c.at).scale(far).add(c.at); eye.y = Math.max(0.5, eye.y); return { ...c, eye, sx, sy, roll: c.roll || 0 }; };
@@ -348,6 +380,8 @@ function build(core, canvas, figure, world, calm, loadIslands) {
   const onVis = () => { if (!document.hidden) wake(); }, onPoint = e => { if (e.pointerType !== "mouse") return; pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = e.clientY / innerHeight * 2 - 1; };
   const onSize = () => {
     if (!alive || !canvas.clientWidth) return; const w = core.W, h = core.H; core.resize(); if (Math.abs(core.W - w) < 1 && Math.abs(core.H - h) < 1) return; restless = 1;
+    // A flight or a jump that began in the old window is over: everything goes to its new place at once
+    if (cam && !(party.state && !party.state.hold)) { const c = cam; if (c.at) { c.at.run(); c.at = null; } cam = null; c.done && c.done(); }
     if (mode === "worlds") { if (!cam) apply(worlds.pose(worldInset)); tellWorlds(); }
     rebuild();
   };
@@ -359,8 +393,8 @@ function build(core, canvas, figure, world, calm, loadIslands) {
   core.ready(); canvas.style.visibility = "hidden";
 
   // Three-quarter view, turned towards the board
-  const yawTo = isl => (face === "down" ? -0.45 : -0.38) + isl.ry * 0.5;
-  function turn() { kroko.yaw = (face === "right" ? 0.62 : face === "left" ? -0.62 : 0.38) + S.here.ry * 0.5; }
+  const yawTo = isl => (faceOf() === "down" ? -0.45 : -0.38) + isl.ry * 0.5;
+  function turn() { kroko.yaw = ({ right: 0.62, left: -0.62 }[faceOf()] ?? 0.38) + S.here.ry * 0.5; }
   const floatSpot = () => ({ x: S.ox + 2, y: 0.12, z: 34, s: 1.7, yaw: 0.3, roll: 0, pitch: 0 });
   const isMap = () => mode === "map" || mode === "play" || mode === "party";
   const defaults = () => { if (!map) map = { subject: "", bay: 0, islands: ["a", "b", "c", "d"].map(id => ({ id })), current: "a", finale: null, inset: {}, theme: themeOf({}) }; };
@@ -373,7 +407,7 @@ function build(core, canvas, figure, world, calm, loadIslands) {
       map = { ...o, islands: o.islands || [], finale: o.finale || null, bay: o.bay || 0, inset: o.inset || {}, theme: o.theme || themeOf({}) };
       const other = before && isMap() && !wasIntro && before.subject !== map.subject, dir = before && !other ? Math.sign(map.bay - before.bay) : 0, moved = before && !wasIntro && from === "map" && dir;
       const oldKroko = { x: kroko.x, y: kroko.y, z: kroko.z, s: kroko.s, yaw: kroko.yaw }, old = S.isles.map(s => ({ name: s.name, x: s.x, z: s.z, s: s.prop.s, ry: s.ry }));
-      fetchIslands(map.subject); if (from !== "worlds") enter("map"); core.resize(); lastAnchors = ""; level = 0; streak = 0; figureOf = null; board.tone(NEON.main);
+      fetchIslands(map.subject); if (from !== "worlds") enter("map"); core.resize(); lastAnchors = ""; level = 0; streak = 0; figureOf = null; board.tone(null);
       return new Promise(resolve => {
         const arrive = () => { anchors(true); resolve(); };
         if (from === "worlds") return flyIn(arrive);
@@ -386,7 +420,7 @@ function build(core, canvas, figure, world, calm, loadIslands) {
         // From the task, or after another choice, he surfs on from where he is
         if ((from === "play" || from === "map") && !dir && !other && !wasIntro && !calm) { Object.assign(kroko, oldKroko); ride(S.here, 1); }
         if (moved && !calm) { const isl = S.here; Object.assign(kroko, oldKroko); ride(isl, 1.15); pan = { from: S.ox - dir * span() }; fly(mapPose, 1.15, { style: "pan", done: () => { pan = null; const r = trip; if (r) finishRide(); buildMap(); arrive(); } }); return; }
-        if (wasIntro && !calm) { Object.assign(kroko, oldKroko); ride(S.here, 1.7); fly(mapPose, 1.8, { style: "follow", done: arrive }); return; }
+        if (wasIntro && !calm) { Object.assign(kroko, oldKroko); const start = titleRect; ride(S.here, 2.6); if (trip) Object.assign(trip, { hop: 0.4, soft: 3.5 }); voyage(start, 2.8, arrive); return; }
         if (from === "hidden" && o.arrive && !calm) { apply({ eye: V(S.ox - 5, 1.5, 62), at: V(S.ox, 5, -60), fov: 0.8 }); fly(mapPose, 1.5, { done: arrive }); core.bootT = 0; intro = null; return; }
         if (from === "hidden" || inParty || from === "surf" || calm) { fly(mapPose, inParty ? 1.1 : 0, { done: arrive }); if (from === "hidden" || from === "surf") apply(mapPose()); return; }
         fly(mapPose, from === "play" ? 1.05 : 0.5, { done: arrive });
@@ -404,34 +438,36 @@ function build(core, canvas, figure, world, calm, loadIslands) {
       enter("map"); anchors(false); restless = 3; core.setLook(LOOKS.voyage, 1.2);
       return new Promise(done => fly(() => worlds.match(near.x, near.z, near.s), 0.75, { style: "in", done: () => { if (mode !== "map" || S.star?.x !== near.x) return done(); set(); const w = worlds.chosen; apply(worlds.match(w.x, w.z, 1.5)); fly(() => worlds.pose(worldInset), 0.95, { style: "out", done }); } }));
     },
+    get onTitle() { return !!intro; },
     turnWorlds(id) { if (mode === "worlds") { worlds.turn(id); restless = 2; } },
     /** The opening. figure: free rectangle for Kroko. Stays with a floating Kroko until the next call. */
-    showTitle({ figure, face: f = "down", quick = false } = {}) {
-      defaults(); mapStyle(); enter("map"); core.resize(); figureOf = figure || null; face = f; S.ox = 0; sink = sinkGoal = 0; buildMap(); const spot = floatSpot(); Object.assign(kroko, spot); kroko.board(true); rider.stop(); kroko.play("surf", { fade: 0 }); intro = { t: 0, spot, landed: false };
-      const pose = () => focusPose({ ...spot }, { el: 0.06 });
+    showTitle({ figure, face: f = "down", quick = false, map: place } = {}) {
+      if (place) { map = { inset: {}, ...place }; fetchIslands(map.subject); } defaults(); mapStyle(); enter("map"); core.resize(); figureOf = figure || null; faceOf = typeof f === "function" ? f : () => f; S.ox = 0; sink = sinkGoal = 0; buildMap(); const spot = floatSpot(); Object.assign(kroko, spot); kroko.board(true); rider.stop(); kroko.play("surf", { fade: 0 }); intro = { t: 0, spot, landed: false };
+      const pose = () => { const r = figureOf && figureOf(); if (r && r.height > 8) titleRect = { x: r.x, y: r.y, width: r.width, height: r.height }; return focusPose(intro ? intro.spot : spot, { eye: 0.7, rect: titleRect }); };
+      titleRect = { x: core.W * 0.3, y: core.H * 0.3, width: core.W * 0.4, height: core.H * 0.4 };
       if (calm || quick) { intro.landed = true; intro.t = 9; apply(pose()); camGoal = pose; return Promise.resolve(); }
       kroko.play("surf", { fade: 0 }); lightTown(0.02); core.bootT = 0; kroko.x -= 60; apply({ eye: V(S.ox - 3, 0.95, 96), at: V(S.ox + 6, 3.4, -80), fov: 0.95 }); restless = 5; return new Promise(done => { fly(pose, 3.1, { done }); });
     },
     /** Kroko on an island, seen from close. figure: function returning his free rectangle; face: where the board stands. */
     showPlay({ island, figure, face: f = "right", map: place, land: ashore = false } = {}) {
-      onLand = ashore; face = f;
+      onLand = ashore; faceOf = typeof f === "function" ? f : () => f;
       if (mode === "worlds") enter("hidden");
       // An island of another bay: go there first
       if (place && (!map || map.subject !== place.subject || map.bay !== (place.bay || 0) || (island && !spots[island]))) { map = { inset: {}, finale: null, ...place, bay: place.bay || 0, theme: place.theme || themeOf({}) }; S.ox = 0; S.isles = []; if (mode !== "hidden") enter("hidden"); }
       defaults(); fetchIslands(map.subject); mapStyle(); const from = mode; if (from === "hidden" || from === "surf") { enter("map"); core.resize(); if (!S.isles.length || from === "surf") buildMap(); apply(mapPose()); } else if (from === "party") { enter("map"); buildMap(); } else { if (intro) { enter("map"); buildMap(); } }
-      const goal = spots[island] || S.here, same = mode === "play" && goal === S.here, hidden = from === "hidden" || from === "surf"; mode = "play"; figureOf = figure || null; face = f; streak = 0; level = 0; restless = 2.5; pan = null; map.current = goal.id; anchors(false); wake();
-      const view = (k, live) => () => focusPose(live ? { ...k, wide: 2.25, zoom: rider.zoom, jump: rider.act?.h } : k, { az: goal.ry * 0.5, el: live ? 0.15 : 0.1 });
-      if (ashore) { stand(goal); S.here = goal; kroko.play("idle"); turn(); sinkGoal = 1; if (calm || hidden) { sink = 1; dive(); } return new Promise(done => fly(view(kroko), hidden ? 0 : 0.95, { done })); }
-      if (same) { rider.start(goal, true, { face: yawTo(goal) }); camGoal = view(rider.home(goal, true), true); return Promise.resolve(); }
+      const goal = spots[island] || S.here, same = mode === "play" && goal === S.here, hidden = from === "hidden" || from === "surf"; mode = "play"; figureOf = figure || null; streak = 0; level = 0; restless = 2.5; pan = null; map.current = goal.id; anchors(false); wake();
+      // Both ask for his place anew in every frame: after a change of size everything stands somewhere else
+      const surfing = () => focusPose({ ...rider.home(S.here, true), zoom: rider.zoom, jump: rider.act?.h }, { az: S.here.ry * 0.5 }), standing = () => focusPose(kroko, { az: S.here.ry * 0.5, box: BOX.land, eye: 0.6 });
+      if (ashore) { stand(goal); S.here = goal; kroko.play("idle"); turn(); sinkGoal = 1; if (calm || hidden) { sink = 1; dive(); } return new Promise(done => fly(standing, hidden ? 0 : 0.95, { done })); }
+      if (same) { rider.start(goal, true, { face: yawTo(goal) }); camGoal = surfing; return Promise.resolve(); }
       const rides = ride(goal, 1.15); sinkGoal = 1;
-      const pose = view(rider.home(goal, true), true);
-      return new Promise(done => { fly(pose, hidden ? 0 : rides ? 1.4 : 0.95, { style: rides ? "follow" : "glide", done }); if (calm || hidden) { sink = 1; dive(); } });
+      return new Promise(done => { fly(surfing, hidden ? 0 : rides ? 1.4 : 0.95, { style: rides ? "follow" : "glide", done }); if (calm || hidden) { sink = 1; dive(); } });
     },
     /** Finishes a flight at once. */
     skip() { if (intro && !intro.landed) { intro.t = 2.71; lightTown(1); Object.assign(kroko, intro.spot); } if (trip) finishRide(); if (cam && !(party.state && !party.state.hold)) { const c = cam; if (c.at) { c.at.run(); c.at = null; } if (camGoal) apply(camGoal()); if (cam === c) cam = null; c.done && c.done(); } if (sink !== sinkGoal) { sink = sinkGoal; dive(); } restless = 1; },
     /** source: function returning the rectangle of the HTML board { x, y, width, height, opacity? }, or null. */
     setBoard(source) { board.set(source); restless = Math.max(restless, 0.6); },
-    tone(name) { board.tone({ good: "#23e0a8", bad: "#ff8a3d", boss: NEON.pink, gold: NEON.gold }[name] || NEON.main); restless = Math.max(restless, 0.8); },
+    tone(name) { board.tone({ good: "#23e0a8", bad: "#ff8a3d", boss: NEON.pink, gold: NEON.gold }[name] || null); restless = Math.max(restless, 0.8); },
     mood(name, { streak: n, first = true } = {}) {
       if (mode !== "play" && mode !== "map") return; const good = name === "correct" || name === "cheer"; if (name !== "idle") restless = 2.8; if (good) streak = n ?? 0; else if (name === "wrong") streak = 0;
       if (good || name === "wrong") level = LEVELS.filter(v => v && streak >= v).length;
@@ -469,7 +505,7 @@ function build(core, canvas, figure, world, calm, loadIslands) {
     dispose() { if (!alive) return; alive = false; if (cam?.done) cam.done(); release(); cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", onVis); removeEventListener("pointermove", onPoint); watch.disconnect(); surf = null; core.dispose(); },
     stats() { return { fps: Math.round(core.fps), mode: mode === "party" ? "party" : mode, clip: kroko.clip, surfing: kroko.riding, stunt: rider.name, drawCalls: core.drawCalls || 0, triangles: Math.round(core.scene.getActiveIndices() / 3), quality: core.level, moving: !!(cam || trip || pan) }; },
     // For the demo page and the browser test only
-    debug: { step, core, kroko, rider, S, get surf() { return surf; }, party },
+    debug: { step, core, get trip() { return trip; }, get cam() { return cam; }, kroko, rider, S, get surf() { return surf; }, party },
   };
   // Down from the open sea into the chosen world: close up on its landmark, cut to the same view in the bay, and on
   function flyIn(arrive) {

@@ -33,7 +33,7 @@ export function vocab(it, card, ctx) {
   const feedback = h("div", { class: "word-help", id: "word-help" });
   const hear = canSpeak() ? h("button", { type: "button", class: "btn listen small", id: "say", onclick: () => { speak(say, { always: true }); focusSoon(input); } },
     h("span", { html: icon("sound") }), T.hearWord) : null;
-  const check = button("primary", T.check, null, { type: "submit", id: "check" });
+  const check = button("primary", T.check, null, { type: "submit", id: "check", "data-key": "↵" });
   const skip = button("quiet small", T.needHelp, () => fail(null), { id: "help" });
   const form = h("form", { class: "word-form", onsubmit: submit }, h("div", { class: "word-line" }, input), h("div", { class: "row centre" }, check, skip));
   card.append(feedback, form);

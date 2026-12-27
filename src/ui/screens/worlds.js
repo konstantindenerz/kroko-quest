@@ -2,7 +2,7 @@
 import { h } from "../dom.js";
 import { icon } from "../icons.js";
 import { app, go, save, useSubject, useWorld } from "../app.js";
-import { backButton, button, hud } from "../parts.js";
+import { backButton, button, hud, mapButton } from "../parts.js";
 import { sound } from "../sound.js";
 import { ring, setBoard, show, world as scene } from "../world.js";
 import { worldState } from "../../core/progress.js";
@@ -54,7 +54,7 @@ export function worlds(root) {
   const signs = list.map((x) => sign(x, choose));
   const main = button("primary big", T.enterWorld, enter, { id: "enter" });
   const arrow = (d, label) => h("button", { type: "button", class: "arrow large", id: d < 0 ? "prev" : "following", "aria-label": label, html: icon(d < 0 ? "left" : "right"), onclick: () => pick(at + d) });
-  const deck = h("div", { class: "deck" }, h("div", { class: "deck-row" }, arrow(-1, T.prevWorld), main, arrow(1, T.followingWorld)));
+  const deck = h("div", { class: "deck" }, h("div", { class: "deck-row" }, arrow(-1, T.prevWorld), main, arrow(1, T.followingWorld)), h("div", { class: "deck-row" }, mapButton()));
   const sea = h("main", { class: "islands" }, h("h2", { class: "sr-only", "data-focus": true }, T.pickWorld), signs);
   root.append(hud({ back: backButton() }), sea, deck);
 
@@ -94,7 +94,6 @@ export function worlds(root) {
   const keys = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); pick(at + (e.key === "ArrowLeft" ? -1 : 1)); }
-    if (e.key === "Escape") go("map");
   };
   root.addEventListener("pointerdown", down);
   root.addEventListener("pointerup", up);

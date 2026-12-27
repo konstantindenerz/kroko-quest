@@ -5,7 +5,6 @@ import { STAGE, checkWord, diffLetters, helpMask, nextStage } from "../src/core/
 import { checkMath, columnCalc } from "../src/core/maths.js";
 import { awardStars, bossRound, currentWorld, dueIds, finaleRound, levelState, markRecord, mixRound, nextStation, packRun, retryOf, starsFor, stationRound, unpackRun, worldState } from "../src/core/progress.js";
 import { reportModel } from "../src/core/report.js";
-import { daysUntil, isoToDay } from "../src/core/util.js";
 import { buildCatalog } from "../src/core/catalog.js";
 import { extras, subjects } from "../src/content/index.js";
 import { DAY0, catalog } from "./app-fixture.mjs";
@@ -78,7 +77,7 @@ test("rounds: station, finale and mix", () => {
   assert.equal(stationRound(cat.stations.e1s0, p, DAY0).length, 3);
   assert.equal(finaleRound(cat, cat.worlds.e1).length, 2);
   p.it["e1s0-1"] = { c: 0, w: 1, d: DAY0 - 2, lw: DAY0 - 2 };
-  const mix = mixRound(cat, p, cat.worlds.e1, DAY0, false);
+  const mix = mixRound(cat, p, cat.worlds.e1, DAY0);
   assert.ok(mix.some((it) => it.id === "e1s0-1"), "an old mistake returns in the mix");
   assert.equal(new Set(mix.map((it) => it.id)).size, mix.length);
 });
@@ -118,8 +117,8 @@ test("mistakes from the finale return in the daily mix", () => {
     markRecord(p.it, wrong.id, false, DAY0);
     assert.deepEqual(dueIds(cat, p, "en", DAY0 + 1), [wrong.id]);
     assert.deepEqual(dueIds(cat, p, "ma", DAY0 + 1), []);
-    assert.ok(mixRound(cat, p, world, DAY0 + 1, false).some((it) => it.id === wrong.id));
-    assert.ok(reportModel(cat, { ...p, exams: {}, log: [], dates: {}, days: {} }, "en", DAY0 + 1).weak.length);
+    assert.ok(mixRound(cat, p, world, DAY0 + 1).some((it) => it.id === wrong.id));
+    assert.ok(reportModel(cat, { ...p, exams: {}, log: [], days: {} }, "en", DAY0 + 1).weak.length);
   }
 });
 
@@ -137,7 +136,7 @@ test("without a voice no task shows its own solution as a transcript", () => {
     assert.equal(round.length, full, "the round keeps its length");
     assert.equal(new Set(round.map((it) => it.id)).size, full);
     assert.ok(!round.some(givesAway));
-    assert.ok(!mixRound(cat, p, cat.worlds["en-w1"], DAY0, false, silent).some(givesAway));
+    assert.ok(!mixRound(cat, p, cat.worlds["en-w1"], DAY0, silent).some(givesAway));
     const exam = finaleRound(cat, cat.worlds["en-w1"], silent);
     assert.ok(!exam.some((it) => it.scene?.k === "hear"));
     assert.ok(!exam.some((it) => it.part === "A Listening"));
@@ -172,11 +171,6 @@ test("stars, level and world state; nothing is locked", () => {
   awardStars(p, "e1-fin", 1, false);
   assert.ok(worldState(p, e1).done);
   assert.equal(currentWorld(cat, p, "en").id, "e2");
-});
-
-test("dates are optional", () => {
-  assert.equal(daysUntil("", DAY0), null);
-  assert.equal(daysUntil("2030-01-02", isoToDay("2030-01-01")), 1);
 });
 
 test("the content checker is not part of the app", async () => {

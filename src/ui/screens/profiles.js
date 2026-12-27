@@ -1,7 +1,7 @@
-/** Profiles, exam dates, export and import. */
+/** Who is playing? Below that, quietly: gear, report, backup and legal notes. */
 import { h } from "../dom.js";
 import { app, discardBroken, go, save, useProfile } from "../app.js";
-import { ask, backButton, board, button, hud, legal, withIcon } from "../parts.js";
+import { ask, board, button, hud, legal, mapButton, withIcon } from "../parts.js";
 import { arrive, setBoard } from "../world.js";
 import { backdrop } from "./map.js";
 import { icon } from "../icons.js";
@@ -72,7 +72,7 @@ function profileRow(id, p, redraw) {
       else go("welcome");
     }, { "aria-label": T.removeOf(p.name), title: T.remove }));
   const edit = () => {
-    const input = h("input", { class: "field", value: p.name, maxlength: NAME_MAX, "aria-label": T.newName, autocomplete: "off", spellcheck: "false" });
+    const input = h("input", { class: "field", value: p.name, maxlength: NAME_MAX, "aria-label": T.newName, autocomplete: "off", spellcheck: "false", onkeydown: (e) => { if (e.key === "Escape") { e.preventDefault(); show(); } } });
     row.replaceChildren(h("form", { class: "row grow", onsubmit: (e) => {
       e.preventDefault();
       if (!renameProfile(app.db, id, input.value)) return input.focus();
@@ -85,53 +85,50 @@ function profileRow(id, p, redraw) {
   return row;
 }
 
-function dateField(subject) {
-  const id = `date-${subject.id}`;
-  return h("div", { class: "date" },
-    h("label", { for: id }, T.dateOf(subject.name)),
-    h("input", { type: "date", id, class: "field", value: app.p.dates[subject.id] || "", onchange: (e) => {
-      if (e.target.value) app.p.dates[subject.id] = e.target.value;
-      else delete app.p.dates[subject.id];
-      save();
-    } }));
+const entry = (name, title, hint, onclick, id) => h("button", { type: "button", class: "entry", id, onclick },
+  h("span", { class: "ico", html: icon(name) }), h("span", null, h("b", null, title), hint ? h("small", null, hint) : null), h("span", { class: "ico", html: icon("right") }));
+
+/** Second page: what is rarely needed. */
+function more(redraw) {
+  return h("article", { class: "card" },
+    h("section", { class: "more" },
+      h("h3", null, T.dataTitle), h("p", { class: "soft data-hint" }, T.dataHint),
+      h("div", { class: "row" },
+        button("quiet small", withIcon("down", T.exportFile), () => download(exportText(app.db), `kroko-quest-${fileDate()}.json`), { id: "export" }),
+        importButton((result) => redraw(T.imported(result)))),
+      installed() ? null : entry("full", T.homescreenTitle, "", () => go("profiles", { page: "homescreen" }), "homescreen")),
+    h("p", { class: "soft privacy" }, T.privacyLine), legal(), h("div", { class: "row centre" }, mapButton()));
 }
 
-export function profiles(root, { note = "" } = {}) {
+const PAGE = 3; // players per page
+
+export function profiles(root, { note = "", page = 0 } = {}) {
   const redraw = (text) => go("profiles", { note: text });
+  const all = Object.entries(app.db.profiles).sort(([a], [b]) => (b === app.db.cur) - (a === app.db.cur));
+  const pages = Math.ceil(all.length / PAGE);
   const name = h("input", { class: "field", id: "new-name", maxlength: NAME_MAX, "aria-label": T.newProfileName, placeholder: T.newProfileName, autocomplete: "off", spellcheck: "false" });
-  const sign = board({ card: h("article", { class: "card" },
-      h("h2", { class: "title", "data-focus": true }, T.screen.profiles),
-      note ? h("p", { class: "good-note", role: "status" }, note) : null,
-      app.blocked === "broken" ? h("div", { class: "notice" }, h("p", null, T.storageBroken), rescueButtons()) : null,
-      h("ul", { class: "profiles" }, Object.entries(app.db.profiles).map(([id, p]) => profileRow(id, p, redraw))),
-      h("form", { class: "row", onsubmit: (e) => {
-        e.preventDefault();
-        const id = addProfile(app.db, name.value);
-        if (!id) return name.focus();
-        useProfile(id);
-        save();
-        go("map");
-      } }, name, button("primary small", T.addProfile, null, { type: "submit", id: "add" })),
-      h("section", { class: "block" },
-        h("h3", null, T.datesTitle(app.p.name)),
-        h("p", { class: "soft" }, T.datesHint),
-        h("div", { class: "dates" }, app.cat.subjects.map(dateField))),
-      h("section", { class: "block" },
-        h("h3", null, T.gearTitle),
-        button("", withIcon("gear", T.changeGear), () => go("gear", { from: "map" }), { id: "to-gear" })),
-      h("section", { class: "block" },
-        h("h3", null, T.report),
-        h("p", { class: "soft" }, T.reportHint),
-        button("", withIcon("report", T.openReport), () => go("report"), { id: "report" })),
-      h("section", { class: "block" },
-        h("h3", null, T.dataTitle),
-        h("p", { class: "soft" }, T.dataHint),
-        h("div", { class: "row" },
-          button("quiet", withIcon("down", T.exportFile), () => download(exportText(app.db), `kroko-quest-${fileDate()}.json`), { id: "export" }),
-          importButton((result) => redraw(T.imported(result))))),
-      installed() ? null : h("section", { class: "block", id: "homescreen" }, h("h3", null, T.homescreenTitle), h("p", { class: "soft" }, T.homescreenHint)),
-      h("section", { class: "block" }, h("p", { class: "soft" }, T.privacyLine), legal())) });
-  root.append(hud({ back: backButton() }), h("main", { class: "desk" }, sign));
+  const who = () => h("article", { class: "card" },
+    note ? h("p", { class: "good-note", role: "status" }, note) : null,
+    app.blocked === "broken" ? h("div", { class: "notice" }, h("p", null, T.storageBroken), rescueButtons()) : null,
+    h("ul", { class: "profiles" }, all.slice(page * PAGE, (page + 1) * PAGE).map(([id, p]) => profileRow(id, p, redraw))),
+    pages > 1 ? button("quiet small", T.otherPlayers(page + 1, pages), () => go("profiles", { page: (page + 1) % pages }), { id: "others" }) : null,
+    h("form", { class: "row", onsubmit: (e) => {
+      e.preventDefault();
+      const id = addProfile(app.db, name.value);
+      if (!id) return name.focus();
+      useProfile(id);
+      save();
+      go("map");
+    } }, name, button("primary small", T.addProfile, null, { type: "submit", id: "add" })),
+    h("section", { class: "more" },
+      entry("gear", T.gearTitle, T.gearHint, () => go("gear", { from: "map" }), "to-gear"),
+      entry("report", T.report, T.reportHint, () => go("report"), "report"),
+      entry("load", T.more, T.moreHint, () => go("profiles", { page: "more" }), "more")),
+    h("div", { class: "row centre" }, mapButton()));
+  const second = page === "more" || page === "homescreen";
+  const homescreen = () => h("article", { class: "card" }, h("p", null, T.homescreenHint), h("div", { class: "row centre" }, mapButton()));
+  const sign = board({ title: page === "homescreen" ? T.homescreenTitle : second ? T.more : T.screen.profiles, exit: second ? { label: T.back, to: () => go("profiles", page === "more" ? {} : { page: "more" }) } : {}, card: page === "homescreen" ? homescreen() : second ? more(redraw) : who() });
+  root.append(hud(), h("main", { class: "desk" }, sign));
   arrive(sign, backdrop());
   return () => setBoard(null);
 }

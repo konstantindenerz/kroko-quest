@@ -37,7 +37,7 @@ export function chest(root, { level }) {
   const body = h("div", { class: "gifts", "aria-live": "polite" }, h("p", { class: "hint" }, T.chestWaiting));
   const actions = h("div", { class: "row centre" });
   const figure = h("div", { class: "figure", id: "figure" });
-  const sign = board({ cls: "low", card: h("article", { class: "card" }, h("h2", { class: "question", "data-focus": true }, T.levelCleared(level.no)), body, actions) });
+  const sign = board({ cls: "low", exit: { to: home }, card: h("article", { class: "card" }, h("h2", { class: "question", "data-focus": true }, T.levelCleared(level.no)), body, actions) });
   let back = () => {};
 
   const open = () => {

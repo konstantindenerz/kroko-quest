@@ -22,7 +22,7 @@ export function createKroko(core, glb) {
   nodes.forEach(nd => {
     if (nd.mesh == null) return;
     meshes[nd.name] = json.meshes[nd.mesh].primitives.map(raw => {
-      const p = glb.primitive(raw); if (nd.name === "gear.board" && p.colors) p.colors = p.colors.map((v, i) => i % 4 === 3 ? v : Math.min(v, 0.6)); /* its white underside would glare in the light of a stunt */ const m = core.mesh(nd.name, p, root); m.skeleton = p.joints ? skeleton : null; m.numBoneInfluencers = 4;
+      const p = glb.primitive(raw); if (nd.name === "gear.board" && p.colors) p.colors = p.colors.map((v, i) => i % 4 === 3 ? v : Math.min(v, 0.6)); /* its white underside would glare in the light of a stunt */ const m = core.mesh(nd.name, p, root); m.skeleton = p.joints ? skeleton : null; m.numBoneInfluencers = 4; m.src = p;
       if (!p.joints) nd.local.decompose(m.scaling, m.rotationQuaternion = new Quaternion(), m.position);
       if (p.mat === "neon") core.neonMaterial(m, p.color).delay = 0; else m.material = core.material(p.m.name === "skin" ? "skin" : p.mat, { double: p.double, rim: core.P.hue.cyan }); if (p.m.name === "lens") m.lens = m.material;
       return m;
@@ -112,9 +112,17 @@ export function createKroko(core, glb) {
     over(name, { from = 0, to, fade = 0.2, speed = 1, part = "body" } = {}) { if (!name) { if (over) over.to = 0; return; } const clip = clips[find(name)]; over = { clip, t: from, to: to ?? clip.end - 0.2, w: over ? over.w : 0, fade, speed, mask: masks[part], loop: LOOPS.has(clip.name) && to == null }; },
     /** A point of the figure in the world, in body units. */
     at(x, y, z) { return Vector3.TransformCoordinates(new Vector3(x, y, z), root.getWorldMatrix()); },
+    /** Points on the surface of everything he wears right now, in the world. Used to check that nothing covers him. */
+    outline(every = 9) {
+      const out = [], W = root.getWorldMatrix(), skins = joints.map((j, i) => Matrix.FromArray(ibm, i * 16).multiply(pose[j].g)), v = new Vector3();
+      for (const m of Object.values(meshes).flat()) if (m.isEnabled()) { const { positions: P, joints: J4, weights: W4 } = m.src, local = J4 ? null : m.computeWorldMatrix(true);
+        for (let i = 0; i < P.length / 3; i += every) { v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (!J4) { out.push(Vector3.TransformCoordinates(v, local)); continue; }
+          const a = new Vector3(); for (let k = 0; k < 4; k++) if (W4[i * 4 + k] > 0) a.addInPlace(Vector3.TransformCoordinates(v, skins[J4[i * 4 + k]]).scale(W4[i * 4 + k])); out.push(Vector3.TransformCoordinates(a, W)); } }
+      return out;
+    },
     get riding() { return K.clip === "surf" && !!meshes["gear.board"]?.[0].isEnabled(); },
     // The shades are part of the character. "mirror" swaps their lenses for golden ones.
-    setGear(name) { for (const g of GEAR) show(g, g === "shades" || g === name); for (const m of meshes["gear.shades"] || []) if (m.lens) m.material = name === "mirror" ? mirror : m.lens; },
+    setGear(name) { for (const m of meshes["kroko.sleeves"] || []) m.setEnabled(name !== "jacket2"); /* hidden under the blazer */ for (const g of GEAR) show(g, g === "shades" || g === name); for (const m of meshes["gear.shades"] || []) if (m.lens) m.material = name === "mirror" ? mirror : m.lens; },
     board(on) { show("board", on); },
     visible(on) { root.setEnabled(on); },
     // World position of a joint, for effects that start at the body

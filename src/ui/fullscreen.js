@@ -73,7 +73,7 @@ export function watchFullscreen() {
     if (e.isTrusted && e.target.closest?.("[data-start]") && choice !== "off" && possible() && !active() && !installed()) enter();
   }, true);
   addEventListener("keydown", (e) => {
-    if (e.key.toLowerCase() !== "f" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !possible()) return;
+    if (e.defaultPrevented || e.key.toLowerCase() !== "f" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !possible()) return;
     if (e.target.matches?.("input, textarea, select")) return;
     e.preventDefault();
     toggle();

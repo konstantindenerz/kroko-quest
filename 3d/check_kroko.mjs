@@ -1,10 +1,10 @@
-// Checks public/models/kroko.glb against CONTRACT.md. Usage: node 3d/check_kroko.mjs [file.glb]
+// Checks 3d/models/kroko.glb against CONTRACT.md. Usage: node 3d/check_kroko.mjs [file.glb]
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const file = process.argv[2] ?? fileURLToPath(new URL("../public/models/kroko.glb", import.meta.url));
+const file = process.argv[2] ?? fileURLToPath(new URL("./models/kroko.glb", import.meta.url));
 const MAX_BYTES = 1_500_000, MAX_TRIANGLES = 45_000;
-const MESHES = ["kroko", "gear.shades", "gear.headphones", "gear.cap", "gear.chain", "gear.crown", "gear.jacket2", "gear.board"];
+const MESHES = ["kroko", "kroko.sleeves", "gear.shades", "gear.headphones", "gear.cap", "gear.chain", "gear.crown", "gear.jacket2", "gear.board"];
 const LOOPS = ["idle", "run", "surf", "think", "dance"];
 const ONCE = ["wave", "correct", "wrong", "cheer1", "cheer2", "cheer3", "open"];
 const ALLOWED_EXTENSIONS = ["KHR_mesh_quantization"];

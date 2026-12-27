@@ -126,3 +126,6 @@ What was tried, what feedback came back and what changed because of it. Entries 
 - Idea by the client: the reward game is about dodging sharks, stays short and always leads back to learning.
 - Wish: from time to time the character looks at the player and makes a cool gesture. Found on the same picture: from the side an eye shows below the sunglasses, so they need a better fit.
 - The game showed only still pictures on a small Linux handheld. New requirement: it has to run in 3D on a Raspberry Pi 4 with 4 GB (ADR 21). The cause is being measured on the device.
+- Wish: a yellow rescue boat passes in the background and its lifeguard says a cool line in a speech bubble. Planned with an own character and own lines, without names, logos or quotes of a real series or actor.
+- Round 1b, part 1: sun frame, palm shirt, tasks in three steps, visible way out, explanations that wait, keyboard play, longer first ride, own landmarks for all 26 places, models packed as JSON because one host refused GLB files.
+- The client approved the local state of round 1b, part 1. The public preview now shows it.

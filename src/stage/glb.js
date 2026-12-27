@@ -1,6 +1,7 @@
 // Minimal GLB reader for the two model files of this project (triangles, vertex colours, skins, LINEAR/STEP clips,
 // KHR_mesh_quantization, KHR_materials_emissive_strength). It replaces the stock loader to keep the bundle small
 // and to make sure nothing is ever fetched from another server.
+import { unpackModel } from "./unpack.js";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 
 const TYPES = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
@@ -13,7 +14,7 @@ export async function loadGlb(url) {
   try {
     const res = await fetch(url, { signal: ctl.signal });
     if (!res.ok) throw new Error(url + ": " + res.status);
-    return parseGlb(await res.arrayBuffer());
+    return parseGlb(await unpackModel(await res.json()));
   } finally { clearTimeout(timer); }
 }
 

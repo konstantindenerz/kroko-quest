@@ -23,7 +23,7 @@ export function complete(p) {
     ...src,
     name: cleanName(src.name) || "?",
     st: part("st"), it: part("it"), seen: part("seen"), world: part("world"), days: part("days"),
-    dates: part("dates"), exams: part("exams"), drafts: part("drafts"),
+    exams: part("exams"), drafts: part("drafts"),
     log: Array.isArray(src.log) ? src.log : [],
     subj: src.subj || "", gear: wearing(src.gear), mute: !!src.mute,
     rw: { ...freshRewards(), ...part("rw"), chests: isObject(src.rw?.chests) ? { ...src.rw.chests } : {} },
@@ -125,7 +125,6 @@ export function mergeProfile(a, b) {
     it: byKey(x.it, y.it, (p, q) => (!p ? q : !q ? p : laterRecord(p, q))),
     seen: byKey(x.seen, y.seen, (p, q) => [...new Set([...(p || []), ...(q || [])])]),
     days: byKey(x.days, y.days, (p, q) => Math.max(p || 0, q || 0)),
-    dates: byKey(x.dates, y.dates, (p, q) => p || q),
     world: { ...y.world, ...x.world },
     exams: byKey(x.exams, y.exams, mergeExams),
     drafts: byKey(x.drafts, y.drafts, (p, q) => p || q),
@@ -208,7 +207,6 @@ export function fromV3(d, first, legacy = {}) {
       name: p.name, st, it: moved(p.it, laterRecord), seen: moved(p.seen, (a, b) => a.concat(b)), exams, log, mute: p.mute, subj: p.subj,
       gear: OLD_GEAR[p.hat | 0] || null,
       days: { en: p.day?.n || 0, ma: ma.day?.n || 0 },
-      dates: { ...(p.examDate ? { en: p.examDate } : {}), ...(ma.examDate ? { ma: ma.examDate } : {}) },
       drafts: p.draft ? { s12: String(p.draft) } : {},
     });
   }

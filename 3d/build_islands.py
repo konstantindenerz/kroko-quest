@@ -1,6 +1,7 @@
 # Builds one island model per topic: warm places by the sea for English, geometric machines for maths.
 # Usage: Blender -b --factory-startup -P 3d/build_islands.py -- [--only s1,m3,...] [--overview NAME] [--no-export]
-#   -> public/models/islands-en-w1.glb, public/models/islands-ma-w1.glb
+#   -> 3d/models/islands-en-w1.glb, 3d/models/islands-ma-w1.glb
+#   Afterwards pack the files for the web (3d/pack_models.mjs).
 #   --overview NAME also renders shots/islands/NAME.webp: all built islands at the same scale plus a row 120 px wide each.
 # Blender axes: Z up, front is -Y (glTF +Z). Waterline z = 0, usual floor z = 0.5.
 # Moving parts are child nodes: spin.* turns around its Blender z axis (glTF y), swing.* around its x axis, bob.* moves up and down.
@@ -11,11 +12,12 @@ sys.dont_write_bytecode = True
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 import build_world as W
 from build_world import *
 
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
-MODELS = os.path.join(ROOT, "public", "models")
+MODELS = os.path.join(HERE, "models")
 FILES = {"en-w1": ["s%d" % i for i in range(1, 13)] + ["en-finale"], "ma-w1": ["m%d" % i for i in range(1, 13)] + ["ma-finale"]}
 
 # English: sun-bleached wood, terracotta and sand. Maths: cool slabs with exact edges.
@@ -26,13 +28,64 @@ LEAF, LEAFD = lin("#2fb98c"), lin("#0b6d6c")
 
 
 # ------------------------------------------------------------ containers
+BUDGET = 2500   # triangles per island including moving parts, sized for a Raspberry Pi 4 (ADR 21)
+
+
+class Lean(Template):
+    """Template that spends few triangles: coarse tubes and balls, bevels only on large parts."""
+    def tube(s, mat, pts, r=.03, col=WHITE, m=None, seg=6, closed=False):
+        q = max(r) if hasattr(r, "__len__") else r
+        neon = mat.startswith("neon.")
+        super().tube(mat, pts, r, col, m, min(seg, (3 if q < .07 else 4) if neon else 3 if q < .035 else 4 if q < .08 else 7), closed)
+
+    def ball(s, mat, c, r, col=WHITE, m=None, seg=10, rings=7):
+        q = max(r) if hasattr(r, "__len__") else r
+        a, b = (6, 4) if q < .15 else (7, 5) if q < .3 else (9, 7)
+        super().ball(mat, c, r, col, m, min(seg, a), min(rings, b))
+
+    def prism(s, mat, P, z0, z1, col, m=None, ch=.03, top=None, bot=False):
+        big = np.ptp(np.asarray(P, float), axis=0).max() > .5 and ch >= .03
+        super().prism(mat, P, z0, z1, col, m, ch if big else 0, top, bot)
+
+    def box(s, mat, w, d, h, col, m=None, ch=.02, r=0.0, bot=False, top=None):
+        s.prism(mat, rect(w, d, r, 1 if r < .15 else 2), 0, h, col, m, ch, top, bot)
+
+    def lathe(s, mat, prof, n, col, m=None):
+        q = max(p[0] for p in prof)
+        super().lathe(mat, prof, min(n, 6 if q < .2 else 8 if q < .45 else 12), col, m)
+
+
+def palm(t, m, h=3.3, lean=.7, n=7, seed=1, L=1.45, detail=5):
+    """Light palm: five trunk segments, one row of leaflet pairs per leaf."""
+    rnd = random.Random(seed)
+    P = [(lean * (i / 5) ** 1.7, 0, h * i / 5) for i in range(6)]
+    t.rings("matt", [[(p[0] + x, y, p[2]) for x, y in circ(.17 - .02 * i, 5)] for i, p in enumerate(P)], [lin("#5b4260"), lin("#8d6a72")] * 3, m, top=False)
+    top = np.array(P[-1])
+    dark, mid, tip = lin("#0b6d6c"), lin("#1cb091"), lin("#7ceaa6")
+    for f in range(7):
+        a = TAU * f / 7 + rnd.uniform(-.16, .16)
+        up, ln = rnd.uniform(.38, .62) if f % 2 else rnd.uniform(.75, 1), L * rnd.uniform(.9, 1.1)
+        d, w = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
+        sp = lambda u: top + d * ln * (u - .12 * u * u) + np.array([0, 0, ln * (up * u - (up + .52) * u * u)])
+        V, F, C = [], [], []
+        for i in range(5):
+            u0, u1 = i / 5, (i + 1) / 5
+            wd = ln * .30 * math.sin(math.pi * min(1, .2 + .74 * u0)) ** .8
+            for sg in (1, -1):
+                b = len(V)
+                V += [sp(u0), sp(u1), sp(min(1.0, u1 + .16)) + sg * w * wd - np.array([0, 0, wd * .42])]
+                F.append((b, b + 1, b + 2) if sg > 0 else (b, b + 2, b + 1))
+                C += [mix(dark, mid, u0), mix(dark, mid, u1), mix(mid, tip, .35 + .65 * u0)]
+        t.add("leaf", V, F, np.array(C), m)
+
+
 class Isle:
     """A template with moving children."""
     def __init__(s, key):
-        s.key, s.t, s.moving = key, Template("isle." + key), []
+        s.key, s.t, s.moving = key, Lean("isle." + key), []
 
     def part(s, name, m):
-        t = Template(name)
+        t = Lean(name)
         s.moving.append((t, m))
         return t
 
@@ -42,7 +95,104 @@ class Isle:
             o = t.done()
             o.parent = root
             o.matrix_local = m
+        bake(root)
         return root
+
+
+# ------------------------------------------------------------ baked light
+def soup(o):
+    """Loose triangles in island space: corner positions, normals, colours, material names."""
+    me, A = o.data, np.array(o.matrix_local)
+    me.calc_loop_triangles()
+    n = len(me.loop_triangles)
+    L, mi = np.empty(n * 3, int), np.empty(n, int)
+    me.loop_triangles.foreach_get("loops", L); me.loop_triangles.foreach_get("material_index", mi)
+    lv = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", lv)
+    nr = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get("vector", nr)
+    c = np.empty(len(me.vertices) * 4, np.float32); me.color_attributes["Col"].data.foreach_get("color", c)
+    P = coords(me)[lv[L]] @ A[:3, :3].T + A[:3, 3]
+    N = nr.reshape(-1, 3)[L] @ A[:3, :3].T
+    names = np.array([m.name.split(".0")[0] for m in me.materials])[mi]
+    P, N, C = P.reshape(-1, 3, 3), N.reshape(-1, 3, 3).astype(float), c.reshape(-1, 4)[lv[L], :3].reshape(-1, 3, 3).astype(float)
+    ok = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) > 1e-7
+    return P[ok], N[ok], C[ok], names[ok]
+
+
+def refine(P, N, C, names, room):
+    """Cut large lit floors so that they can hold a baked shadow."""
+    P, N, C, names = list(P), list(N), list(C), list(names)
+    edge = lambda p: np.linalg.norm(p - np.roll(p, -1, 0), axis=1)
+    wants = lambda i: edge(P[i]).max() if names[i] in ("matt", "gloss") and N[i][:, 2].min() > .7 else 0
+    size = [wants(i) for i in range(len(P))]
+    while room > 0:
+        i = int(np.argmax(size))
+        if size[i] < .8: break
+        a = int(np.argmax(edge(P[i]))); b, c = (a + 1) % 3, (a + 2) % 3
+        for X in (P, N, C):
+            t, h = X[i], (X[i][a] + X[i][b]) / 2
+            X[i] = np.array([t[a], h, t[c]]); X.append(np.array([h, t[b], t[c]]))
+        names.append(names[i]); size[i] = wants(i); size.append(wants(len(P) - 1)); room -= 1
+    return np.array(P), np.array(N), np.array(C), np.array(names)
+
+
+def bake(root):
+    """Contact shadows and the glow of the neon go into the vertex colours; the game draws no shadows.
+    Folds gold into gloss and leaves into matt (with real back sides) to keep one mesh per kind of surface."""
+    family = [root, *root.children]
+    parts = [list(soup(o)) for o in family]
+    for q in parts:
+        P, N, C, k = q
+        k = np.where(k == "gold", "gloss", k)
+        f = k == "leaf"
+        q[:] = np.concatenate([P, P[f][:, ::-1]]), np.concatenate([N, -N[f][:, ::-1]]), np.concatenate([C, C[f][:, ::-1]]), np.concatenate([np.where(f, "matt", k), np.full(f.sum(), "matt")])
+    parts[0] = list(refine(*parts[0], min(420, BUDGET - sum(len(q[0]) for q in parts))))
+    solid = np.concatenate([q[0][~np.char.startswith(q[3].astype(str), "neon.")] for q in parts])
+    tree = BVHTree.FromPolygons([tuple(v) for v in solid.reshape(-1, 3)], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(solid))])
+    E, Q = [], []
+    for P, N, C, k in parts:
+        for name in set(k):
+            if not name.startswith("neon."): continue
+            T = P[k == name]
+            E.append(T.mean(1)); a = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2
+            Q.append(a[:, None] * lin(NEON[name[5:]]))
+    E, Q = np.concatenate(E), np.concatenate(Q)
+    i = np.arange(20) + .5
+    z, a = np.sqrt(1 - i / 20), i * 2.39996
+    rays = np.stack([np.sqrt(i / 20) * np.cos(a), np.sqrt(i / 20) * np.sin(a), z], 1)
+    for o, (P, N, C, k) in zip(family, parts):
+        lit = ~np.char.startswith(k.astype(str), "neon.")
+        seen, out = {}, C.copy()
+        for f in np.nonzero(lit)[0]:
+            mid = P[f].mean(0)
+            for v in range(3):
+                n = N[f][v] / max(1e-9, np.linalg.norm(N[f][v]))
+                key = (*np.round(P[f][v], 3), *np.round(n, 2))
+                if key not in seen:
+                    d = mid - P[f][v]
+                    p = P[f][v] + d * min(.3, .05 / max(1e-9, np.linalg.norm(d))) + n * .02
+                    u = np.cross(n, (1, 0, 0) if abs(n[0]) < .8 else (0, 1, 0)); u /= np.linalg.norm(u)
+                    R = rays @ np.array([u, np.cross(n, u), n])
+                    shut = 0
+                    for w in R:
+                        hit = tree.ray_cast(Vector(p), Vector(w), 1.7)
+                        if hit[0] is not None: shut += 1 - .55 * hit[3] / 1.7
+                    L = E - p
+                    d2 = (L * L).sum(1)
+                    fall = np.maximum(0, (L @ n) / np.sqrt(d2) * .8 + .2) / (d2 + .06)
+                    seen[key] = .40 + .60 * (1 - shut / 20) ** 1.2, np.minimum(.32, (Q * fall[:, None]).sum(0) * .20)
+                shade, glow = seen[key]
+                out[f][v] = np.minimum(1, C[f][v] * shade + (C[f][v] * .8 + .03) * glow)
+        A = np.array(o.matrix_local.inverted())
+        kinds = sorted(set(k))
+        me = bpy.data.meshes.new(o.name)
+        me.from_pydata((P.reshape(-1, 3) @ A[:3, :3].T + A[:3, 3]).tolist(), [], np.arange(len(P) * 3).reshape(-1, 3).tolist())
+        setcol(me, out.reshape(-1, 3))
+        for q in kinds: me.materials.append(M[q])
+        me.polygons.foreach_set("material_index", [kinds.index(q) for q in k])
+        me.polygons.foreach_set("use_smooth", [True] * len(P))
+        me.normals_split_custom_set((N.reshape(-1, 3) @ A[:3, :3].T).tolist())
+        me.update()
+        o.data = me
 
 
 # ------------------------------------------------------------ shared kit
@@ -188,7 +338,7 @@ def sign(t, mat, ch, m, r=.06, seg=5, dot=1.7):
 
 def bubble_outline(w, h, tail=.25, side=-1, r=.28):
     """Speech bubble as an outline in (x, z), centre at the origin; the tail points down to one side."""
-    P = rect(w, h, r, 4)   # starts with the lower right corner, so the bottom edge closes the outline
+    P = rect(w, h, r, 2)   # starts with the lower right corner, so the bottom edge closes the outline
     a, b = side * w * .10, side * w * .34
     x0, x1 = min(a, b), max(a, b)
     return P + [(x0, -h / 2), (side * w * .42, -h / 2 - tail), (x1, -h / 2)]
@@ -207,8 +357,8 @@ def gear(t, mat, R, teeth, th, col, hub=NIGHT):
         for k, q in ((-.32, .84), (-.17, 1), (.17, 1), (.32, .84)):
             a = TAU * (i + k) / teeth
             P.append((R * q * math.cos(a), R * q * math.sin(a)))
-    t.prism(mat, P, 0, th, col, None, .02, bot=True)
-    t.prism("matt", circ(R * .62, 16), th * .8, th + .015, hub, None, 0)
+    t.prism(mat, P, 0, th, col, None, .02)
+    t.prism("matt", circ(R * .62, 10), th * .8, th + .015, hub, None, 0)
     for i in range(5):
         t.box(mat, R * .13, R * .62, .05, col, at(0, 0, th, 72 * i) @ at(0, R * .31), .01)
     t.prism(mat, circ(R * .2, 10), th, th + .09, col, None, .02)
@@ -247,8 +397,8 @@ def person(t, m, neon, pose=0):
     P = right + [(.12, 1.56), (-.12, 1.56)] + left + ([] if pose == 2 else [(0, .66)])
     t.prism("matt", P, 0, .10, DEEP, m @ at(0, .05, 0, 0, 90), .015, bot=True)
     t.tube(neon, [(x, -.06, z) for x, z in P], .034, m=m, seg=5, closed=True)
-    t.prism("matt", circ(.25, 14), 0, .10, DEEP, m @ at(0, .05, 1.86, 0, 90), .015, bot=True)
-    t.tube(neon, [(x, -.06, 1.86 + z) for x, z in circ(.25, 14)], .034, m=m, seg=5, closed=True)
+    t.prism("matt", circ(.25, 10), 0, .10, DEEP, m @ at(0, .05, 1.86, 0, 90), .015, bot=True)
+    t.tube(neon, [(x, -.06, 1.86 + z) for x, z in circ(.25, 10)], .034, m=m, seg=5, closed=True)
     if pose == 2: t.ball(neon, (.10, 0, 2.16), .10, m=m, seg=7, rings=5)
     t.box("matt", .34, .03, .19, CREAM, m @ at(0, -.075, 1.10), .01, bot=True)   # name tag
     t.box("matt", .34, .032, .05, TERRA, m @ at(0, -.077, 1.24), 0, bot=True)
@@ -260,10 +410,10 @@ def person(t, m, neon, pose=0):
 def s1():
     """am / is / are: seaside promenade, photo booth and three lit figures with name tags."""
     I = Isle("s1"); t = I.t
-    A = np.linspace(-14, 194, 27)
+    A = np.linspace(-14, 194, 13)
     outer = [(2.95 * math.cos(D(a)), -.35 + 2.95 * math.sin(D(a))) for a in A]
     tip = lambda s: [(s * (2.32 + .36 * math.cos(a)), -1.10 - .36 * math.sin(a)) for a in (D(35), D(90), D(145))]
-    B = np.linspace(196, -16, 17)
+    B = np.linspace(196, -16, 9)
     inner = [(1.80 * math.cos(D(a)), -.80 + 1.62 * math.sin(D(a))) for a in B]
     P = np.array(outer + tip(-1) + inner + tip(1)[::-1])
     land(t, P, OR, SAND, lin("#b98a80"), ROCK, 7)
@@ -274,23 +424,23 @@ def s1():
             f = lambda p, u: tuple(np.array(p[0]) * (1 - u) + np.array(p[1]) * u)
             u0, u1 = k * .5 + .02, k * .5 + .5
             t.add("matt", [f((q[0], q[3]), u0), f((q[1], q[2]), u0), f((q[1], q[2]), u1), f((q[0], q[3]), u1)], [(3, 2, 1, 0)], WOOD * (1, .82)[k])
-    railing(t, [(2.02 * math.cos(D(a)), -.80 + 1.85 * math.sin(D(a)), .5) for a in B[1:-1]], .36, CREAM, 2)
+    railing(t, [(2.02 * math.cos(D(a)), -.80 + 1.85 * math.sin(D(a)), .5) for a in B[1:-1]], .36, CREAM, 3)
     # photo booth
     b = at(-1.12, 1.50, .56, 8)
     t.box("matt", 1.7, 1.25, .1, TERRAD, b, .02)
     t.box("matt", 1.5, 1.05, 2.0, TEAL, b @ at(0, 0, .1), 0, r=.18)
     for x in (-.66, .62): t.box("matt", .1, .06, 1.9, CREAM, b @ at(x, -.52, .12), .01)
     t.box(WI, .74, .05, 1.62, WHITE, b @ at(-.2, -.515, .2), 0)
-    for i in range(5): t.lathe("matt", [(.075, .62), (.06, 1.80)], 6, CORAL if i % 2 else TERRA, b @ at(-.50 + i * .105, -.56))
+    for i in range(5): t.lathe("matt", [(.075, .62), (.06, 1.80)], 4, CORAL if i % 2 else TERRA, b @ at(-.50 + i * .105, -.56))
     t.tube("gloss", [(-.62, -.56, 1.82), (.22, -.56, 1.82)], .025, STEEL, b, 5)
     t.lathe("matt", [(.17, .1), (.17, .16), (.04, .2), (.04, .5), (.17, .54), (.17, .6)], 8, TERRA, b @ at(-.02, -.62, .0))
     for k in range(4):   # strip of pictures
         t.box("matt", .3, .04, .34, CREAM, b @ at(.40, -.53, .45 + k * .36), .01, bot=True)
         t.box("matt", .23, .045, .25, (DEEP, PETROL, TERRAD, VIOLET)[k], b @ at(.40, -.532, .50 + k * .36), 0, bot=True)
-        t.ball("matt", (.40, -.56, .66 + k * .36), .055, PLASTER, b, 6, 4)
+        t.add("matt", [(.40 + x, -.558, .66 + k * .36 + z) for x, z in circ(.055, 6)], [tuple(range(6))], PLASTER, b)
         t.box("matt", .13, .05, .06, PLASTER, b @ at(.40, -.535, .50 + k * .36), 0, bot=True)
-    t.prism("matt", rect(1.72, 1.25, .25, 3), 2.1, 2.24, CREAM, b, .03, bot=True)
-    t.tube(TQ, [(x, y, 2.08) for x, y in rect(1.62, 1.15, .22, 2)], .028, m=b, seg=5, closed=True)
+    t.prism("matt", rect(1.72, 1.25, .25, 1), 2.1, 2.24, CREAM, b, .03, bot=True)
+    t.tube(TQ, [(x, y, 2.08) for x, y in rect(1.62, 1.15, .22, 1)], .028, m=b, seg=5, closed=True)
     # camera on the roof
     c = b @ at(0, 0, 2.26)
     t.box("gloss", 1.15, .5, .72, TERRA, c, .05)
@@ -307,7 +457,6 @@ def s1():
     palm(t, at(-2.28, .55, .45, 170), 3.0, .5, 8, 4, 1.25, 7)
     palm(t, at(.55, 2.25, .45, 60), 3.6, .4, 8, 12, 1.25, 7)
     lantern(t, at(-2.32, -.72, .5), 1.45)
-    agave(t, at(2.42, -.75, .48), .42)
     return I
 
 
@@ -375,7 +524,7 @@ def s2():
 def armchair(t, m, col):
     t.box("matt", .92, .82, .3, col, m @ at(0, 0, .12), .07, .14, bot=True)
     t.box("matt", .6, .62, .14, col * 1.25, m @ at(0, -.08, .42), .05, .1)
-    t.prism("matt", rect(.92, .95, .3, 4), 0, .24, col, m @ at(0, .45, .68, 0, 83), .06, bot=True)
+    t.prism("matt", rect(.92, .95, .3, 2), 0, .24, col, m @ at(0, .45, .68, 0, 83), .06, bot=True)
     for x in (-.40, .40): t.box("matt", .2, .78, .36, col * .85, m @ at(x, -.02, .30), .06, .08)
     for x in (-.34, .34):
         for y in (-.3, .3): t.lathe("gold", [(.03, 0), (.045, .13)], 5, GOLD, m @ at(x, y))
@@ -390,14 +539,14 @@ def mic(t, m, h=1.25):
 def s3():
     """Yes, she is: round talk-show stage, two armchairs, a question and an answer bubble."""
     I = Isle("s3"); t = I.t
-    land(t, np.array(circ(2.85, 40)), GO, lin("#dcae88"), lin("#a87468"), ROCK, 13, j=.02)
-    t.prism("matt", circ(2.30, 36), .5, .64, TERRAD, ch=.02, top=WOODD * 1.3)
-    t.tube(OR, [(x, y, .60) for x, y in circ(2.32, 36)], .028, seg=5, closed=True)
-    t.prism("matt", circ(1.95, 32), .64, .78, TEAL, ch=.02, top=PETROL * 1.2)
-    t.prism("matt", circ(1.15, 24), .78, .79, TERRA, at(0, -.05), 0, top=CORAL)
-    t.prism("matt", circ(.95, 24), .79, .797, TERRA, at(0, -.05), 0, top=TERRA)
+    land(t, np.array(circ(2.85, 18)), GO, lin("#dcae88"), lin("#a87468"), ROCK, 13, j=.02)
+    t.prism("matt", circ(2.30, 16), .5, .64, TERRAD, ch=.02, top=WOODD * 1.3)
+    t.tube(OR, [(x, y, .60) for x, y in circ(2.32, 16)], .028, seg=5, closed=True)
+    t.prism("matt", circ(1.95, 16), .64, .78, TEAL, ch=.02, top=PETROL * 1.2)
+    t.prism("matt", circ(1.15, 14), .78, .79, TERRA, at(0, -.05), 0, top=CORAL)
+    t.prism("matt", circ(.95, 14), .79, .797, TERRA, at(0, -.05), 0, top=TERRA)
     # pleated curtain, higher in the middle
-    n = 44
+    n = 24
     R, Z = [], []
     for i in range(n + 1):
         a = D(8 + 164 * i / n)
@@ -408,7 +557,7 @@ def s3():
         c = np.array([TERRA, TERRA, CORAL, CORAL]) if i % 2 else np.array([TERRAD, TERRAD, TERRA, TERRA])
         V = [(*q, .7), (*p, .7), (*p, Z[i]), (*q, Z[i + 1])]
         t.add("leaf", V, [(0, 1, 2, 3)], c)
-    rim = [(2.02 * math.cos(D(8 + 164 * i / 22)), 2.02 * math.sin(D(8 + 164 * i / 22)), 2.07 + 1.15 * math.sin(D(8 + 164 * i / 22)) ** 3) for i in range(23)]
+    rim = [(2.02 * math.cos(D(8 + 164 * i / 11)), 2.02 * math.sin(D(8 + 164 * i / 11)), 2.07 + 1.15 * math.sin(D(8 + 164 * i / 11)) ** 3) for i in range(12)]
     t.tube("gold", rim, .07, GOLD, seg=6)
     t.tube(OR, [(x * .95, y * .95, z) for x, y, z in rim], .034, seg=5)
     for s in (1, -1):
@@ -419,7 +568,7 @@ def s3():
         for k in (0, 1):   # spotlights at the front edge
             m = at(s * (1.25 + .55 * k), -1.55 + .65 * k, .64, s * (25 + 25 * k))
             t.lathe("matt", [(.10, 0), (.14, .2)], 8, NIGHT, m @ at(0, 0, .08, 0, -40))
-            t.prism(WI, circ(.115, 8), .2, .215, WHITE, m @ at(0, 0, .08, 0, -40), 0)
+            t.prism(WI, circ(.115, 6), .2, .215, WHITE, m @ at(0, 0, .08, 0, -40), 0)
     t.lathe("matt", [(.18, 0), (.05, .05), (.05, .42), (.32, .46), (.32, .51)], 12, CREAM, at(0, .25, .79))
     for x, c in ((-.13, OR), (.13, TQ)):
         t.lathe("matt", [(.05, 0), (.06, .12)], 7, CORAL if x < 0 else MINT, at(x, .22, 1.30))
@@ -428,7 +577,7 @@ def s3():
         b = I.part(name, at(x, .35, 3.72 if x < 0 else 3.95, 0))
         bubble(b, Matrix(), 1.75, 1.25, mat, tail=.42, side=s)
         sign(b, WI if ch == "v" else GO, ch, at(0, -.12, -.42, s=.85), .075)
-    agave(t, at(-2.5, -.55, .48), .42); bush(t, at(2.52, -.5, .45), .26)
+    agave(t, at(-2.5, -.55, .48), .42)
     palm(t, at(2.35, 1.15, .45, 20), 2.6, .35, 7, 5, 1.05, 6)
     return I
 
@@ -511,6 +660,463 @@ def s4():
     return I
 
 
+def slats(t, P, z, y, mat="matt", col=DEEP, d=.05, m=None):
+    """Thin plate from an outline in (x, z), its front at depth y."""
+    t.prism(mat, P, 0, d, col, (m or Matrix()) @ at(0, y + d, z, 0, 90), 0)
+
+
+def pane(t, mat, w, h, m, col=WHITE):
+    """Single lit rectangle in the x-z plane facing the front, standing on z = 0."""
+    t.add(mat, [(-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, 0, h), (-w / 2, 0, h)], [(0, 1, 2, 3)], col, m)
+
+
+def frame(t, mat, w, h, m, r=.035, y=-.04, cut=.0):
+    """Neon outline of a rectangle, standing on z = 0."""
+    t.tube(mat, [(x, y, z + h / 2) for x, z in (rect(w, h, cut, 1) if cut else rect(w, h))], r, m=m, closed=True)
+
+
+def number(t, mat, text, m, r=.07, gap=.80):
+    for i, ch in enumerate(text):
+        sign(t, mat, ch, m @ at((i - (len(text) - 1) / 2) * gap), r)
+
+
+def blob(cx, cy, rx, ry, n=14, seed=1, amp=.07):
+    rnd = random.Random(seed)
+    return np.array([(cx + rx * math.cos(TAU * i / n) * (1 + rnd.uniform(-amp, amp)), cy + ry * math.sin(TAU * i / n) * (1 + rnd.uniform(-amp, amp))) for i in range(n)])
+
+
+def s5():
+    """can / can't: swimming, helping, catching fish. A huge lifebuoy and a seal that reaches for its fish."""
+    I = Isle("s5"); t = I.t
+    land(t, blob(1.0, .55, 2.15, 1.9, 16, 5), TQ, SAND, lin("#b98a80"), ROCK, 5)
+    land(t, blob(-2.05, -.15, 1.05, 1.0, 11, 8), TQ, lin("#a5818c"), STONED, ROCK, 8, h=.75)
+    # lifebuoy
+    b = at(1.05, .55, 2.52)
+    for k in range(8):
+        a = [22.5 + 45 * k + d for d in (0, 22.5, 45)]
+        t.tube("gloss", [(1.42 * math.cos(D(q)), 0, 1.42 * math.sin(D(q))) for q in a], .40, CREAM if k % 2 else ORANGE * .9, b, 6)
+    for r, mat in ((1.86, OR), (.98, TQ)):
+        t.tube(mat, [(r * math.cos(D(q)), -.14, r * math.sin(D(q))) for q in range(0, 360, 20)], .045, m=b, closed=True)
+    t.box("matt", 2.3, 1.0, .34, STONED, at(1.05, .55, .45), .04)
+    for s in (1, -1): t.box("matt", .3, .8, .7, WOODD, at(1.05 + s * .95, .55, .75, 0, 0, s * -20), .03)
+    # pool ladder and life line
+    for x in (2.55, 2.95): t.tube("matt", [(x, -.55, -.1), (x, -.55, 1.1), (x, -.15, 1.1), (x, -.1, .5)], .045, CREAM)
+    for z in (.1, .4, .7): t.tube("matt", [(2.55, -.55, z), (2.95, -.55, z)], .035, CREAM)
+    # seal
+    q = at(-2.05, -.1, .72)
+    P = spline([(-.95, 0, .10), (-.55, 0, .16), (-.05, 0, .30), (.18, 0, .75), (.22, 0, 1.18), (.42, 0, 1.52)], 2)
+    t.tube("gloss", P, [.05, .12, .19, .26, .32, .33, .30, .26, .22, .21, .13], SLATEL * .75, q, 7)
+    t.ball("gloss", (.52, 0, 1.60), (.17, .13, .11), SLATEL * 1.1, q, 7, 5)
+    t.ball("gloss", (.68, 0, 1.64), .05, NIGHT, q, 5, 4)
+    t.ball("gloss", (.40, -.18, 1.66), .045, NIGHT, q, 5, 4)
+    for s in (1, -1):
+        t.add("leaf", [(-.05, s * .24, .45), (.22, s * .22, .40), (.38, s * .62, .02), (.05, s * .66, .02)], [(0, 1, 2, 3)], SLATE, q)
+        t.add("leaf", [(-.88, 0, .14), (-1.30, s * .30, .30), (-1.12, s * .05, .10)], [(0, 1, 2)], SLATE, q)
+    # the fish
+    f = I.part("bob.fish", at(-1.42, -.15, 3.0, 0, 0, -28))
+    F = [(-.42, 0), (-.2, -.19), (.12, -.22), (.42, 0), (.12, .22), (-.2, .19)]
+    slats(f, F, 0, -.06, "matt", DEEP, .12)
+    f.tube(GO, [(x, -.09, z) for x, z in F], .045, closed=True)
+    f.tube(GO, [(-.42, -.09, 0), (-.72, -.09, .22), (-.72, -.09, -.22)], .045, closed=True)
+    f.ball(GO, (.2, -.09, .05), .05)
+    palm(t, at(2.55, 1.35, .45, 20), 3.0, .5, 7, 4, 1.2)
+    agave(t, at(-.55, .75, .48), .42); bush(t, at(2.35, .1, .45), .28)
+    return I
+
+
+def s6():
+    """There is / There are: open lunchbox with one apple, three pencils, books and a map."""
+    I = Isle("s6"); t = I.t
+    P = rect(6.0, 3.9)
+    planks(t, 5.9, 3.7, at(0, .15, .44), 12, WOOD)
+    t.box("matt", 5.92, .1, .2, WOODD, at(0, -1.68, .25), 0, bot=True)
+    piles(t, [(x, y) for x in (-2.75, -.95, .95, 2.75) for y in (-1.55, 1.85)], .7)
+    t.tube(OR, [(x, y + .15, .035) for x, y in P], .032, closed=True)
+    b = at(0, .3, .5)
+    W_, H = 4.7, 1.3
+    O, N = rect(W_, 2.1, .38, 3), rect(W_ - .3, 1.8, .28, 3)
+    t.rings("gloss", [flat(O, 0), flat(O, H), flat(N, H), flat(N, .75)], [TEAL * .8, TEAL, MINT, PETROL], b, top=False)
+    t.add("matt", flat(N, .75), [tuple(range(len(N)))], PETROL, b)
+    t.tube(TQ, [(x, y, .98) for x, y in offset(O, .03)], .035, m=b, closed=True)
+    for x in (-1.3, 1.3): t.box("gold", .42, .14, .5, GOLD, b @ at(x, -1.08, .98), .03, bot=True)
+    # lid, open to the back
+    l = b @ at(0, 1.02, H - .02, 0, -12)
+    t.prism("gloss", rect(W_, 2.35, .38, 3), 0, .2, TEAL * .85, l @ at(0, .2, 1.2, 0, 90), .04, top=PETROL * .8, bot=True)
+    t.tube(OR, [(x, -.03, z + 1.2) for x, z in rect(W_ - .35, 2.0, .3, 2)], .045, m=l, closed=True)
+    t.tube("matt", [(-.6, .1, 2.3), (-.5, .1, 2.68), (.5, .1, 2.68), (.6, .1, 2.3)], .08, CREAM, l)
+    sign(t, GO, "1", l @ at(-1.55, -.06, 1.05, s=.85), .08); sign(t, GO, "3", l @ at(1.35, -.06, 1.05, s=.85), .08)
+    # one apple
+    a = b @ at(-1.4, -.05, .75)
+    red = lin("#e2453c")
+    t.lathe("gloss", [(.30, 0), (.62, .25), (.74, .62), (.62, .98), (.32, 1.10), (.05, .98)], 10, red, a)
+    t.tube("matt", [(0, 0, .96), (.05, 0, 1.22), (.14, 0, 1.36)], .045, WOODD, a)
+    t.add("leaf", [(.08, 0, 1.2), (.30, -.12, 1.40), (.60, -.02, 1.38), (.32, .1, 1.22)], [(0, 1, 2, 3)], LEAF, a)
+    # three pencils
+    for i, (x, h, c, r) in enumerate(((.85, 1.9, GOLD, -9), (1.35, 2.15, CORAL, 2), (1.85, 1.8, MINT, 10))):
+        t.lathe("matt", [(.17, 0), (.17, h - .42), (.17, h - .42, BLOND), (.06, h - .13, BLOND), (.06, h - .13, NIGHT), (.001, h, NIGHT)], 6, c, b @ at(x, -.1, .6, 0, 0, r))
+    # books and a folded map
+    for i, (c, w) in enumerate(((TERRA, .95), (GOLD, .8))): t.box("matt", w, .75, .24, c, b @ at(-.12, .25, .78 + i * .25, 8 - i * 14), 0)
+    for i in range(4):
+        x0, x1 = -.52 + i * .22, -.30 + i * .22
+        y0, y1 = (-.45, -.60) if i % 2 else (-.60, -.45)
+        t.add("leaf", [(x0, y0, .8), (x1, y1, .8), (x1, y1 + .1, 1.62), (x0, y0 + .1, 1.62)], [(0, 1, 2, 3)], (CREAM, MINT)[i % 2], b)
+    lantern(t, at(-2.75, -1.35, .5), 1.3); lantern(t, at(2.75, -1.35, .5), 1.3)
+    return I
+
+
+def acacia(t, m, h=2.2, r=1.0):
+    t.tube("matt", [(0, 0, 0), (.08, 0, h * .55), (-.05, 0, h)], [.12, .08, .05], WOODD, m, 5)
+    t.tube("matt", [(.08, 0, h * .5), (.45, 0, h * .92)], .05, WOODD, m, 4)
+    t.lathe("matt", [(r * .45, h - .08), (r, h + .06), (r * .72, h + .28), (.001, h + .38)], 8, LEAF * .85, m @ at(.05))
+    t.lathe("matt", [(r * .25, h - .28), (r * .5, h - .18), (.001, h)], 7, LEAFD, m @ at(.62, 0, 0))
+
+
+def s7():
+    """a or an: a giraffe with a football, an elephant with an apple."""
+    I = Isle("s7"); t = I.t
+    land(t, blob(0, .1, 2.95, 2.0, 20, 21, .05), GO, lin("#dba56a"), lin("#a5663f"), lin("#53306b"), 21)
+    # giraffe, looks to the right
+    g, c, d = at(-1.75, .25, .5), lin("#f0b24e"), lin("#a4552e")
+    for x, y in ((-.42, -.2), (-.38, .22), (.42, -.2), (.38, .22)):
+        t.tube("matt", [(x * 1.05, y, 0), (x, y, .95), (x * .85, y * .8, 1.75)], [.075, .08, .14], c, g, 5)
+        t.box("matt", .2, .2, .12, d, g @ at(x * 1.05, y), 0)
+    t.ball("matt", (0, 0, 1.95), (.78, .36, .42), c, g, 9, 6)
+    N = [(.45, 0, 2.05), (.72, 0, 2.7), (.92, 0, 3.6), (1.0, 0, 4.35)]
+    t.tube("matt", N, [.32, .22, .16, .14], c, g, 7)
+    t.tube("matt", [(p[0] - .16, 0, p[2] + .05) for p in N], [.12, .10, .07, .06], d, g, 4)
+    t.tube("matt", [(.88, 0, 4.42), (1.18, 0, 4.36), (1.55, 0, 4.18)], [.17, .19, .10], c, g, 6)
+    for s in (1, -1):
+        t.tube("matt", [(.92, s * .09, 4.5), (.88, s * .11, 4.82)], .035, d, g, 4)
+        t.ball("matt", (.88, s * .11, 4.85), .06, d, g, 5, 4)
+        t.add("leaf", [(.86, s * .12, 4.5), (.62, s * .34, 4.62), (.78, s * .16, 4.36)], [(0, 1, 2)], c, g)
+    t.ball("gloss", (1.2, -.17, 4.47), .045, NIGHT, g, 5, 4)
+    for x, z, r, y in ((-.5, 1.98, .15, -.32), (-.18, 2.12, .17, -.37), (-.2, 1.78, .14, -.37), (.16, 1.92, .17, -.39), (.45, 2.12, .15, -.33), (.63, 2.55, .12, -.25), (.78, 2.95, .10, -.215), (.86, 3.35, .09, -.19), (.94, 3.75, .08, -.17)):
+        t.add("matt", [(x + u, y, z + v) for u, v in circ(r, 5, x)], [(0, 1, 2, 3, 4)], d, g)
+    t.tube("matt", [(-.75, 0, 2.0), (-.95, 0, 1.6), (-.95, 0, 1.25)], [.05, .035, .06], d, g, 4)
+    # elephant, looks to the left
+    e, c, k = at(1.62, .35, .5), lin("#8f93c9"), lin("#6a6cae")
+    for x, y in ((-.45, -.3), (-.42, .32), (.55, -.3), (.52, .32)):
+        t.lathe("matt", [(.21, 0), (.19, .5), (.25, 1.0)], 7, k, e @ at(x, y))
+    t.ball("matt", (.08, 0, 1.35), (.98, .62, .72), c, e, 9, 7)
+    t.ball("matt", (-.92, 0, 1.72), (.48, .42, .50), c, e, 8, 6)
+    T = spline([(-1.25, 0, 1.62), (-1.62, 0, 1.25), (-1.98, 0, 1.45), (-1.95, 0, 2.05), (-1.72, 0, 2.45)], 2)
+    t.tube("matt", T, [.21, .19, .17, .15, .14, .13, .11, .10, .10], c, e, 6)
+    for s in (1, -1):
+        E = [(-.62, 2.05), (-.30, 2.22), (.12, 2.02), (.16, 1.50), (-.12, 1.10), (-.46, 1.30), (-.62, 1.62)]
+        t.add("leaf", [(x, s * (.42 + .22 * (x + .62)), z) for x, z in E], [tuple(range(7))], np.array([k, k * 1.1, k * 1.1, k, k * .9, k * .9, k]), e)
+        t.tube("matt", [(-1.18, s * .2, 1.42), (-1.45, s * .24, 1.18), (-1.68, s * .22, 1.28)], [.06, .045, .015], CREAM, e, 5)
+    t.ball("gloss", (-1.18, -.33, 1.86), .05, NIGHT, e, 5, 4)
+    # apple held up by the trunk; football
+    a = e @ at(-1.62, 0, 2.52, s=.42)
+    t.lathe("gloss", [(.30, 0), (.62, .25), (.74, .62), (.62, .98), (.32, 1.10), (.05, .98)], 8, lin("#e2453c"), a)
+    t.add("leaf", [(0, 0, 1.0), (.25, -.1, 1.4), (.65, 0, 1.45), (.35, .1, 1.1)], [(0, 1, 2, 3)], LEAF, a)
+    t.tube(OR, [(x, -.36, z + .56) for x, z in circ(1.12, 12)], .10, m=a, closed=True)
+    f = at(-.18, -.95, .5)
+    t.ball("matt", (0, 0, .36), .36, CREAM, f, 9, 7)
+    for x, z in ((0, .38), (-.24, .56), (.24, .56), (-.2, .16), (.2, .16)):
+        y = -math.sqrt(max(.001, .375 ** 2 - x * x - (z - .36) ** 2))
+        t.add("matt", [(x + u, y + abs(u) * abs(x) * 1.2 - .01, z + v) for u, v in circ(.085, 5, .25)], [(0, 1, 2, 3, 4)], NIGHT, f)
+    t.tube(TQ, [(x, y, .02) for x, y in circ(.55, 14)], .035, m=f, closed=True)
+    acacia(t, at(1.75, 1.45, .45), 3.1, 1.15)
+    agave(t, at(2.55, -.55, .45), .42); agave(t, at(-2.5, -.35, .45), .38)
+    return I
+
+
+def s8():
+    """Time and date: clock tower at half past two with a pendulum, and a calendar."""
+    I = Isle("s8"); t = I.t
+    quay(t, [(-2.3, -1.7), (2.3, -1.7), (3.0, -1.0), (3.0, .9), (1.2, 2.3), (-1.2, 2.3), (-3.0, .9), (-3.0, -1.0)], OR, lin("#d8b196"), STONED)
+    b = at(-.85, .55, .5, s=.92)
+    t.box("matt", 2.35, 2.1, .3, STONED, b, .04)
+    t.rings("matt", [flat(rect(1.75, 1.6), .3), flat(rect(1.55, 1.45), 2.5)], [TERRA, PLASTER], b, top=False)
+    for z in (.95, 1.65): t.box("matt", 1.82, 1.66, .12, TERRAD, b @ at(0, 0, z), 0)
+    t.box("matt", 1.95, 1.8, .16, TERRAD, b @ at(0, 0, 2.42), 0, bot=True)
+    t.box("matt", 1.85, 1.7, 1.85, PLASTER, b @ at(0, 0, 2.58), 0)
+    t.box("matt", 2.15, 2.0, .16, TERRAD, b @ at(0, 0, 4.40), 0, bot=True)
+    t.rings("matt", [flat(rect(2.15, 2.0), 4.56), flat(rect(.7, .65), 5.15), flat(rect(.04, .04), 5.75)], [TEAL * .8, TEAL, MINT], b)
+    t.ball(GO, (0, 0, 5.82), .11, m=b)
+    # face with twelve marks; the hour hand stands between 2 and 3
+    f = b @ at(0, -.87, 3.5)
+    slats(t, circ(.84, 18), 0, -.03, "matt", CREAM, .05, f)
+    t.tube(OR, [(x, -.07, z) for x, z in circ(.86, 18)], .06, m=f, closed=True)
+    for i in range(12):
+        t.box("matt", .07 if i % 3 else .10, .03, .13 if i % 3 else .2, DEEP, f @ at(0, -.04, 0, 0, 0, 30 * i) @ at(0, 0, .55), 0, bot=True)
+    for a, l, w in ((75, .42, .11), (180, .66, .075)):
+        t.box("matt", w, .04, l + .1, NIGHT, f @ at(0, -.08, 0, 0, 0, a) @ at(0, 0, -.1), 0, bot=True)
+    t.ball("gold", (0, -.10, 0), .08, GOLD, f)
+    # pendulum in a lit niche
+    pane(t, WI, .62, 1.62, b @ at(0, -.835, .62, 0, 2.6))
+    p = I.part("swing.pendulum", b @ at(0, -.93, 2.2, 90))   # local x points to the back, so it swings sideways
+    p.box("matt", .06, .06, 1.15, NIGHT, at(0, 0, -1.15), 0, bot=True)
+    p.lathe("gold", [(.001, -.05), (.21, -.02), (.21, .04), (.001, .07)], 10, GOLD, at(0, 0, -1.18, 0, 0, 90))
+    # calendar: weeks in rows, one lit day
+    c = at(1.65, .35, .5)
+    for x in (-.85, .85): t.box("matt", .14, .14, 2.6, WOODD, c @ at(x, .12), 0)
+    t.box("matt", 2.05, .16, 2.0, CREAM, c @ at(0, 0, .72), .03, bot=True)
+    t.box("matt", 2.05, .2, .42, TERRA, c @ at(0, -.02, 2.4), 0, bot=True)
+    for x in (-.55, 0, .55): t.tube("gold", [(x, -.14, 2.62), (x, -.14, 2.95), (x, .1, 2.95)], .045, GOLD, c)
+    for i in range(15):
+        x, z = -.76 + (i % 5) * .38, 1.88 - (i // 5) * .47
+        if i == 8: pane(t, OR, .30, .36, c @ at(x, -.10, z))
+        else: pane(t, "matt", .28, .34, c @ at(x, -.09, z), (MINT, SAND)[i % 2] * .8)
+    frame(t, TQ, 2.16, 2.22, c @ at(0, -.05, .66), .035)
+    lantern(t, at(-2.55, -.95, .5), 1.4)
+    palm(t, at(2.45, 1.0, .5, 20), 3.6, .3, 7, 31, 1.15)
+    return I
+
+
+SIGNS.update({
+    "A": [[(0, 0), (.31, 1), (.62, 0)], [(.12, .36), (.50, .36)]],
+    "B": [[(.05, 0), (.05, 1), (.38, .98), (.50, .76), (.36, .54), (.05, .52)], [(.36, .54), (.58, .30), (.40, .02), (.05, 0)]],
+    "C": [[(.58, .84), (.36, 1), (.12, .86), (.03, .5), (.12, .14), (.36, 0), (.58, .16)]],
+    "D": [[(.05, 0), (.05, 1), (.36, .94), (.58, .5), (.36, .06), (.05, 0)]], "E": [[(.56, 1), (.05, 1), (.05, 0), (.56, 0)], [(.05, .52), (.46, .52)]],
+    "S": [[(.56, .86), (.32, 1), (.08, .82), (.16, .58), (.46, .44), (.56, .2), (.32, 0), (.04, .14)]], "T": [[(.02, 1), (.60, 1)], [(.31, 1), (.31, 0)]],
+    "W": [[(0, 1), (.15, 0), (.31, .7), (.47, 0), (.62, 1)]], "R": [[(.05, 0), (.05, 1), (.40, .97), (.52, .74), (.38, .5), (.05, .5)], [(.30, .5), (.58, 0)]], "O": [_oval(.31, .5, .30, .5, 10)],
+})
+
+
+def s9():
+    """Vocabulary: a typewriter whose keyboard is a flight of terraces."""
+    I = Isle("s9"); t = I.t
+    quay(t, [(-2.6, -2.15), (2.6, -2.15), (3.05, -1.7), (2.75, 1.9), (2.3, 2.3), (-2.3, 2.3), (-2.75, 1.9), (-3.05, -1.7)], TQ, lin("#d8b196"), STONED)
+    b = at(0, 0, .5)
+    red = lin("#d2553c")
+    # side cheeks and body
+    side = [(-1.75, 0), (1.75, 0), (1.75, 1.75), (.55, 1.9), (.30, 1.35), (-1.75, .38)]
+    for s in (1, -1):
+        V = [(s * 2.42, y, z) for y, z in side] + [(s * 2.08, y, z) for y, z in side]
+        n = len(side)
+        F = [tuple(range(n)), tuple(range(n, 2 * n))[::-1]] + [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)]
+        t.add("gloss", V, F if s > 0 else [f[::-1] for f in F], red, b)
+    t.box("gloss", 4.2, 1.35, 1.62, red * .85, b @ at(0, 1.08), .05)
+    # terraces with keys
+    for r in range(3):
+        y, z = -1.42 + r * .62, .22 + r * .32
+        t.box("matt", 4.16, .62, z, DEEP, b @ at(0, y), 0, top=VIOLET)
+        n = 6
+        for i in range(n):
+            k = b @ at((i - (n - 1) / 2) * .66 + (.12, 0, -.12)[r], y - .02, z, 0, 12)
+            t.lathe("matt", [(.17, 0), (.27, .13), (.24, .20)], 8, CREAM if (i + r) % 4 else GOLD, k)
+            ch = {(2, 1): "A", (2, 2): "B", (2, 3): "C", (1, 1): "D", (1, 3): "E", (1, 4): "R", (0, 2): "S", (0, 3): "T"}.get((r, i))
+            if ch: glyph_flat(t, ch, k)
+    # roller and paper
+    t.tube("matt", [(-2.25, .95, 2.15), (2.25, .95, 2.15)], .30, NIGHT, b, 8)
+    for s in (1, -1): t.tube("gold", [(s * 2.25, .95, 2.15), (s * 2.55, .95, 2.15)], .20, GOLD, b, 7)
+    t.tube("gold", [(-2.4, .9, 2.2), (-2.75, .55, 2.65)], .05, GOLD, b, 4)
+    y = lambda z: 1.05 + .10 * (z - 2.2) ** 2
+    Z = [2.2, 3.0, 3.7, 4.3]
+    for z0, z1 in zip(Z, Z[1:]):
+        t.add("leaf", [(-1.5, y(z0), z0), (1.5, y(z0), z0), (1.5, y(z1), z1), (-1.5, y(z1), z1)], [(0, 1, 2, 3)], PLASTER, b)
+    for i, ch in enumerate("ABC"): sign(t, OR, ch, b @ at(-.85 + i * .85, y(3.4) - .10, 3.05, 0, -14, 0, .88), .09)
+    t.tube(TQ, [(-1.2, y(2.72) - .05, 2.72), (.7, y(2.72) - .05, 2.72)], .04, m=b)
+    t.tube(TQ, [(-2.05, .36, 1.70), (2.05, .36, 1.70)], .045, m=b)
+    for s in (1, -1): t.tube(OR, [(s * 2.45, y_, z_) for y_, z_ in side[2:]], .035, m=b)
+    palm(t, at(-2.2, 2.0, .5, 150), 3.3, .3, 7, 3, 1.1)
+    return I
+
+
+def glyph_flat(t, ch, k):
+    """Letter painted on a key: flat strokes on its top."""
+    s, z = .34, .206
+    for q in SIGNS[ch]:
+        for (x0, y0), (x1, y1) in zip(q, q[1:]):
+            a, b = np.array([(x0 - .31) * s, (y0 - .5) * s]), np.array([(x1 - .31) * s, (y1 - .5) * s])
+            d = (b - a) / max(1e-6, np.linalg.norm(b - a)) * .018
+            n = np.array([-d[1], d[0]])
+            t.add("matt", [(*(p), z) for p in (a - d - n, b + d - n, b + d + n, a - d + n)], [(0, 1, 2, 3)], NIGHT, k)
+
+
+def portrait(t, m, back, skin, hair, neon):
+    """Picture in a frame: head and shoulders without a face."""
+    t.box("matt", .92, .08, 1.16, CREAM, m, 0, bot=True)
+    pane(t, "matt", .76, .98, m @ at(0, -.05, .09), back)
+    t.add("matt", [(x, -.06, z) for x, z in ((-.30, .09), (.30, .09), (.26, .36), (.10, .46), (-.10, .46), (-.26, .36))], [tuple(range(6))], neon, m)
+    t.add("matt", [(x * 1.12, -.065, .70 + z * 1.15) for x, z in circ(.19, 9)], [tuple(range(9))], hair, m)
+    t.add("matt", [(x, -.07, .65 + z) for x, z in circ(.155, 9)], [tuple(range(9))], skin, m)
+
+
+def s10():
+    """Who is who: houseboat with a wall of pictures that are linked by light."""
+    I = Isle("s10"); t = I.t
+    half = [(-2.9, 1.05), (-2.6, 1.3), (1.0, 1.3), (2.2, .95), (3.25, .0)]
+    O = np.array([(x, -y) for x, y in half] + [(x, y) for x, y in half[:-1][::-1]])
+    O[:, 1] += .25
+    ring = lambda d, z, k=0.0: np.array([(x + d * (x > 2) , .25 + (y - .25) * (1 + d * .4), z + k * max(0, x) ** 2) for x, y in O])
+    t.rings("gloss", [ring(-.35, -.3), ring(-.1, .1), ring(0, .62, .035)], [TERRAD, TERRA, CORAL], top=False)
+    t.rings("gloss", [ring(0, .62, .035), ring(.05, .82, .035)], [CREAM, CREAM], top=False)
+    t.add("matt", ring(-.02, .74, .035), [tuple(range(len(O)))], BLOND)
+    t.tube(TQ, flat(offset(O, .13), .035), .032, closed=True)
+    # cabin
+    b = at(-.55, .45, .76)
+    t.box("matt", 4.0, 1.5, 1.05, PLASTER, b, 0)
+    for i in range(4): pane(t, WI, .52, .48, b @ at(-1.45 + i * .8, -.76, .36))
+    t.box("matt", .5, .04, .86, TEAL, b @ at(1.6, -.76, 0), 0)
+    t.box("matt", 4.3, 1.8, .14, TEAL, b @ at(0, 0, 1.05), .03, bot=True)
+    # wall of pictures on the roof
+    w = b @ at(-.15, .15, 1.19)
+    t.box("matt", 4.05, .14, 1.85, DEEP, w @ at(0, .1, .1), .03)
+    frame(t, OR, 4.0, 1.8, w @ at(0, 0, .13), .045)
+    skin = (lin("#8a5638"), lin("#f0c09a"), lin("#c88a5e"))
+    for i, (bk, sk, hr, c) in enumerate(((PETROL, 1, lin("#b8542c"), TERRA), (VIOLET, 0, NIGHT, MINT), (TERRAD, 2, NIGHT, GOLD), (TEAL, 1, GOLD, CREAM))):
+        portrait(t, w @ at(-1.44 + i * .96, -.02, .42 + (.12 if i % 2 else 0)), bk, skin[sk], hr, c)
+    t.tube(GO, [(x, -.10, .30 + (.12 if i % 2 else 0)) for i, x in enumerate((-1.44, -.48, .48, 1.44))], .035, m=w)
+    # dish on the roof, mast with pennants, rail at the bow
+    d = b @ at(2.0, .1, 1.19)
+    t.tube("matt", [(0, 0, 0), (0, 0, 2.6)], .07, CREAM, d, 6)
+    q = d @ at(0, -.05, 2.75, -30, 58)
+    t.lathe("leaf", [(.10, 0), (.45, .10), (.72, .32)], 10, CREAM, q)
+    t.tube(TQ, [(x, y, .33) for x, y in circ(.72, 14)], .04, m=q, closed=True)
+    t.tube("matt", [(0, 0, 0), (0, 0, .6)], .03, STEEL, q); t.ball(OR, (0, 0, .62), .08, m=q)
+    railing(t, [(1.75, -.72, .88), (2.4, -.52, .98), (3.1, .2, 1.1), (2.4, 1.0, .98)], .42, CREAM)
+    t.tube("matt", [(-2.7, .9, .7), (-2.7, .9, 4.3)], .05, CREAM)
+    for i, c in enumerate((GOLD, CORAL, MINT)):
+        z = 4.2 - i * .62
+        t.add("leaf", [(-2.7, .9, z), (-2.7, .9, z - .5), (-3.35, .8, z - .25)], [(0, 1, 2)], c)
+    t.lathe("matt", [(.2, 0), (.26, .28), (.2, .28)], 7, TEAL, at(1.75, .95, .85)); bush(t, at(1.75, .95, 1.05), .3)
+    return I
+
+
+def s11():
+    """Listen carefully: headphones over a cassette, between two towers of speakers."""
+    I = Isle("s11"); t = I.t
+    H = circ(1, 8, .5)
+    S = lambda k, sy=.78: [(x * k, y * k * sy + .1) for x, y in H]
+    quay(t, S(3.15), GO, lin("#b98a9a"), STONED)
+    t.prism("matt", S(2.6), .5, .72, STONED, ch=.03, top=lin("#d8b196"))
+    # speaker towers
+    for s in (1, -1):
+        m = at(s * 2.32, .2, .72, s * -14)
+        for i, (w, h, z) in enumerate(((1.05, 1.15, 0), (.9, .95, 1.17))):
+            t.box("matt", w, .85, h, (TERRAD, TEAL * .8)[i], m @ at(0, 0, z), .04)
+            f = m @ at(0, -.43, z + h / 2, 0, 90)
+            t.lathe("matt", [(w * .42, 0), (w * .42, .05), (w * .34, .06), (w * .34, .06, NIGHT), (w * .13, -.0, NIGHT), (w * .13, .0, GOLD), (.001, .06, GOLD)], 12, CREAM, f)
+            t.tube(OR if i == 0 else TQ, [(x, y, .06) for x, y in circ(w * .40, 14)], .035, m=f, closed=True)
+    # headphones
+    h = at(0, .45, 2.75)
+    A = [(1.32 * math.cos(D(a)), 0, 1.45 * math.sin(D(a)) + .3) for a in range(0, 181, 18)]
+    t.tube("gloss", A, .17, CREAM, h, 6)
+    t.tube(TQ, [(x * 1.02, -.18, z * 1.0 + .02) for x, _, z in A], .045, m=h)
+    for s in (1, -1):
+        c = h @ at(s * 1.42, 0, -.12, 0, 0, s * 90)
+        t.lathe("gloss", [(.50, -.42, NIGHT), (.62, -.32, NIGHT), (.62, -.12, NIGHT), (.62, -.12, CORAL), (.62, .12, CORAL), (.42, .24, CORAL)], 12, CORAL, c)
+        t.tube(OR, [(x, y, .10) for x, y in circ(.63, 14)], .045, m=c, closed=True)
+    # cassette
+    k = at(0, -.05, .72)
+    t.box("matt", 2.0, .3, 1.3, GOLD, k, .04)
+    t.box("matt", 1.7, .04, .80, CREAM, k @ at(0, -.155, .36), 0, bot=True)
+    t.box("matt", 1.7, .045, .16, TERRA, k @ at(0, -.16, .95), 0, bot=True)
+    t.box("matt", 1.05, .05, .36, NIGHT, k @ at(0, -.16, .46), 0, bot=True)
+    for s, n in ((1, "a"), (-1, "b")):
+        g = I.part("spin.reel-" + n, k @ at(s * .32, -.20, .64, 0, -90))
+        g.lathe("matt", [(.13, -.03), (.13, .02)], 6, CREAM, at(0, 0, 0, 0, 180))
+        for a in (0, 60): g.box("matt", .30, .05, .02, CREAM, at(0, 0, -.045, a), 0, bot=True)
+    V = [(-.62, 0), (.62, 0), (.5, .24), (-.5, .24)]
+    slats(t, V, .02, -.19, "matt", TERRAD, .06, k)
+    # sound
+    for s in (1, -1):
+        for r in (.42, .74): t.tube(GO, [(s * (2.15 + r * math.cos(D(a))) , .3, 3.35 + r * math.sin(D(a))) for a in (20, 55, 90, 125, 160)], .045)
+    agave(t, at(-1.0, -1.65, .5), .36); agave(t, at(1.0, -1.65, .5), .36)
+    return I
+
+
+def s12():
+    """Write about yourself: an open notebook with five lines and a fountain pen on a rock."""
+    I = Isle("s12"); t = I.t
+    P = blob(0, .25, 2.9, 1.95, 18, 41, .09)
+    land(t, P, OR, lin("#c98f74"), lin("#8a5a68"), ROCK, 41, h=.5)
+    R = blob(0, .75, 2.25, 1.25, 14, 44, .08)
+    t.rings("matt", [flat(R, .45), flat(off(R, -.10), .95), flat(off(R, -.28), 1.15)], [lin("#5a3a6a"), lin("#a06a66"), lin("#dba98a")])
+    # notebook, leaning back; pages are slightly arched
+    b = at(-.1, .15, 1.12, 0, -24)
+    n = 4
+    for s in (1, -1):
+        X = [s * 2.05 * i / n for i in range(n + 1)]
+        Y = [.0, -.20, -.22, -.14, -.02]
+        for i in range(n):
+            q = [(X[i], Y[i], .08), (X[i + 1], Y[i + 1], .08), (X[i + 1], Y[i + 1], 2.55), (X[i], Y[i], 2.55)]
+            t.add("matt", q, [(0, 1, 2, 3)[::s]], np.array([PLASTER * (.62 if i == 0 else 1), PLASTER, PLASTER, PLASTER * (.62 if i == 0 else 1)]), b)
+            q = [(X[i], Y[i], 2.55), (X[i + 1], Y[i + 1], 2.55), (X[i + 1], .1, 2.55), (X[i], .1, 2.55)]
+            t.add("matt", q, [(0, 1, 2, 3)[::s]], CREAM * .8, b)
+    t.box("matt", 4.4, .12, 2.75, TERRA, b @ at(0, .12, -.02), .02)
+    yy = lambda x: np.interp(abs(x), [0, .5125, 1.025, 1.5375, 2.05], [0, -.20, -.22, -.14, -.02]) - .035
+    for i, l in enumerate((1.75, 1.6, 1.8, 1.45, 1.1)):   # five sentences
+        z = 2.15 - i * .42
+        t.tube(TQ, [(x, yy(x), z) for x in np.linspace(-1.9, -1.9 + l, 4)], .04, m=b)
+    # portrait frame on the right page
+    frame(t, OR, .8, .95, b @ at(1.15, -.2, 1.3), .045)
+    t.tube(OR, [(x + 1.15, -.24, z + 1.98) for x, z in circ(.14, 8)], .04, m=b, closed=True)
+    t.tube(OR, [(.90, -.24, 1.42), (.98, -.24, 1.68), (1.15, -.24, 1.76), (1.32, -.24, 1.68), (1.40, -.24, 1.42)], .04, m=b)
+    for z, l in ((.95, 1.3), (.55, .8)): t.tube(GO, [(x, yy(x), z) for x in np.linspace(.5, .5 + l, 3)], .04, m=b)
+    # fountain pen, its nib ends the last line
+    p = b @ at(-.62, -.22, .46, 0, 14, 33)
+    t.lathe("gold", [(.001, 0), (.10, .30), (.15, .52)], 6, GOLD, p)
+    t.lathe("gloss", [(.17, .52, NIGHT), (.20, .85, NIGHT), (.24, .95, NIGHT), (.24, .95, TEAL), (.27, 1.6, TEAL), (.27, 2.5, TEAL), (.29, 2.5, GOLD), (.29, 2.66, GOLD), (.27, 2.66, PETROL), (.25, 4.0, PETROL), (.12, 4.18, PETROL)], 9, TEAL, p)
+    t.box("gold", .07, .07, 1.0, GOLD, p @ at(0, -.31, 2.6), 0, bot=True)
+    t.tube(TQ, [(x, y, 2.45) for x, y in circ(.30, 10)], .04, m=p, closed=True)
+    # inkwell
+    k = at(2.15, -.85, .5)
+    t.lathe("gloss", [(.36, 0), (.42, .12), (.42, .42), (.2, .55), (.2, .68), (.26, .70), (.26, .78)], 8, PETROL, k)
+    palm(t, at(-2.5, .95, .45, 170), 2.7, .4, 7, 6, 1.0)
+    agave(t, at(-1.9, -.85, .45), .4)
+    return I
+
+
+def en_finale():
+    """Lighthouse with a radio studio and a transmitter mast."""
+    I = Isle("en-finale"); t = I.t
+    P = blob(0, .2, 3.0, 2.2, 20, 51, .06)
+    land(t, P, GO, lin("#dba98a"), lin("#a06a66"), ROCK, 51)
+    R = blob(-.1, .9, 1.75, 1.3, 12, 55, .07)
+    t.rings("matt", [flat(R, .45), flat(off(R, -.1), .85), flat(off(R, -.25), 1.02)], [lin("#5a3a6a"), lin("#a06a66"), lin("#dba98a")])
+    b = at(-.1, .85, 1.0)
+    r = lambda z: .82 - .085 * z
+    Z = [0, .7, 1.4, 2.1, 2.8, 3.4]
+    t.lathe("matt", [q for i in range(5) for q in ((r(Z[i]), Z[i], (TERRA, PLASTER)[i % 2]), (r(Z[i + 1]), Z[i + 1], (TERRA, PLASTER)[i % 2]))], 12, TERRA, b)
+    for z, a in ((.95, -14), (1.75, 10), (2.45, -8)):
+        pane(t, WI, .2, .36, b @ at(0, 0, 0, a) @ at(0, -r(z) - .03, z, 0, 5))
+    t.lathe("matt", [(.55, 3.36), (.86, 3.5), (.86, 3.6)], 12, DEEP, b)
+    t.tube("matt", [(x, y, 3.92) for x, y in circ(.82, 10)], .03, CREAM, b, closed=True)
+    for x, y in circ(.82, 10): t.tube("matt", [(x, y, 3.6), (x, y, 3.92)], .025, CREAM, b)
+    t.lathe(WI, [(.44, 3.6), (.44, 4.25)], 8, WHITE, b)
+    for x, y in circ(.46, 8): t.box("matt", .05, .05, .66, NIGHT, b @ at(x, y, 3.6), 0)
+    t.lathe("matt", [(.62, 4.22), (.55, 4.36), (.001, 4.85)], 10, TEAL, b)
+    t.ball(GO, (0, 0, 4.92), .10, m=b)
+    # waves of the broadcast
+    for s in (1, -1):
+        for k, q in enumerate((.75, 1.2, 1.65)):
+            t.tube((GO, OR, TQ)[k], [(s * q * math.cos(D(a)), -.1, 3.95 + q * math.sin(D(a))) for a in (-38, -19, 0, 19, 38)], .055, m=b)
+    # studio
+    s = at(-1.85, -.25, .5)
+    t.prism("matt", rect(1.75, 1.45, .4, 3), 0, 1.15, PLASTER, s, 0)
+    t.prism("matt", rect(1.95, 1.65, .45, 3), 1.15, 1.3, TEAL, s, .03, bot=True)
+    pane(t, WI, .95, .55, s @ at(0, -.735, .42)); frame(t, TQ, 1.05, .64, s @ at(0, -.73, .375), .04)
+    k = s @ at(0, -.2, 1.3)   # microphone on the roof
+    t.lathe("matt", [(.3, 0), (.3, .08), (.06, .14), (.06, .4)], 8, NIGHT, k)
+    t.lathe("gloss", [(.2, .5), (.27, .62), (.27, 1.0), (.27, 1.0, STEEL), (.24, 1.22, STEEL), (.001, 1.36, STEEL)], 9, TERRA, k)
+    t.tube(OR, [(.36 * math.cos(D(a)), -.03, .75 + .36 * math.sin(D(a))) for a in range(180, 361, 30)], .045, m=k)
+    # lattice mast
+    m = at(2.0, .35, .5)
+    t.box("matt", 1.2, 1.0, .3, STONED, m, .03)
+    H = 4.3
+    c = lambda q, z: (q[0] * .42 * (1 - z / H * .85), q[1] * .42 * (1 - z / H * .85), .3 + z)
+    K = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for q in K: t.tube("matt", [c(q, 0), c(q, H)], .04, CREAM, m)
+    Z = [0, 1.15, 2.2, 3.1, 3.8]
+    for z0, z1 in zip(Z, Z[1:]):
+        for i in range(4):
+            a, b_ = K[i], K[(i + 1) % 4]
+            t.tube("matt", [c(a, z0), c(b_, z1)], .025, TERRA, m); 
+            if i % 2 == 0: t.tube("matt", [c(b_, z0), c(a, z1)], .025, TERRA, m)
+    t.tube("matt", [(0, 0, .3 + H - .1), (0, 0, .3 + H + .5)], .03, CREAM, m); t.ball(RE, (0, 0, .3 + H + .55), .12, m=m)
+    d = I.part("spin.dish", m @ at(0, -.0, 2.95))
+    q = at(0, -.35, 0, 0, 70)
+    d.lathe("leaf", [(.06, 0), (.30, .07), (.46, .22)], 9, CREAM, q)
+    d.tube(TQ, [(x, y, .22) for x, y in circ(.46, 12)], .035, m=q, closed=True)
+    palm(t, at(-2.6, .75, .45, 170), 2.8, .35, 7, 9, 1.1)
+    agave(t, at(1.25, -1.15, .47), .4); bush(t, at(-.55, -1.05, .47), .26)
+    return I
+
+
 # ============================================================ Maths: neon arcade
 def m1():
     """Terms: stepped temple, four columns, each carrying one sign of arithmetic."""
@@ -544,14 +1150,14 @@ def m1():
 def m2():
     """Sentence and term: a machine takes in speech bubbles and puts out number cubes."""
     I = Isle("m2"); t = I.t
-    slab(t, rect(6.3, 3.0, 1.45, 8), OR)
+    slab(t, rect(6.3, 3.0, 1.45, 4), OR)
     def belt(x0, x1, z, m=Matrix()):
         L = x1 - x0
-        P = [(x + (x0 + x1) / 2, zz + z - .17) for x, zz in rect(L, .34, .169, 4)]
+        P = [(x + (x0 + x1) / 2, zz + z - .17) for x, zz in rect(L, .34, .169, 2)]
         t.prism("matt", P, 0, 1.05, NIGHT, at(0, .475, 0, 0, 90), 0, bot=True)
         t.prism("gloss", offset(P, -.07), 0, 1.13, SLATEL, at(0, .515, 0, 0, 90), 0, bot=True)
         for i in range(int(L / .42)):
-            t.prism("gold", circ(.07, 8), 0, 1.17, GOLD, at(x0 + .26 + i * .42, .535, z - .17, 0, 90), 0)
+            t.prism("gold", circ(.07, 6), 0, 1.17, GOLD, at(x0 + .26 + i * .42, .535, z - .17, 0, 90), 0)
         for x in (x0 + .3, x1 - .3):
             for y in (-.42, .34): t.box("matt", .12, .12, z - .8, SLATE, at(x, y, .5), 0)
     belt(-3.0, -.6, 1.35)
@@ -568,7 +1174,7 @@ def m2():
     t.rings("gloss", [flat(rect(.55, .55), 2.45), flat(rect(.55, .55), 2.62), flat(rect(1.35, 1.25), 3.25), flat(rect(1.35, 1.25), 3.34), flat(rect(1.2, 1.1), 3.34), flat(rect(.5, .5), 2.8)], [SLATEL, SLATEL, TEAL, TEAL, INDIGO, NIGHT], b)
     t.tube(GO, [(x, y, 3.36) for x, y in rect(1.30, 1.20)], .034, m=b, seg=5, closed=True)
     for x, h in ((-.52, 3.75), (-.24, 3.4)):   # pipes at the back
-        t.tube("gloss", spline([(x, .72, 1.0), (x, 1.02, 1.3), (x, 1.02, h - .5), (x, 1.02, h)], 3), .11, STEEL, b, 8)
+        t.tube("gloss", spline([(x, .72, 1.0), (x, 1.02, 1.3), (x, 1.02, h - .5), (x, 1.02, h)], 1), .11, STEEL, b, 6)
         t.lathe("gold", [(.15, h - .12), (.17, h), (.10, h + .02)], 8, GOLD, b @ at(x, 1.02))
     # gears on the front
     g = I.part("spin.gear", b @ at(-.18, -.77, 1.38, 0, 90))
@@ -588,7 +1194,6 @@ def m2():
         t.box("gloss", .69, .66, .69, SLATEL, m, .06, bot=True, top=MAUVE)
         sign(t, WI if ch != "+" else GO, ch, m @ at(0, -.34, .10, s=.49), .10, 5)
     crystal(t, at(-1.9, -1.05, .5), .55, MAUVE)
-    crystal(t, at(1.95, -1.05, .5), .5, TEAL)
     for s in (1, -1): topiary(t, at(s * 1.75, 1.02, .5), "cone", 2.1)
     return I
 
@@ -602,19 +1207,19 @@ def m3():
     def node(x, z, r, ch, ring, col=DEEP):
         m = at(x, 0, z)
         k = 1.04 if ch.isdigit() else 1.5
-        t.prism("gloss", circ(r, 18), 0, .26, col, m @ at(0, .13, 0, 0, 90), .05, bot=True)
-        t.tube(ring, [(u, -.145, v) for u, v in circ(r - .035, 18)], .042, m=m, seg=5, closed=True)
+        t.prism("gloss", circ(r, 12), 0, .26, col, m @ at(0, .13, 0, 0, 90), .05, bot=True)
+        t.tube(ring, [(u, -.145, v) for u, v in circ(r - .035, 12)], .042, m=m, seg=5, closed=True)
         sign(t, WI, ch, m @ at(0, -.15, -r * k / 2, s=r * k), .10, 5, 1.7)
     # trunk and branches; every fork joins two numbers
-    trunk = spline([(0, .06, .98), (.03, .06, 1.6), (0, .06, 2.45)], 4)
-    t.tube("gloss", trunk, [.26, .22, .20, .18, .17, .16, .15, .15, .15], VIOLET, None, 8)
-    for x in (-.17, .17): t.tube(TQ, [(p[0] + x * (1.35 - .45 * i / 8), -.1, p[2]) for i, p in enumerate(trunk)], .034, seg=5)
+    trunk = spline([(0, .06, .98), (.03, .06, 1.6), (0, .06, 2.45)], 2)
+    t.tube("gloss", trunk, [.26, .20, .17, .15, .15], VIOLET, None, 8)
+    for x in (-.17, .17): t.tube(TQ, [(p[0] + x * (1.35 - .45 * i / 4), -.1, p[2]) for i, p in enumerate(trunk)], .034, seg=5)
     for s in (1, -1):
         t.tube(TQ, spline([(s * .2, .05, 2.62), (s * .85, .05, 2.75), (s * 1.38, .05, 3.35)], 4), .055)
         for q in (1, -1):
             t.tube(GO, spline([(s * 1.42 + q * .1, .05, 3.6), (s * 1.42 + q * .38, .05, 3.95), (s * 1.42 + q * .62, .05, 4.5)], 3), .05)
     for s in (1, -1):   # roots
-        t.tube("gloss", spline([(s * .1, 0, 1.3), (s * .4, -.1, 1.08), (s * .8, -.2, 1.02)], 3), [.12] * 4 + [.1, .06, .04], VIOLET, None, 6)
+        t.tube("gloss", spline([(s * .1, 0, 1.3), (s * .4, -.1, 1.08), (s * .8, -.2, 1.02)], 1), [.12, .1, .04], VIOLET, None, 6)
     node(0, 2.62, .46, ".", TQ)
     node(-1.42, 3.42, .42, "+", GO); node(1.42, 3.42, .42, "-", GO)
     for x, ch in ((-2.08, "3"), (-.78, "4"), (.78, "9"), (2.08, "2")): node(x, 4.72, .47, ch, TQ, col=INDIGO)
@@ -670,6 +1275,358 @@ def m4():
             wob = lambda u: .09 * math.sin(u * 5)
             q.add("leaf", [(v0, wob(u0), -u0), (v0, wob(u1), -u1), (v1, wob(u1), -u1), (v1, wob(u0), -u0)], [(0, 1, 2, 3)], CREAM if (i + k) % 2 else NIGHT)
     crystal(t, at(-2.35, -1.15, .5), .6, TEAL); crystal(t, at(2.35, -1.15, .5), .5, LILAC)
+    return I
+
+
+def cube(t, m, a, col=SLATEL, top=MAUVE, ch=.05, mat="gloss"):
+    t.box(mat, a, a, a, col, m, ch, top=top)
+
+
+def tread(P, z):
+    return [(x, y, z) for x, y in P]
+
+
+def m5():
+    """Powers: 1, 2, 4, 8 cubes, every column doubles the one before. 2 to the power of 3 is 8."""
+    I = Isle("m5"); t = I.t
+    slab(t, [(-3.0, -1.5), (3.0, -1.5), (3.0, 1.7), (.6, 1.7), (.6, 1.1), (-3.0, 1.1)], TQ)
+    a = .62
+    for i, (x, n, y) in enumerate(((-2.35, 1, .3), (-1.2, 2, .3), (-.05, 4, .35), (1.55, 4, .55))):
+        for k in range(n):
+            for dx in ((0,) if i < 3 else (-.36, .36)):
+                c = mix(SLATEL, MAUVE, k / 4) if i < 3 else mix(VIOLET, MAUVE, k / 4)
+                cube(t, at(x + dx, y, .5 + k * .66), a, c, ICE)
+        w = .72 if i < 3 else 1.44
+        h = n * .66
+        t.tube((TQ, GO, OR, TQ)[i] if i < 3 else GO, [(x - w / 2, y - .36, .55), (x - w / 2, y - .36, .5 + h), (x + w / 2, y - .36, .5 + h), (x + w / 2, y - .36, .55)], .04)
+    # 2 with a raised 3
+    q = I.part("bob.power", at(-1.45, .4, 3.30))
+    q.box("matt", 2.0, .16, 1.75, DEEP, at(0, .1, -.30), .04, bot=True)
+    frame(q, TQ, 1.9, 1.65, at(0, .0, -.25), .04, -.02)
+    sign(q, GO, "2", at(-.28, -.05, -.08, s=1.1), .10)
+    sign(q, WI, "3", at(.42, -.05, .62, s=.6), .11)
+    # result on top of the eight
+    b = at(1.55, .55, 3.18)
+    t.box("matt", 1.1, .3, 1.25, DEEP, b, .04)
+    frame(t, GO, 1.0, 1.12, b @ at(0, -.15, .07), .04)
+    sign(t, WI, "8", b @ at(0, -.19, .17, s=.9), .10)
+    for x in (-2.4, 2.55): crystal(t, at(x, -1.0, .5), .6, TEAL if x < 0 else LILAC)
+    return I
+
+
+def m6():
+    """Error detective: art deco office under a hat, with a magnifying glass over the calculation."""
+    I = Isle("m6"); t = I.t
+    slab(t, rect(5.8, 4.0, .9, 2), OR, lin("#4a3a86"), INDIGO)
+    b = at(-.95, .65, .5)
+    for i, (w, d, z0, z1, c) in enumerate(((2.9, 1.9, 0, 1.3, SLATEL), (2.3, 1.55, 1.3, 2.35, MAUVE), (1.6, 1.2, 2.35, 3.05, ICE))):
+        t.prism("matt", rect(w, d), z0, z1, c, b, 0)
+        t.box("gold", w + .1, d + .1, .1, GOLD, b @ at(0, 0, z1 - .05), 0, bot=True)
+    for s in (1, -1):   # ribs and windows
+        for x, z0, z1, y in ((1.18, .1, 1.25, -.97), (.92, 1.35, 2.3, -.795), (.62, 2.4, 3.0, -.62)):
+            t.box("matt", .12, .08, z1 - z0, DEEP, b @ at(s * x, y, z0), 0)
+        for z, h, x, y in ((.45, .55, .80, -.955), (1.55, .5, .52, -.78)):
+            pane(t, WI, .38, h, b @ at(s * x, y - .01, z))
+    t.box("matt", .66, .1, .98, DEEP, b @ at(0, -.96, 0), 0); pane(t, TQ, .42, .72, b @ at(0, -1.02, .08))
+    t.tube(TQ, [(-.72, -.63, 2.45), (-.72, -.63, 2.95)], .03, m=b); t.tube(OR, [(0, -.80, 1.42), (0, -.80, 2.25)], .045, m=b)
+    # hat
+    h = b @ at(0, 0, 3.02, 0, 0, -7)
+    el = lambda r, z, k=.8: [(r * x, r * y * k, z) for x, y in circ(1, 14)]
+    t.rings("matt", [el(.75, .0), el(1.42, .10), el(1.38, .17), el(.80, .13)], [NIGHT, VIOLET, LILAC, VIOLET], h, top=False)
+    t.rings("matt", [el(.80, .12), el(.76, .38)], [GOLD, GOLD], h, top=False)
+    t.rings("matt", [el(.76, .38), el(.70, .82), el(.52, 1.0), el(.25, .84)], [LILAC * .85, LILAC, MAUVE, VIOLET], h)
+    # magnifying glass, leaning on the plate
+    g = at(1.55, -.35, 2.35, 0, 0, 22)
+    t.prism("gloss", circ(1.0, 18), 0, .06, INDIGO, g @ at(0, .05, 0, 0, 90), 0)
+    t.tube("gold", [(x, 0, z) for x, z in circ(1.12, 18)], .15, GOLD, g, 6, True)
+    t.tube(TQ, [(x, -.13, z) for x, z in circ(1.10, 18)], .045, m=g, closed=True)
+    t.tube("gloss", [(0, 0, -1.25), (0, 0, -2.0)], .16, NIGHT, g, 7)
+    t.tube("gold", [(0, 0, -1.18), (0, 0, -1.36)], .20, GOLD, g, 7)
+    u = g @ at(0, -.06, 0, 0, 0, -22)
+    sign(t, OR, "?", u @ at(0, 0, -.62, s=1.25), .10)
+    # trail of clues to the door
+    for i in range(5):
+        x, y = -.85 + i * .34, -1.42 + (i % 2) * .16
+        t.add("matt", [(x + u_ * .13, y + v * .07, .512) for u_, v in circ(1, 6)], [tuple(range(6))], GOLD)
+    topiary(t, at(-2.45, -1.2, .5), "balls", 1.2)
+    lantern(t, at(2.45, .95, .5), 2.0)
+    return I
+
+
+def m7():
+    """Swap and regroup: a turntable changes the places of 3 and 5, the sum above stays 8."""
+    I = Isle("m7"); t = I.t
+    slab(t, circ(2.7, 8, .5), CY)
+    t.prism("gloss", circ(2.15, 16), .5, .66, SLATEL, ch=.02, top=NIGHT)
+    t.tube(TQ, tread(circ(2.18, 18), .60), .04, closed=True)
+    # table with two towers; digits on both sides so that every half turn reads the same way
+    q = I.part("spin.table", at(0, 0, .66))
+    q.prism("gloss", circ(1.95, 16), 0, .14, VIOLET, ch=.02, top=SLATE)
+    for s, ch, mat, col in ((-1, "3", GO, SLATEL), (1, "5", TQ, MAUVE)):
+        m = at(s * 1.12, 0, .14)
+        q.box("gloss", 1.15, .8, 1.5, col, m, .05, top=ICE)
+        for f in (0, 180):
+            sign(q, mat, ch, m @ at(0, 0, 0, f) @ at(0, -.42, .22, s=1.05), .10)
+    for f in (0, 180): sign(q, WI, "+", at(0, 0, 0, f) @ at(0, -.36, .34, s=.85), .13)
+    # two arrows chase each other around a mast
+    t.tube("gloss", [(0, 0, .7), (0, 0, 3.4)], .10, STEEL, None, 6)
+    for k, mat in ((0, OR), (180, TQ)):
+        m = at(0, 0, 2.95, k)
+        R = 1.75
+        A = [(R * math.cos(D(a)), R * math.sin(D(a)), .0) for a in range(12, 150, 17)]
+        t.tube(mat, A, .09, m=m)
+        e = A[-1]; d = D(148 + 90)
+        ux, uy = math.cos(d), math.sin(d)
+        t.lathe(mat, [(.36, 0), (.001, .72)], 6, WHITE, m @ at(*e) @ Vector((ux, uy, 0)).to_track_quat("Z", "Y").to_matrix().to_4x4())
+    # sum
+    b = at(0, -.05, 3.35)
+    t.box("gloss", 1.35, .36, 1.35, DEEP, b, .05, bot=True)
+    frame(t, GO, 1.22, 1.22, b @ at(0, -.18, .065), .045)
+    sign(t, WI, "8", b @ at(0, -.22, .18, s=1.0), .10)
+    for a in (205, 335): crystal(t, at(2.35 * math.cos(D(a)), 2.35 * math.sin(D(a)) - .0, .5), .5, TEAL)
+    return I
+
+
+def m8():
+    """Rearranging: three wagons, each number travels with the sign in front of it."""
+    I = Isle("m8"); t = I.t
+    slab(t, [(-3.1, -1.25), (3.1, -1.25), (3.1, .7), (2.3, 1.6), (-2.3, 1.6), (-3.1, .7)], GO)
+    for y in (-.35, .95):
+        z = .5 if y < 0 else .95
+        if y > 0: t.box("matt", 4.6, 1.0, .45, SLATE, at(0, .98, .5), .02, top=INDIGO)
+        L = 6.0 if y < 0 else 4.6
+        for i in range(12 if y < 0 else 9): t.box("matt", .16, .9, .05, SLATEL, at(-L / 2 + .25 + i * (L - .5) / (11 if y < 0 else 8), y, z), 0)
+        for s in (-.3, .3): t.box("gloss", L, .07, .11, STEEL, at(0, y + s, z + .04), 0)
+    for x, ch, mat, col in ((-1.98, ("+", "9"), TQ, TEAL * .8), (0, ("-", "4"), OR, VIOLET), (1.98, ("+", "6"), TQ, TEAL * .8)):
+        w = at(x, -.35, .66)
+        t.box("matt", 1.75, .8, .16, NIGHT, w @ at(0, 0, .16), 0, bot=True)
+        t.box("gloss", 1.72, .85, 1.12, col, w @ at(0, 0, .32), .05, top=ICE)
+        for s in (-.52, .52): t.prism("gold", circ(.21, 9), 0, .1, GOLD, w @ at(s, -.36, .2, 0, 90), 0)
+        for k, c in enumerate(ch): sign(t, GO if k == 0 else WI, c, w @ at(-.42 + k * .82, -.45, .46, s=.82), .10)
+        if x < 1: t.box("matt", .3, .14, .1, NIGHT, w @ at(1.0, 0, .2), 0)
+    # shunting engine on the upper track
+    e = at(-.85, .95, 1.1)
+    t.box("gloss", 2.0, .85, .75, GOLD * .9, e @ at(0, 0, .2), .05)
+    t.box("matt", 2.1, .9, .16, NIGHT, e @ at(0, 0, .06), 0)
+    t.box("gloss", .95, .95, 1.35, GOLD * .9, e @ at(-.5, 0, .2), .05); t.box("matt", 1.1, 1.1, .12, NIGHT, e @ at(-.5, 0, 1.55), .02)
+    pane(t, WI, .6, .42, e @ at(-.5, -.485, 1.0))
+    t.lathe("matt", [(.14, .9), (.14, 1.35), (.2, 1.45)], 7, NIGHT, e @ at(.6))
+    # signal gantry with the exchange arrow
+    for x in (-2.55, 2.55): t.box("gloss", .16, .16, 3.35, STEEL, at(x, .35, .5), 0)
+    t.box("gloss", 5.3, .22, .2, STEEL, at(0, .35, 3.75), 0, bot=True)
+    for x, mat in ((-2.0, TQ), (2.0, OR)):
+        t.box("matt", .42, .2, .8, NIGHT, at(x, .35, 2.95), 0, bot=True)
+        t.ball(mat, (x, .24, 3.5), .13); t.ball(GO, (x, .24, 3.15), .13)
+    A = [(1.25 * math.cos(D(a)), .3, 3.95 + .95 * math.sin(D(a))) for a in range(15, 166, 25)]
+    t.tube(GO, A, .08)
+    for s in (1, -1): t.lathe(GO, [(.24, 0), (.001, .42)], 6, WHITE, at(s * 1.25, .3, 4.3, 0, 180, -s * 10))
+    crystal(t, at(-2.75, -.98, .5), .4, LILAC); topiary(t, at(2.35, 1.0, .5), "cone", 1.6)
+    return I
+
+
+def m9():
+    """Plus and minus brackets: two giant brackets form a lock with a gate."""
+    I = Isle("m9"); t = I.t
+    for s in (1, -1):
+        P = [(.95, -1.7), (2.3, -1.7), (3.0, -1.0), (3.0, 1.1), (2.3, 1.8), (.95, 1.8)]
+        slab(t, P if s > 0 else [(-x, y) for x, y in P[::-1]], TQ if s > 0 else OR)
+        # bracket: thick band with light on its inner and outer edge
+        b = at(s * 1.75, .1, .5)
+        Z = np.linspace(-1, 1, 9)
+        C = [(s * (.62 * (1 - z * z) - .15), 2.3 + 2.15 * z) for z in Z]
+        L = [(x - .24, z) for x, z in C]; R = [(x + .24, z) for x, z in C]
+        V = [(x, y, z) for y in (-.3, .3) for x, z in L + R]
+        n = 9
+        F = [f for i in range(n - 1) for f in ((i, n + i, n + i + 1, i + 1), (2 * n + i + 1, 3 * n + i + 1, 3 * n + i, 2 * n + i), (2 * n + i, i, i + 1, 2 * n + i + 1), (n + i, 3 * n + i, 3 * n + i + 1, n + i + 1))]
+        F += [(n - 1, 2 * n - 1, 4 * n - 1, 3 * n - 1), (0, 2 * n, 3 * n, n)]
+        t.add("gloss", V, F, np.array([mix(VIOLET, MAUVE, z / 5) for _, _, z in V]), b)
+        for K, mat in ((L, GO), (R, GO)): t.tube(mat, [(x, -.33, z) for x, z in K], .055, m=b)
+        t.box("gloss", 1.1, 1.1, .32, SLATEL, b @ at(-s * .15), .04)
+        # control desk with the sign in front of the bracket
+        k = at(s * 2.45, -1.1, .5)
+        t.box("gloss", .85, .4, .95, INDIGO, k, .04)
+        frame(t, TQ if s > 0 else OR, .75, .82, k @ at(0, -.2, .07), .035)
+        sign(t, WI, "-" if s < 0 else "+", k @ at(0, -.24, .16, s=.66), .14)
+        topiary(t, at(s * 2.45, .95, .5), "cone", 1.5)
+    # gate and walkway
+    for y in (.72,): t.box("gloss", 2.1, .34, .16, SLATEL, at(0, y, 1.55), .02, bot=True)
+    railing(t, [(-.95, .58, 1.7), (0, .58, 1.7), (.95, .58, 1.7)], .42, ICE)
+    g = I.part("bob.gate", at(0, .5, -.15))
+    g.box("gloss", 1.86, .14, 1.7, TEAL * .8, None, 0, bot=True)
+    for x in (-.5, 0, .5): g.box("matt", .1, .06, 1.6, NIGHT, at(x, -.09), 0)
+    g.tube(TQ, [(-.88, -.12, 1.58), (.88, -.12, 1.58)], .05)
+    # signs that pass the gate
+    for x, z, ch, mat in ((-.42, 2.75, "+", TQ), (.42, 2.75, "-", OR)): sign(t, mat, ch, at(x, .1, z, s=.95), .13)
+    return I
+
+
+def m10():
+    """Clever calculation: a slide brings balls together that make a round number: 4 times 25 is 100."""
+    I = Isle("m10"); t = I.t
+    P = circ(2.75, 20)
+    slab(t, P, CY, SLATE, SLATEL)
+    # pool
+    t.prism("gloss", circ(1.75, 18), .5, .78, ICE, at(-.55, -.55), .0)
+    t.add("gloss", [(x - .55, y - .55, .79) for x, y in circ(1.52, 18)], [tuple(range(18))], TEAL)
+    t.tube(TQ, [(x - .55, y - .55, .80) for x, y in circ(1.55, 18)], .045, closed=True)
+    # tower and spiral slide
+    c = (1.25, .85)
+    t.tube("gloss", [(*c, .5), (*c, 4.35)], .16, STEEL, None, 7)
+    n = 22
+    pts, V, F, C = [], [], [], []
+    for i in range(n + 1):
+        u = i / n
+        a = D(80 + 560 * u); z = 4.0 - 2.75 * u - .35 * u * u
+        r = .95 + .25 * u
+        ctr = np.array([c[0] + r * math.cos(a), c[1] + r * math.sin(a), z]); o = np.array([math.cos(a), math.sin(a), 0])
+        V += [ctr - o * .34 + (0, 0, .20), ctr - o * .20, ctr + o * .20, ctr + o * .34 + (0, 0, .28)]
+        C += [ICE, MAUVE, MAUVE, ICE]
+        pts.append(ctr + o * .35 + (0, 0, .30))
+    for i in range(n):
+        for k in range(3): F.append((4 * i + k, 4 * i + k + 1, 4 * i + 5 + k, 4 * i + 4 + k))
+    t.add("leaf", V, F, np.array(C) * .9)
+    t.tube(OR, pts[::1], .045)
+    t.box("gloss", 1.3, 1.1, .12, SLATEL, at(c[0], c[1] + .25, 4.0), .02, bot=True)
+    # round number on the top
+    b = at(c[0] - .15, c[1] + .1, 4.25)
+    t.box("gloss", 2.35, .3, 1.15, DEEP, b, .05, bot=True)
+    frame(t, GO, 2.24, 1.03, b @ at(0, -.15, .06), .045)
+    number(t, WI, "100", b @ at(0, -.19, .19, s=.78), .10, .85)
+    # balls: 4 and 25 belong together
+    for x, y, z, r, ch, col in ((-1.45, -.95, 1.28, .62, "4", CORAL), (.05, -1.0, 1.33, .68, "25", GOLD)):
+        t.ball("gloss", (x, y, z), r, col, None, 10, 8)
+        t.prism("matt", circ(r * .66, 10), 0, r * .34, CREAM, at(x, y - r * .68, z, 0, 90), 0)
+        for i, q in enumerate(ch):
+            for s in SIGNS[q]: stroke(t, NIGHT, s, at(x + (i - (len(ch) - 1) / 2) * .42, y - r * 1.02 - .015, z - .30, s=.60), .075)
+    sign(t, TQ, ".", at(-.72, -1.35, 1.0, s=.6), .10, dot=2.0)
+    for x, y, r, col in ((-1.35, .35, .40, TEAL), (-.45, .45, .34, LILAC), (-.95, .72, .30, CREAM)): t.ball("gloss", (x, y, .72 + r), r, col, None, 8, 6)
+    topiary(t, at(-2.0, 1.2, .5), "balls", 1.5); crystal(t, at(1.95, -1.25, .5), .55, LILAC)
+    return I
+
+
+def stroke(t, col, pts, m, w=.06):
+    """Flat painted line in the x-z plane."""
+    for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
+        a, b = np.array([x0 - .31, z0]), np.array([x1 - .31, z1])
+        d = (b - a) / max(1e-6, np.linalg.norm(b - a)) * w * .7
+        n = np.array([-d[1], d[0]])
+        t.add("matt", [(p[0], 0, p[1]) for p in (a - d - n, b + d - n, b + d + n, a - d + n)], [(0, 1, 2, 3)], col, m)
+
+
+def m11():
+    """Written calculation: an abacus whose beads show 2413, digit under digit, next to a till."""
+    I = Isle("m11"); t = I.t
+    slab(t, rect(6.0, 3.2), GO)
+    t.box("gloss", 4.9, 1.3, .3, SLATEL, at(-.45, .55, .5), .04)
+    b = at(-.45, .55, .8)
+    for s in (1, -1): t.box("gold", .24, .4, 3.85, GOLD, b @ at(s * 2.15), .03)
+    for z in (0, 3.65): t.box("gold", 4.7, .46, .26, GOLD, b @ at(0, 0, z), .03, bot=True)
+    t.box("gloss", 4.1, .3, .14, SLATE, b @ at(0, 0, 1.05), 0, bot=True)
+    frame(t, TQ, 4.5, 3.75, b @ at(0, -.2, .07), .045)
+    for i, d in enumerate((2, 4, 1, 3)):
+        x = -1.5 + i * 1.0
+        t.tube("matt", [(x, 0, 1.15), (x, 0, 3.7)], .04, STEEL, b)
+        for k in range(5):
+            z = 1.19 + k * .30 if k < d else 3.62 - (5 - k) * .30
+            c = (CORAL, GOLD, TEAL, LILAC)[i] if k < d else INDIGO * 1.6
+            t.lathe("gloss", [(.14, 0), (.36, .14), (.14, .28)], 8, c, b @ at(x, 0, z))
+        sign(t, WI if i % 2 == 0 else GO, str(d), b @ at(x, -.12, .30, s=.68), .11)
+    # till
+    k = at(2.28, -.72, .5)
+    t.box("gloss", 1.2, 1.15, .42, VIOLET, k, .04); t.box("gold", .3, .06, .08, GOLD, k @ at(0, -.58, .2), 0)
+    V = [(-.55, -.5, .42), (.55, -.5, .42), (.55, .5, 1.12), (-.55, .5, 1.12), (.55, .5, .42), (-.55, .5, .42)]
+    t.add("gloss", V, [(0, 1, 2, 3), (1, 4, 2), (0, 3, 5), (4, 5, 3, 2)], MAUVE, k)
+    for r in range(3):
+        for i in range(3): t.box("matt", .24, .2, .07, (CREAM, GOLD, CREAM)[(i + r) % 3], k @ at(-.32 + i * .32, -.32 + r * .3, .56 + r * .21, 0, 35), 0)
+    t.box("matt", 1.05, .2, .5, DEEP, k @ at(0, .42, 1.1), .02)
+    number(t, TQ, "+-", k @ at(0, .30, 1.17, s=.36), .13, 1.1)
+    t.add("leaf", [(-.3, .42, 1.6), (.3, .42, 1.6), (.3, .30, 2.15), (-.3, .30, 2.15)], [(0, 1, 2, 3)], CREAM, k)
+    topiary(t, at(-2.55, -1.1, .5), "cone", .8); crystal(t, at(.7, -1.05, .5), .5, TEAL)
+    return I
+
+
+def m12():
+    """Newspaper detective: news stand with a printing press, the sheet runs over the rollers."""
+    I = Isle("m12"); t = I.t
+    slab(t, [(-2.95, -1.1), (-2.2, -1.75), (.4, -1.75), (.9, -1.2), (3.0, -1.2), (3.0, 1.7), (-2.4, 1.7), (-2.95, 1.1)], OR)
+    # six-sided stand
+    b = at(-1.45, .15, .5)
+    H = circ(1.12, 6, 0)
+    t.prism("matt", H, 0, .85, VIOLET, b, 0, top=MAUVE)
+    t.prism("matt", circ(1.24, 6), .85, .97, ICE, b, .02, bot=True)
+    for x, y in circ(1.0, 6): t.box("matt", .12, .12, 1.2, SLATE, b @ at(x, y, .95), 0)
+    t.prism(WI, circ(.72, 6), .97, 2.1, WHITE, b, 0)
+    for i in range(12):   # striped awning
+        a = [TAU * (i + d) / 12 for d in (0, 1)]
+        q = lambda r, z: [(r * math.cos(w), r * math.sin(w), z) for w in a]
+        A, B_, C_ = q(1.05, 2.45), q(1.62, 2.12), q(1.62, 1.94)
+        t.add("leaf", [A[0], A[1], B_[0], B_[1], C_[0], C_[1]], [(1, 0, 2, 3), (3, 2, 4, 5)], TEAL if i % 2 else ICE, b)
+    t.lathe("gloss", [(1.1, 2.4), (.95, 2.75), (.5, 3.05), (.12, 3.2), (.12, 3.5), (.001, 3.62)], 12, INDIGO * 1.3, b)
+    t.tube(GO, [(x, y, 2.46) for x, y in circ(1.10, 12)], .045, m=b, closed=True)
+    for i, (x, c) in enumerate(((-.5, CREAM), (0, MINT), (.5, CREAM))): t.box("matt", .4, .06, .5, c, b @ at(x, -1.02, .3, 0, 12), 0)
+    s = I.part("bob.sign", b @ at(0, 0, 3.95))
+    s.box("matt", 1.0, .16, .8, DEEP, None, .03, bot=True)
+    frame(s, OR, .92, .72, at(0, -.08, .04), .04, -.02); sign(s, WI, "?", at(0, -.12, .12, s=.56), .13)
+    # press: two rollers and a sheet that rises above them
+    p = at(1.65, .55, .5)
+    for q in (1, -1): t.box("gloss", .16, 1.5, 2.0, SLATEL, p @ at(q * 1.12), .03)
+    t.box("gloss", 2.1, 1.2, .55, SLATE, p, 0)
+    for y, z, r, c in ((-.42, .98, .34, STEEL), (.25, 1.55, .38, STEEL)):
+        t.tube("gloss", [(-1.05, y, z), (1.05, y, z)], r, c, p, 6)
+    t.tube("matt", [(-1.0, -1.05, .34), (1.0, -1.05, .34)], .34, CREAM, p, 6)
+    for q in (1, -1): t.tube("matt", [(q * 1.0, -1.05, .34), (q * 1.02, -1.05, .34)], .12, WOODD, p, 6)
+    S = [(-1.05, .68), (-.80, 1.0), (-.42, 1.36), (-.05, 1.62), (.02, 2.1), (.10, 3.0), (.10, 3.9), (.30, 4.15)]
+    for (y0, z0), (y1, z1) in zip(S, S[1:]):
+        t.add("leaf", [(-.92, y0, z0), (.92, y0, z0), (.92, y1, z1), (-.92, y1, z1)], [(0, 1, 2, 3)], PLASTER, p)
+    y = .0
+    f = p @ at(0, .07, 2.15)
+    t.add("matt", [(x, -.08, z) for x, z in ((-.78, 1.42), (.78, 1.42), (.78, 1.66), (-.78, 1.66))], [(0, 1, 2, 3)], NIGHT, f)   # headline without words
+    t.add("matt", [(x, -.08, z) for x, z in ((-.78, .62), (-.05, .62), (-.05, 1.28), (-.78, 1.28))], [(0, 1, 2, 3)], TEAL, f)
+    for i in range(4): pane(t, "matt", .68 if i < 3 else .4, .07, f @ at(.42 if i < 3 else .28, -.08, 1.18 - i * .17), SLATE)
+    for i in range(3): pane(t, "matt", 1.55 if i < 2 else .9, .07, f @ at(0 if i < 2 else -.33, -.08, .44 - i * .17), SLATE)
+    frame(t, TQ, 1.98, 1.92, f @ at(0, -.07, -.05), .04)
+    topiary(t, at(2.6, -.85, .5), "cone", 1.0)
+    return I
+
+
+def ma_finale():
+    """Arcade palace: a giant calculator inside a stepped portal of light."""
+    I = Isle("ma-finale"); t = I.t
+    slab(t, [(-3.2, -.7), (-2.2, -1.9), (2.2, -1.9), (3.2, -.7), (3.2, 1.3), (2.5, 2.0), (-2.5, 2.0), (-3.2, 1.3)], GO)
+    for k, (w, d, z) in enumerate(((4.6, 2.9, .68), (4.1, 2.5, .86))):
+        t.box("gloss", w, d, .18, (SLATEL, MAUVE)[k], at(0, .35, z - .18), .02)
+    # stepped portal
+    for k, (w, h, y, c) in enumerate(((2.75, 3.0, .75, SLATE), (2.15, 3.85, .95, VIOLET), (1.5, 4.55, 1.15, LILAC))):
+        t.box("gloss", 2 * w, .5, h, c, at(0, y, .8), .04)
+        y0 = y - .29
+        t.tube((TQ, OR, GO)[k], [(-w + .12, y0, .85), (-w + .12, y0, .8 + h - .12), (w - .12, y0, .8 + h - .12), (w - .12, y0, .85)], .055)
+    for s in (1, -1):   # side towers
+        m = at(s * 2.62, .55, .5)
+        t.prism("gloss", circ(.46, 8, .5), 0, 2.9, SLATEL, m, .03)
+        t.lathe("gold", [(.58, 2.9), (.58, 3.02), (.42, 3.1), (.001, 3.75)], 8, GOLD, m)
+        for z in (.8, 1.5, 2.2): t.tube(TQ, [(x, y, z) for x, y in circ(.47, 8, .5)], .035, m=m, closed=True)
+    # calculator
+    c = at(0, .0, .86, 0, -5)
+    t.box("gloss", 2.7, .42, 3.55, INDIGO, c, .08)
+    t.box("matt", 2.3, .06, .82, NIGHT, c @ at(0, -.22, 2.52), 0)
+    frame(t, TQ, 2.36, .88, c @ at(0, -.24, 2.49), .04)
+    number(t, GO, "100", c @ at(.38, -.28, 2.65, s=.56), .11, .95)
+    keys = ("789:", "456.", "123-", "0()+")
+    for r, row in enumerate(keys):
+        for i, ch in enumerate(row):
+            m = c @ at(-.90 + i * .60, -.21, 1.92 - r * .56)
+            op = not ch.isdigit()
+            t.box("matt", .48, .12, .44, (CORAL if i == 3 else SLATEL) if op else CREAM, m @ at(0, -.05), 0, bot=True)
+            q = m @ at(0, -.118, .08, s=.28)
+            for s in SIGNS[ch]:
+                if isinstance(s, tuple): t.add("matt", [(s[0] - .31 + x, 0, s[1] + z) for x, z in circ(.14, 6)], [tuple(range(6))], CREAM if op else NIGHT, q)
+                else: stroke(t, CREAM if op else NIGHT, s, q, .09)
+    # crown: the four signs
+    q = I.part("bob.crown", at(0, .85, 5.5))
+    for i, ch in enumerate("+-.:"): sign(q, (GO, TQ)[i % 2], ch, at(-1.2 + i * .8, 0, 0, s=.72), .13)
+    for s in (1, -1):
+        topiary(t, at(s * 1.95, -1.35, .5), "balls", 1.3)
+        crystal(t, at(s * 2.65, -.6, .5), .5, TEAL)
     return I
 
 
@@ -765,7 +1722,7 @@ def overview(objs, name, yaw=0.0, px=640):
     bg = next(q for q in w.node_tree.nodes if q.type == "BACKGROUND")
     bg.inputs[0].default_value, bg.inputs[1].default_value = (*lin("#3b2c78"), 1), 1.1
     for d, c, p in (((.45, .8, -.6), "#f0e4ff", 2.6), ((-.6, -.55, -.35), "#ff9a50", 2.0)):
-        l = bpy.data.lights.new("s", "SUN"); l.energy, l.color = p, lin(c)
+        l = bpy.data.lights.new("s", "SUN"); l.energy, l.color, l.use_shadow = p, lin(c), False
         o = bpy.data.objects.new("s", l); sc.collection.objects.link(o)
         o.rotation_euler = Vector(d).to_track_quat("-Z", "Y").to_euler()
     bpy.ops.mesh.primitive_plane_add(size=60)
@@ -774,10 +1731,10 @@ def overview(objs, name, yaw=0.0, px=640):
     b = next(q for q in m.node_tree.nodes if q.type == "BSDF_PRINCIPLED")
     b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value = (*lin("#101a4a"), 1), .35
     sea.data.materials.append(m)
-    c = bpy.data.cameras.new("c"); c.type, c.ortho_scale, c.clip_end = "ORTHO", 7.6, 200
+    c = bpy.data.cameras.new("c"); c.type, c.ortho_scale, c.clip_end = "ORTHO", 8.0, 200
     cam = bpy.data.objects.new("c", c); sc.collection.objects.link(cam); sc.camera = cam
     dirn = Vector((math.sin(D(yaw)) * math.cos(D(19)), -math.cos(D(yaw)) * math.cos(D(19)), math.sin(D(19))))
-    cam.location = Vector((0, 0, 2.15)) + dirn * 40
+    cam.location = Vector((0, 0, 2.55)) + dirn * 40
     cam.rotation_euler = (-dirn).to_track_quat("-Z", "Y").to_euler()
     family = lambda o: [o, *o.children]
     for o in objs:
@@ -796,7 +1753,7 @@ def overview(objs, name, yaw=0.0, px=640):
     per = min(n, W0 // 120)
     small = math.ceil(n / per)
     flt = ("[0]format=gbrp,split=2[a][b];[b]colorlevels=rimin=.5:gimin=.5:bimin=.5,gblur=sigma=9[c];[a][c]blend=all_mode=screen:all_opacity=.6,split=2[p][q];"
-           "[p]tile=%dx%d[x];[q]scale=120:-2:flags=area,tile=%dx%d,pad=%d:ih+24:(ow-iw)/2:12:color=0x0b1030[y];[x][y]vstack" % (cols, rows, per, small, W0))
+           "[p]tile=%dx%d:color=0x0b1030[x];[q]scale=120:-2:flags=area,tile=%dx%d:color=0x0b1030,pad=%d:ih+24:(ow-iw)/2:12:color=0x0b1030[y];[x][y]vstack" % (cols, rows, per, small, W0))
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", os.path.join(tmp, "t%02d.png"), "-filter_complex", flt, "-frames:v", "1", png], check=True)
     subprocess.run(["cwebp", "-quiet", "-q", "88", "-metadata", "none", png, "-o", os.path.join(out, name + ".webp")], check=True)
     print("ISLES overview", name)

@@ -2,9 +2,10 @@
 import { $, announce, calm, h } from "./dom.js";
 import { addLog, closedRun, currentWorld, worldState } from "../core/progress.js";
 import { loadDB, saveDB } from "../core/storage.js";
-import { dayOf, daysUntil } from "../core/util.js";
+import { dayOf } from "../core/util.js";
 import { themeOf } from "../core/themes.js";
 import { world as scene } from "./world.js";
+import { watchFit } from "./fit.js";
 import { setMuted, stopSpeech } from "./sound.js";
 import { T } from "./text.de.js";
 
@@ -23,6 +24,8 @@ export const app = {
   view: "",
   /** World cleared by the last round, celebrated on the way to the map */
   celebrateWorld: null,
+  /** Leaves the visible screen by one step. Every screen but the map and the start sets it. */
+  exit: null,
 };
 
 export const today = () => (Number.isInteger(globalThis.__krokoDay) ? globalThis.__krokoDay : dayOf(Date.now()));
@@ -90,7 +93,6 @@ export function watchOtherTabs(redraw) {
   });
 }
 
-export const daysLeft = () => daysUntil(app.p.dates[app.subj], today());
 
 export function endRun() {
   if (app.p.run && !app.p.run.off) app.p.run = closedRun();
@@ -103,6 +105,7 @@ export const logRound = (G, k, ok, n) =>
 
 const screens = {};
 let cleanup = null;
+let unwatch = null;
 
 export const register = (name, render) => { screens[name] = render; };
 
@@ -131,7 +134,9 @@ function slideOut() {
 /** Shows a screen. A screen renders into its own section and may return a clean-up function. */
 export function go(name, params = {}) {
   if (cleanup) cleanup();
-  cleanup = null;
+  unwatch?.();
+  cleanup = unwatch = null;
+  app.exit = null;
   stopSpeech();
   scene.onHead(null);
   slideOut();
@@ -140,6 +145,8 @@ export function go(name, params = {}) {
   $("#app").replaceChildren(root);
   app.view = name;
   cleanup = screens[name](root, params) || null;
+  if (app.view !== name || !root.isConnected) return; // the screen sent the player on
+  unwatch = root.querySelector(".board-body") ? watchFit(root) : null;
   const title = root.querySelector("[data-focus]");
   const kept = params.focus && root.querySelector(params.focus);
   if (kept) kept.focus({ preventScroll: true });
@@ -158,11 +165,32 @@ export function home() {
   else go("map");
 }
 
-/** Browser back leads to the map; a running round stays saved. */
-export function watchBack() {
+const MENUS = ["surf", "gear", "profiles", "report"];
+
+/**
+ * Three more ways out besides the button at the board: Escape, the back button or back gesture of the browser, and in
+ * menus a tap beside the board. All of them do what the visible button does.
+ */
+export function watchExit() {
   addEventListener("popstate", () => {
-    if (app.view === "map" || app.view === "welcome") return;
-    app.G = null;
-    go(app.p ? "map" : "welcome");
+    const dialog = $("dialog[open]");
+    if (!app.exit && !dialog) return;
+    pushPlace(); // the next step back is ours as well
+    if (dialog) dialog.close("no");
+    else app.exit();
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.repeat || $("dialog[open]") || !app.exit) return;
+    e.preventDefault();
+    app.exit();
+  });
+  let from = null;
+  const beside = (e) => MENUS.includes(app.view) && !e.target.closest?.(".board, .hud, dialog, button, a, input");
+  addEventListener("pointerdown", (e) => { from = beside(e) ? { x: e.clientX, y: e.clientY } : null; });
+  addEventListener("click", (e) => {
+    const tap = from && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 10;
+    from = null;
+    // A name that is being typed is not thrown away
+    if (tap && beside(e) && ![...document.querySelectorAll("#app input:not([type=file])")].some((x) => x.value.trim())) app.exit?.();
   });
 }

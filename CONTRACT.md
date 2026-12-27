@@ -14,8 +14,8 @@ Five parts are built in parallel. Each part changes only its own files. If somet
 
 ## Folders and ownership
 
-- Character: `3d/lib.py`, `3d/build_kroko.py`, `3d/kroko_anim.py`, `3d/check_kroko.mjs`, `public/models/kroko.glb`
-- World: `3d/build_world.py`, `3d/render_stills.py`, `3d/check_world.mjs`, `public/models/world.glb`, `public/img/` (uses `3d/lib.py`, does not change it)
+- Character: `3d/lib.py`, `3d/build_kroko.py`, `3d/kroko_anim.py`, `3d/check_kroko.mjs`, `3d/models/kroko.glb`
+- World: `3d/build_world.py`, `3d/render_stills.py`, `3d/check_world.mjs`, `3d/models/world.glb`, `public/img/` (uses `3d/lib.py`, does not change it)
 - App: `package.json`, `vite.config.js`, `index.html`, `src/main.js`, `src/core/`, `src/ui/`, `public/fonts/`, `test/app*`, `README.md`
 - Content: `src/content/`, `docs/adding-content.md`, `test/content*`
 - Stage: `src/stage/`, `stage-demo.html`, `test/stage*`
@@ -28,9 +28,12 @@ Architecture decisions live in `docs/adr/`, visual and game design decisions in 
 ## kroko.glb (at most 1.5 MB, at most 45,000 triangles including gear)
 
 - About 2 units tall, stands on y = 0, faces +Z (glTF). Armature `kroko_rig`, mesh `kroko`.
+- The shirt sleeves and sides are the mesh `kroko.sleeves`; the stage hides them under the jacket.
 - Gear as separate meshes: `gear.shades`, `gear.headphones`, `gear.cap`, `gear.chain`, `gear.crown`, `gear.jacket2`, plus `gear.board`. All are visible in the file; the stage toggles them.
 - Base outfit: surfer (open hawaiian shirt, shorts, necklace). Sunglasses sit on the forehead or eyes through `gear.shades`.
 - Clips: `idle`, `wave`, `run`, `surf`, `think`, `correct`, `wrong`, `cheer1`, `cheer2`, `cheer3`, `dance`, `open`. Looping: `idle`, `run`, `surf`, `think`, `dance`. The others start and end in the first pose of `idle`.
+
+The app loads the packed form `public/models/<name>.json`; run `node 3d/pack_models.mjs` after every model build.
 
 ## world.glb (at most 2.8 MB)
 

@@ -1,5 +1,6 @@
 // Drives a headless Chromium over the DevTools protocol. No dependencies.
 import { spawn } from "node:child_process";
+import { endWith } from "./end-with.mjs";
 import { readdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,7 @@ function findChrome() {
 export async function launch({ gpu = "swiftshader" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "stage-chrome-"));
   const proc = spawn(findChrome(), ["--remote-debugging-port=0", "--user-data-dir=" + dir, "--hide-scrollbars", "--mute-audio", "--use-angle=" + gpu, ...(gpu === "swiftshader" ? ["--enable-unsafe-swiftshader"] : ["--enable-gpu", "--ignore-gpu-blocklist"]), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  endWith(proc, dir);
   const wsUrl = await new Promise((res, rej) => {
     let buf = ""; proc.stderr.on("data", d => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) res(m[1]); });
     proc.on("exit", c => rej(new Error("Chromium exited: " + c + "\n" + buf))); setTimeout(() => rej(new Error("Chromium does not start\n" + buf)), 15000).unref();

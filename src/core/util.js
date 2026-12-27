@@ -22,14 +22,3 @@ export const DAY = 864e5;
 
 /** Day number in local time. */
 export const dayOf = (ms) => Math.floor((ms - new Date(ms).getTimezoneOffset() * 60000) / DAY);
-
-export function isoToDay(iso) {
-  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(iso || "");
-  return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY) : null;
-}
-
-/** Days until the entered date; null without a date or when it has passed. */
-export function daysUntil(iso, today) {
-  const day = isoToDay(iso);
-  return day == null || day < today ? null : day - today;
-}

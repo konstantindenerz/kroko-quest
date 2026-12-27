@@ -1,7 +1,7 @@
 /** Learning report. It only reads: no change of profile, subject or progress. */
 import { h } from "../dom.js";
 import { app, go, today } from "../app.js";
-import { backButton, board, hud } from "../parts.js";
+import { board, hud, mapButton } from "../parts.js";
 import { arrive, setBoard } from "../world.js";
 import { backdrop } from "./map.js";
 import { reportModel } from "../../core/report.js";
@@ -57,8 +57,7 @@ function subjectReport(p, subject) {
     h("ul", { class: "report-stats" },
       h("li", null, h("b", null, `${m.stars}/${m.maxStars}`), T.stars),
       h("li", null, h("b", null, `${m.gold.length}/${m.islands}`), T.goldenIslands),
-      h("li", null, h("b", null, m.lastDay ? day(m.lastDay) : "–"), m.lastDay ? T.lastPlayed(ago(m.lastDay)) : T.neverPlayed),
-      m.date ? h("li", null, h("b", null, m.daysLeft == null ? "–" : String(m.daysLeft)), m.daysLeft == null ? T.examOver : T.daysToExam) : null),
+      h("li", null, h("b", null, m.lastDay ? day(m.lastDay) : "–"), m.lastDay ? T.lastPlayed(ago(m.lastDay)) : T.neverPlayed)),
     block(T.whatHelps, m.steps.length ? h("ol", null, m.steps.map((s) => h("li", null, step(s)))) : line(T.tooLittle)),
     block(T.weakTitle, m.weak.length ? h("ul", { class: "report-rows" }, m.weak.map(weakItem)) : line(m.enough ? T.nothingWeak : T.tooLittle), m.weakMore ? line(T.andMore(m.weakMore)) : null),
     block(T.strongTitle, line(m.gold.length ? T.goldList(m.gold.map((s) => s.name)) : T.noGold), m.fixed.length ? line(T.fixedList(m.fixed)) : null),
@@ -72,14 +71,13 @@ function subjectReport(p, subject) {
 export function report(root, { id = app.db.cur } = {}) {
   const p = app.db.profiles[id];
   const all = Object.entries(app.db.profiles);
-  const sign = board({ card: h("article", { class: "card" },
-      h("h2", { class: "title", "data-focus": true }, T.report),
+  const sign = board({ title: T.report, card: h("article", { class: "card" },
       h("p", { class: "soft" }, T.reportLead(p.name)),
       all.length > 1 ? h("div", { class: "row", role: "group", "aria-label": T.screen.profiles }, all.map(([key, x]) =>
         h("button", { type: "button", class: "btn small quiet", "aria-pressed": String(key === id), data: { profile: key }, onclick: () => go("report", { id: key }) }, x.name))) : null,
       app.cat.subjects.map((s) => subjectReport(p, s)),
-      h("p", { class: "soft" }, T.reportFoot)) });
-  root.append(hud({ back: backButton() }), h("main", { class: "desk" }, sign));
+      h("p", { class: "soft" }, T.reportFoot), h("div", { class: "row centre" }, mapButton())) });
+  root.append(hud(), h("main", { class: "desk" }, sign));
   arrive(sign, backdrop());
   return () => setBoard(null);
 }

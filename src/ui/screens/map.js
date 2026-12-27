@@ -1,10 +1,10 @@
 /** The map: one bay with four islands, plus the finale in the last one. Nothing is locked. */
 import { calm, h } from "../dom.js";
 import { icon } from "../icons.js";
-import { app, daysLeft, go, save, today, useSubject } from "../app.js";
+import { app, go, save, today, useSubject } from "../app.js";
 import { bubble, button, hud, round, starRow, storageNotice, withIcon } from "../parts.js";
 import { sound } from "../sound.js";
-import { setBoard, show } from "../world.js";
+import { setBoard, show, cutShort, sailing } from "../world.js";
 import { openRun, resume, startMix, startStation } from "../play.js";
 import { MIX_ID } from "../../core/catalog.js";
 import { dueIds, nextStation, worldState } from "../../core/progress.js";
@@ -19,8 +19,8 @@ export function bayOf(world, level, current) {
   const last = level === world.levels.length - 1;
   return {
     subject: world.id, bay: level, theme: themeOf(world), current,
-    islands: world.levels[level].islands.map((st) => ({ id: st.id, stars: p.st[st.id]?.stars | 0, gold: !!p.st[st.id]?.perfect })),
-    finale: last ? { id: world.finale.id, done: !!p.st[world.finale.id]?.stars } : null,
+    islands: world.levels[level].islands.map((st) => ({ id: st.id, stars: p?.st[st.id]?.stars | 0, gold: !!p?.st[st.id]?.perfect })),
+    finale: last ? { id: world.finale.id, done: !!p?.st[world.finale.id]?.stars } : null,
   };
 }
 
@@ -84,6 +84,12 @@ function bayPicker(world, state) {
     arrow(-1, T.prevLevel), arrow(1, T.followingLevel));
 }
 
+/** His greeting counts as read as soon as the player has chosen something. */
+const helloKey = (world) => `hello.${world.id}`;
+
+/** Time to read a line in peace: half a second per word and two on top. */
+const readingTime = (text) => Math.max(6000, 2000 + text.split(/\s+/).length * 500);
+
 /** What Kroko says and the one main action that fits the moment. */
 function moment(world, state, target) {
   const { p } = app;
@@ -93,7 +99,9 @@ function moment(world, state, target) {
   const isLast = app.level === world.levels.length - 1;
 
   let line = T.say.next(target.name);
-  if (!started) line = world.math ? T.say.firstMaths : T.say.firstEnglish;
+  const hello = !started && !p.days[helloKey(world)];
+  if (hello) line = world.math ? T.say.firstMaths : T.say.firstEnglish;
+  else if (!started) line = T.say.next(target.name);
   else if (chest) line = T.say.chest(chest.no);
   else if (state.done && state.gold) line = T.say.allGold;
   else if (state.levels[app.level].done && !isLast) line = T.say.levelDone(app.level + 1);
@@ -107,19 +115,18 @@ function moment(world, state, target) {
   } else if (started && state.levels[app.level].done && !isLast && p.st[target.id]) {
     main = button("primary big two", two(T.goOnWith, T.bayOf(app.level + 2, short(world.levels[app.level + 1].name))), () => sail(app.level + 1, "#go"), { id: "go", "data-start": true });
   } else main = button("primary big two", two(started ? T.goOnWith : T.letsGo, target.name), () => { sound.tap(); startStation(target); }, { id: "go", "data-start": true });
-  return { line, main, started };
+  return { line, main, started, hello };
 }
 
-export function map(root, { opening = false } = {}) {
+export function map(root, { opening = false, kept = false, voyage = false } = {}) {
   const { world, p } = app;
   const state = worldState(p, world);
   const isLast = app.level === world.levels.length - 1;
   const places = isLast ? [...world.levels[app.level].islands, world.finale] : world.levels[app.level].islands;
   const target = nextStation(p, world, app.level);
-  const { line, main, started } = moment(world, state, target);
+  const { line, main, started, hello } = moment(world, state, target);
   const mixDone = p.days[app.subj] === today();
   const due = dueIds(app.cat, p, app.subj, today()).length;
-  const left = daysLeft();
   let gone = false;
 
   const mixState = mixDone ? T.mixDone : due ? T.mixDue(due) : T.mixNew;
@@ -127,24 +134,34 @@ export function map(root, { opening = false } = {}) {
   const top = h("div", { class: "top" }, hud({ flicker: opening || !opened }), bayPicker(world, state),
     h("div", { class: "top-row" }, subjectSwitch(),
       h("button", { type: "button", class: "chip world-pick", id: "worlds", onclick: () => go("worlds"), "aria-label": T.changeWorld(world.no, world.name) },
-        h("span", { html: icon("world") }), h("span", null, T.world(world.no))),
-      left == null ? null : h("p", { class: "tag" }, T.examIn(left))));
+        h("span", { html: icon("world") }), h("span", null, T.world(world.no)))));
   const deck = h("div", { class: "deck" }, storageNotice(() => go("profiles")),
     h("div", { class: "deck-row" },
       started ? round(mixDone ? "check" : "bolt", T.mixLabel(mixState), startMix, { id: "mix", caption: T.mixShort, badge: !mixDone && due ? due : "", cls: mixDone ? "done" : "" }) : h("span", { class: "round-gap" }),
       main,
       round("board", T.surfLabel(T.plays(p.rw.games)), () => go("surf"), { id: "surf", caption: T.surfShort, badge: p.rw.games || "" })));
-  const talk = bubble(line, { top: 150 });
+  const talk = bubble(kept ? T.say.kept : line);
   const water = h("main", { class: "islands", "aria-label": T.map }, signs);
   root.append(top, water, talk, deck);
   opened = true;
 
   const inset = () => ({ top: Math.round(top.offsetHeight + 4), bottom: Math.round(root.offsetHeight - deck.offsetTop + 4) });
   setBoard(null);
-  show("map", { ...bayOf(world, app.level, target.id), inset: inset(), arrive: opening,
-    onAnchors: (anchors) => { if (!gone) placeLabels(signs, anchors, inset()); } }).then(() => { if (!gone) talk.classList.add("on"); });
-  // Kroko does not talk all the time
-  const quiet = setTimeout(() => talk.classList.add("faded"), 6500);
+  show("map", { ...bayOf(world, app.level, target.id), inset: inset(), arrive: opening, voyage,
+    onAnchors: (anchors) => { if (!gone) placeLabels(signs, anchors, inset()); } }).then(() => {
+    root.classList.remove("sailing");
+    if (!gone) speakUp();
+  });
+  if (voyage && sailing()) cutShort(root);
+
+  // Kroko does not talk all the time. The greeting stays until the player chooses something, everything else as long as it takes to read.
+  let quiet = 0;
+  function speakUp() {
+    clearTimeout(quiet);
+    talk.classList.add("on");
+    talk.classList.remove("faded");
+    if (!hello) quiet = setTimeout(() => talk.classList.add("faded"), readingTime(talk.textContent));
+  }
 
   /* Swipe over the water, arrow keys */
   let from = null;
@@ -154,6 +171,8 @@ export function map(root, { opening = false } = {}) {
     const dx = e.clientX - from.x;
     const dy = e.clientY - from.y;
     from = null;
+    // A tap on Kroko: he says it once more
+    if (Math.hypot(dx, dy) < 12 && talk.hits(e.clientX, e.clientY)) speakUp();
     if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
       root.addEventListener("click", (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true });
       setTimeout(() => sail(app.level - Math.sign(dx)));
@@ -162,6 +181,15 @@ export function map(root, { opening = false } = {}) {
   const keys = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (step) {
+      // From island to island in the order of the level
+      const all = [...root.querySelectorAll(".island:not(:disabled)")];
+      const at = all.indexOf(document.activeElement);
+      e.preventDefault();
+      return all[at < 0 ? (step > 0 ? 0 : all.length - 1) : (at + step + all.length) % all.length]?.focus();
+    }
+    if (e.key === "Enter" && !e.repeat && !document.activeElement?.matches("button, a, input")) return root.querySelector("#go")?.click();
     if (!d) return;
     e.preventDefault();
     sail(app.level + d, ".level[aria-current]");
@@ -170,10 +198,14 @@ export function map(root, { opening = false } = {}) {
   root.addEventListener("pointerup", up);
   root.addEventListener("pointercancel", () => { from = null; });
   addEventListener("keydown", keys);
-  if (calm()) talk.classList.add("on");
+  if (calm()) speakUp();
   return () => {
     gone = true;
     clearTimeout(quiet);
+    if (hello && app.p === p) {
+      p.days[helloKey(world)] = 1;
+      save();
+    }
     removeEventListener("keydown", keys);
   };
 }

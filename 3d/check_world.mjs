@@ -1,4 +1,4 @@
-// Checks public/models/world.glb and the stills in public/img/ against the contract.
+// Checks 3d/models/world.glb and the stills in public/img/ against the contract.
 // Usage: node 3d/check_world.mjs   (exit code 1 on any problem)
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,7 @@ const ALLOWED_EXTENSIONS = new Set(["KHR_mesh_quantization", "KHR_materials_emis
 const PRIVATE = /\/Users\/|\/home\/|\/private\/|[A-Z]:\\Users|[\w.+-]+@[\w-]+\.\w{2,}/;
 
 // ---------------------------------------------------------------- world.glb
-const path = file("public/models/world.glb");
+const path = file("3d/models/world.glb");
 const glb = readFileSync(path);
 expect(glb.toString("latin1", 0, 4) === "glTF" && glb.readUInt32LE(8) === glb.length, "world.glb: damaged header");
 expect(glb.length <= 2.8e6, `world.glb: ${(glb.length / 1e6).toFixed(2)} MB, limit 2.8 MB`);

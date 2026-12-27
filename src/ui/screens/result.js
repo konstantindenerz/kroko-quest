@@ -3,11 +3,12 @@ import { $, calm, esc, focusSoon, h } from "../dom.js";
 import { icon } from "../icons.js";
 import { app, endRun, go, home, logRound, save, today } from "../app.js";
 import { button, starRow, withIcon } from "../parts.js";
+import { fit } from "../fit.js";
 import { sparks } from "../effects.js";
 import { sound } from "../sound.js";
 import { world as scene } from "../world.js";
 import { maths as mx } from "../markup.js";
-import { freshCard, later, say } from "../play.js";
+import { freshCard, later, lines as textLines, say, setTitle } from "../play.js";
 import { wordCount } from "../tasks/writing.js";
 import { setProgress } from "./play-view.js";
 import { T } from "../text.de.js";
@@ -20,6 +21,41 @@ const wrongList = (G) => (G.wrong.length
       ? `<span>${mx(w.q)}</span><b>${mx(w.sol)}</b>`
       : `<span>${esc(w.q).replace("___", "…")}</span><b lang="en">${esc(w.sol)}</b>` }))))
   : null);
+
+/**
+ * Where the board is too low for everything, a button leads to the lists, page by page, as many entries as fit
+ * (see .if-folded in the styles). Where there is room they simply stand below the result.
+ */
+function folded(card, sections) {
+  const rows = sections.flatMap((s) => [...s.querySelectorAll("li")].map((li) => ({ li, title: s.querySelector("h3")?.textContent || T.details, parts: s.className.includes("parts") })));
+  const more = h("div", { class: "result-page", hidden: true });
+  const open = button("", withIcon("report", T.showDetails), () => turn(0), { id: "details", class: "btn if-folded" });
+  const close = () => { more.hidden = true; card.classList.remove("paging"); fit(); open.focus(); };
+  let first = 0;
+  const put = (from, count) => {
+    const to = from + count, last = to >= rows.length;
+    const next = last ? null : button("primary", T.nextPage(rows.length - to), () => turn(to), { id: "details-next" });
+    const back = button(last ? "primary" : "", T.backToResult, close, { id: "details-back" });
+    more.replaceChildren(h("section", { class: "wrong-list" }, h("h3", null, rows[from].title),
+      h("ul", { class: rows[from].parts ? "parts" : null }, rows.slice(from, to).map((r) => r.li.cloneNode(true)))), h("div", { class: "result-turn" }, next, back));
+    fit();
+    return next || back;
+  };
+  const turn = (from, focus = true) => {
+    first = from;
+    more.hidden = false;
+    card.classList.add("paging");
+    // One page never mixes two lists
+    let count = rows.slice(from).findIndex((r) => r.title !== rows[from].title);
+    if (count < 0) count = rows.length - from;
+    let main = put(from, count);
+    while (count > 1 && $(".view").classList.contains("scrolls")) main = put(from, --count);
+    if (focus) main.focus({ preventScroll: true });
+  };
+  // Another window size: other pages, starting with the same entry
+  card.addEventListener("sized", () => { if (!more.hidden) turn(first, more.contains(document.activeElement)); });
+  return [open, more, ...sections.map((s) => { s.classList.add("unfolded"); return s; })];
+}
 
 /** The stars drop into their places one after the other. */
 function bigStars(n) {
@@ -53,15 +89,16 @@ function showResult({ tag, title, lines = [], stars = null, extra = [], symbol =
   const main = chest
     ? button("primary big gold", withIcon("chest", T.openChest), () => go("chest", { level: chest }), { id: "home" })
     : button("primary big", T.toMap, home, { id: "home" });
-  freshCard("centred result").append(
-    h("span", { class: "tag-line" }, tag),
+  setTitle(tag);
+  const card = freshCard("centred result"), sections = extra.filter(Boolean);
+  card.append(
     symbol ? h("span", { class: "big-icon", html: icon(symbol) }) : "",
     stars == null ? "" : bigStars(stars),
     h("h2", { class: "question" }, title),
-    ...lines.filter(Boolean).map((text) => h("p", { class: "hint" }, text)),
+    lines.some(Boolean) ? textLines(lines.filter(Boolean).join(" ")) : "",
     chest ? h("p", { class: "hint strong" }, T.levelCleared(chest.no)) : "",
     main,
-    ...extra.filter(Boolean));
+    ...(sections.length ? folded(card, sections) : []));
   if (cheerful) scene.tone(stars === 3 ? "gold" : "good");
   focusSoon(main);
 }

@@ -163,7 +163,7 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     glow = new GlowLayer("glow", scene, { mainTextureRatio: core.q.glow, blurKernelSize: core.q.glow > 0.35 ? 40 : 24, mainTextureSamples: 1 });
     glow.intensity = 0.7;
     glow.customEmissiveColorSelector = (mesh, sub, mat, out) => { const t = mesh.tube; if (t) { const k = clamp(t.p, 0, 1.3); out.set(t.c[0] ** 3 * k, t.c[1] ** 3 * k, t.c[2] ** 3 * k, 1) /* cubed: keeps the hue when the glow adds up */; } else out.set(0, 0, 0, 1); };
-    for (const m of scene.meshes) if (m.noGlow || (!core.q.occlude && !m.tube)) glow.addExcludedMesh(m);
+    for (const m of scene.meshes) if (m.noGlow || (!core.q.occlude && !m.tube && !m.occluder)) glow.addExcludedMesh(m);
   }
 
   // ---------------------------------------------------------------- mesh helpers

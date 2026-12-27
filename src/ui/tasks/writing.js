@@ -3,7 +3,7 @@ import { $, h, replay } from "../dom.js";
 import { app, save } from "../app.js";
 import { button } from "../parts.js";
 import { sound } from "../sound.js";
-import { counter, freshCard, later, say } from "../play.js";
+import { askLine, counter, freshCard, later, mineLabel, say, setTitle } from "../play.js";
 import { setProgress } from "../screens/play-view.js";
 import { T } from "../text.de.js";
 
@@ -73,10 +73,9 @@ export function writingTask(spec, { exam = false, change, done }) {
   }, { id: "text-check" });
 
   freshCard("writing").append(
-    h("span", { class: "tag-line" }, exam ? T.writing : st.name),
-    h("p", { class: "hint" }, spec.hint),
-    spec.template ? h("p", { class: "template", lang: "en" }, spec.template) : "",
-    area, list, result,
+    askLine("pen", spec.hint),
+    spec.template ? h("section", { class: "given" }, h("p", { class: "template", lang: "en" }, spec.template)) : "",
+    mineLabel(), area, list, result,
     h("div", { class: "row" }, main, finish),
     h("p", { class: "soft" }, exam ? T.writingExamNote : T.writingNote));
 }

@@ -1,23 +1,25 @@
 /** Runs a round: shows tasks, judges answers, gives feedback and saves after every answer. */
 import { $, announce, calm, esc, focusSoon, h, replay } from "./dom.js";
 import { icon } from "./icons.js";
-import { app, daysLeft, endRun, go, save, today, useSubject, useWorld } from "./app.js";
-import { ask, button, morph, say } from "./parts.js";
+import { app, endRun, go, home, save, today, useSubject, useWorld } from "./app.js";
+import { movesOn, watchRelease } from "./keys.js";
+import { ask, button, morph, say, setTitle } from "./parts.js";
 import { canSpeak, sound, speak, stopSpeech } from "./sound.js";
 import { shout } from "./effects.js";
 import { world as scenery } from "./world.js";
-import { maths as mx, rule, steps, withGap } from "./markup.js";
+import { maths as mx, rule, sentences, steps, withGap } from "./markup.js";
 import { scene, column } from "./tasks/scenes.js";
 import { english } from "./tasks/english.js";
 import { maths } from "./tasks/maths.js";
 import { vocab } from "./tasks/vocab.js";
 import { writingTask } from "./tasks/writing.js";
 import { finishBoss, finishExam, finishMix, finishRound, finishText, mixAgain } from "./screens/result.js";
-import { fit, isWide, mountPlay, roundTone, setProgress, setStreak } from "./screens/play-view.js";
+import { fit, isWide } from "./fit.js";
+import { mountPlay, roundTone, setProgress, setStreak } from "./screens/play-view.js";
 import { T } from "./text.de.js";
 import { asList } from "../core/util.js";
 import { MIX_ID } from "../core/catalog.js";
-import { asTyped, givesAway } from "../core/english.js";
+import { asTyped, givesAway, rightOf } from "../core/english.js";
 import { solutionText } from "../core/maths.js";
 import { bossRound, finaleRound, markRecord, mixRound, packRun, retryOf, stationRound, unpackRun } from "../core/progress.js";
 
@@ -70,9 +72,8 @@ function startRound(st, mode) {
 }
 
 export function startMix() {
-  const last = daysLeft() != null && daysLeft() <= 1;
   const done = app.p.days[app.subj] === today();
-  newRound(mixStation(), "mix", done ? [] : mixRound(app.cat, app.p, app.world, today(), last, { listening: canSpeak() }));
+  newRound(mixStation(), "mix", done ? [] : mixRound(app.cat, app.p, app.world, today(), { listening: canSpeak() }));
   mountPlay();
   if (!app.G.queue.length) return mixAgain(done);
   say(T.play.start);
@@ -85,7 +86,7 @@ function startExam(finale) {
   mountPlay();
   const parts = new Set(app.G.queue.map((it) => it.sec)).size;
   introCard({
-    tag: T.finale, symbol: "trophy", title: finale.name, text: T.examIntro(app.G.total, finale.minutes, parts, world.math), go: T.start,
+    tag: T.finale, symbol: "trophy", title: finale.name, text: T.examIntro(world.math), facts: [["tasks", app.G.total, T.facts.tasks], ["tiles", parts, T.facts.parts], ["time", finale.minutes, T.facts.minutes]], go: T.start,
     run: () => {
       app.G.end = Date.now() + finale.minutes * 60000;
       examClock();
@@ -124,8 +125,11 @@ export async function leave() {
   if (G?.mode === "exam" && G.end && !G.done) {
     if (!(await ask({ title: T.leaveExamTitle, text: T.leaveExamText, yes: T.leaveExamYes }))) return;
   }
+  const kept = !!G?.cur && !G.done;
+  const ended = !!G?.done;
   dispose();
-  go("map");
+  if (ended) home();
+  else go("map", { kept });
 }
 
 export function dispose() {
@@ -137,7 +141,7 @@ export function dispose() {
 
 /* ---------- Showing tasks ---------- */
 
-export { say };
+export { say, setTitle };
 
 const { mood, tone } = scenery;
 
@@ -171,22 +175,38 @@ function examClock() {
   }, 500);
 }
 
-function introCard({ tag, symbol, title, text, go: label, run, extra = null }) {
+/** What has to be done: always the first line of a card, with a symbol. Further sentences are quieter. */
+export const askLine = (symbol, text, { lead = "" } = {}) => {
+  const [first, ...more] = sentences(text);
+  return h("p", { class: "ask-line" }, h("span", { class: "ico", html: icon(symbol) }),
+    h("span", { class: "ask-text hint" }, lead ? h("em", null, lead) : null, h("b", { html: mx(first || "") }), more.map((x) => h("span", { html: ` ${mx(x)}` }))));
+};
+
+export const mineLabel = () => h("p", { class: "mine-label", "aria-hidden": "true" }, h("i", { html: icon("arrow") }), h("span", null, T.yourAnswer));
+
+const ASK = { c: "tap", m: "tap", b: "tiles", t: "pen", v: "pen", k: "time", n: "calc", f: "search", r: "tree", w: "calc" };
+
+/** Whether the picture and the sentence fit side by side. */
+const SMALL = new Set(["sign", "card", "box", "clock"]);
+
+/** The picture already shows the calculation the question would repeat. */
+const repeats = ({ scene: sc, q, t }) => (sc?.k === "calc" && sc.lines?.[0] === q) || (sc?.k === "col" && !sc.text && t !== "n");
+
+function introCard({ tag, symbol, title, text, go: label, run, facts = null }) {
   const { G } = app;
   G.busy = true;
   G.cur = null;
   G.keys = null;
   setProgress();
   const start = button("primary big", label, () => { sound.tap(); run(); }, { id: "begin" });
-  freshCard("centred").append(
-    h("span", { class: "tag-line" }, tag),
-    h("span", { class: "big-icon", html: icon(symbol) }),
-    h("h2", { class: "question", tabindex: "-1" }, title),
-    h("p", { class: "hint" }, text), extra ?? "", start);
+  setTitle(title, tag);
+  freshCard("menu").append(
+    h("div", { class: "lead" }, h("span", { class: "big-icon", html: icon(symbol) }), h("div", null, facts ? h("p", { class: "choice-facts" }, factRow(facts)) : null, lines(text))),
+    start);
   focusSoon(start);
 }
 
-/** Replaces the card so that every task slides in once. */
+/** Replaces the card so that every task slides in once. Menus keep the lettering on the frame, tasks show the progress there. */
 export function freshCard(cls = "", animate = true) {
   const card = h("article", { class: `card ${cls}${animate ? " enter" : ""}`, id: "card" });
   const before = $("#board").offsetHeight;
@@ -194,6 +214,7 @@ export function freshCard(cls = "", animate = true) {
   $("#sheet").hidden = true;
   $(".view-play").classList.remove("cheering");
   card.parentElement.scrollTop = 0;
+  if (/task|writing/.test(cls)) setTitle("");
   tone(roundTone());
   // The caller fills the card in the same step; then the board takes its new height.
   queueMicrotask(() => { if (card.isConnected) settle(before); });
@@ -209,20 +230,39 @@ function settle(before) {
   el.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
 }
 
+/** Calm text: one thought per line. Lines that warn carry a sign. */
+export function lines(text) {
+  return h("ul", { class: "lines-list" }, sentences(text).map((x) => {
+    const warn = /^(Achte|Pass auf|Lass dich nicht|Nicht jede|Minus vor)/.test(x) || /denke an/.test(x);
+    return h("li", { class: warn ? "warn" : null }, warn ? h("span", { class: "ico", html: icon("alert") }) : null, h("span", { html: mx(x) }));
+  }));
+}
+
+const factRow = (facts) => facts.map(([sign, n, text]) => h("span", null, h("i", { html: icon(sign) }), h("strong", null, String(n)), ` ${text}`));
+
+/** One way to play: symbol, name and what counts as symbol and number. */
+const choiceCard = (cls, id, symbol, name, facts, run) => {
+  const label = `${name}: ${facts.map(([, n, text]) => `${n} ${text}`).join(", ")}`;
+  return h("button", { type: "button", class: `choice ${cls}`, id, "aria-label": label, onclick: () => { sound.tap(); run(); } },
+    h("span", { class: "choice-icon", html: icon(symbol) }), h("b", null, name),
+    h("span", { class: "choice-facts" }, factRow(facts)));
+};
+
 function islandIntro(st) {
   const { G } = app;
   const gold = !!app.p.st[st.id]?.perfect;
   const count = st.groups.reduce((n, g) => n + g.n, 0);
+  const boss = (st.boss || []).length;
   G.busy = true;
   setProgress();
-  const boss = (st.boss || []).length;
   say(gold ? T.play.alreadyGold : boss ? T.play.dare : T.play.start);
-  freshCard("centred").append(
-    h("span", { class: "tag-line" }, T.level(st.level + 1)),
-    h("h2", { class: "question" }, st.name),
-    h("p", { class: "hint" }, st.intro || st.sub || ""),
-    button("primary big two", [h("b", null, T.normalRound), h("small", null, T.normalRoundInfo(count))], () => { sound.tap(); startRound(st, "isl"); }, { id: "normal" }),
-    boss ? button("boss big two", [h("b", null, h("span", { html: icon("crown") }), T.bossRound), h("small", null, T.bossRoundInfo(boss))], () => { sound.tap(); startRound(st, "boss"); }, { id: "boss" }) : "");
+  setTitle(st.name, T.level(st.level + 1));
+  const text = st.intro || st.sub;
+  freshCard("menu").append(
+    text ? lines(text) : "",
+    h("div", { class: `choices${boss ? "" : " one"}` },
+      choiceCard("main", "normal", "play", T.normalRound, [["tasks", count, T.facts.tasks], ["time", "5", T.facts.minutes], ["star", "3", T.facts.stars]], () => startRound(st, "isl")),
+      boss ? choiceCard("boss", "boss", "crown", T.bossRound, [["tasks", boss, T.facts.hard], ["heart", "0", T.facts.mistakes], ["island", T.facts.gold, T.facts.island]], () => startRound(st, "boss")) : null));
   focusSoon($("#normal"));
 }
 
@@ -273,23 +313,52 @@ function show() {
 
   const card = freshCard(`task type-${it.t}${G.mode === "boss" ? " boss" : ""}`, !G.second && !same);
   const inTokens = it.t === "f" && !it.rows && it.q?.replace(/\s/g, "") === asList(it.toks).join("").replace(/\s/g, "");
-  const tag = [G.mode === "boss" ? T.boss : "", it.part || it.topic || T.mixed].filter(Boolean).join(" · ");
   const lang = it.ma || it.t === "v" || /[äöüß]/i.test(it.q || "") ? null : "en";
-  card.append(...h("div", { html:
-    `<span class="tag-line">${esc(tag)}</span>${scene(it.scene, it)}<p class="hint">${G.second ? `${T.secondTry} ` : ""}${mx(it.hint)}</p>`
-    + (it.q && !inTokens ? `<h2 class="question${it.q.length > 34 ? " long" : ""}"${lang ? ' lang="en"' : ""}>${it.ma ? mx(it.q) : withGap(it.q)}</h2>` : "") }).childNodes);
+  // Beside a tree the question says what to do and the hint helps.
+  const swap = it.scene?.k === "tree" && it.t === "b";
+  const [task, given] = swap ? [`${it.q} ${it.hint}`, ""] : [it.hint, inTokens || repeats(it) ? "" : it.q || ""];
+  const long = given.length > 90;
+  const words = long && it.ma ? sentences(given).map((x) => `<span class="line">${mx(x)}</span>`).join("") : it.ma ? mx(given) : withGap(given);
+  const pic = it.scene?.k === "log" && given.includes(it.scene.w) ? "" : scene(it.scene, it);
+  // Always the same three places: what to do, what is given, my answer.
+  card.append(
+    askLine(it.scene?.k === "hear" ? "sound" : ASK[it.t], task, { lead: G.second ? T.secondTry : "" }),
+    pic || given ? h("section", { class: `given${SMALL.has(it.scene?.k) && !(it.scene.n > 2) ? " beside" : ""}${pic ? " with-scene" : ""}`, html:
+      pic + (given ? `<h2 class="question${long ? " text" : given.length > 34 ? " long" : ""}"${lang ? ' lang="en"' : ""}>${words}</h2>` : "") }) : "",
+    (pic ? it.scene.k !== "read" : long || (given && (it.opts || []).join("").length > 200)) && "cbmrw".includes(it.t) ? peekButton() : "",
+    h("section", { class: "mine", id: "mine", "aria-label": T.yourAnswer }, mineLabel()));
   if (scrolled) card.querySelector(".paper").scrollTop = scrolled;
   announce(card.innerText);
-  G.keys = show1(it, card, ctxFor(it)) || null;
+  G.keys = show1(it, card.querySelector("#mine"), ctxFor(it)) || null;
 
+  // Where the picture above the pad is long, the place to fill comes into view.
+  requestAnimationFrame(() => card.querySelector(".cur")?.scrollIntoView({ block: "nearest" }));
   if (it.scene?.k === "log") speak(it.scene.w);
   if (it.scene?.k === "hear") {
     const hear = $("#hear");
     if (canSpeak()) {
       hear.onclick = () => { speak(it.scene.say, { always: true }); focusSoon($("#word") || $("#typed")); };
       if (!G.second) speak(it.scene.say, { always: true });
-    } else hear.replaceWith(h("p", { class: "hint" }, T.noVoice(it.scene.say)));
+    } else hear.replaceWith(h("p", { class: "soft" }, T.noVoice(it.scene.say)));
   }
+}
+
+/** On a very small board: changes between what is given and the answers. Hidden wherever both fit. */
+function peekButton() {
+  const btn = h("button", { type: "button", class: "btn small", id: "peek", onclick: () => {
+    btn.textContent = btn.closest(".card").classList.toggle("answers") ? T.toGiven : T.toAnswers;
+    fit();
+  } }, T.toAnswers);
+  return btn;
+}
+
+/** For the browser test: puts a task on the board of the running round. */
+export function showTask(it) {
+  const { G } = app;
+  if (!G.queue.length) startRound(G.st, "isl");
+  Object.assign(app.G, { second: false, struck: null, stage: 0, sceneKey: "" });
+  app.G.queue[app.G.i] = it;
+  show();
 }
 
 /* ---------- Judging ---------- */
@@ -320,10 +389,12 @@ function book(it, ok, solution) {
 function sheet(kind, html, action, label = T.next) {
   const el = $("#sheet");
   el.className = `sheet ${kind}`;
-  const btn = button("primary", label, action, { id: "next" });
+  const btn = button("primary", label, action, { id: "next", "data-key": "↵" });
   morph($("#board"), () => {
     el.replaceChildren(h("div", { class: "sheet-text", html }), btn);
     el.hidden = false;
+    // Where both do not fit together, a tap changes between the reason and the way of calculating.
+    $("#way")?.addEventListener("click", (e) => { e.target.textContent = el.classList.toggle("show-way") === !el.querySelector(".column") ? T.showWhy : T.showWay; fit(); });
     // Everything that was needed to answer makes room for the explanation.
     $("#card").classList.add("judged");
     fit();
@@ -380,6 +451,7 @@ function judge(it, ok, info) {
   const raw = G.queue[G.i];
   G.busy = true;
   G.keys = null;
+  G.judgedAt = Date.now();
   const solution = it.ma ? solutionText(it) : info.text;
 
   if (G.mode === "exam") {
@@ -395,8 +467,17 @@ function judge(it, ok, info) {
   if (first) book(it, ok, solution);
   const solved = it.ma ? mathSolution(it) : `<p class="solution" lang="en">${info.html || esc(info.text)}</p>`;
   const why = it.ma
-    ? (it.why ? `<p class="why">${mx(it.why)}</p>` : "") + (it.steps?.length ? steps(it.steps) : "")
-    : it.rule ? `<div class="rule">${rule(it.rule)}</div>` : "";
+    ? (it.why ? `<div class="why">${sentences(it.why).map((x) => `<p>${mx(x)}</p>`).join("")}</div>` : "") + (it.steps?.length ? `<div class="way">${steps(it.steps)}</div>` : "")
+      + (it.why && it.steps?.length ? `<button type="button" class="btn quiet small" id="way">${it.t === "w" ? T.showWhy : T.showWay}</button>` : "")
+    : it.rule ? `<div class="rule"><span class="rule-name">${icon("book")}${T.rule}</span>${rule(it.rule)}</div>` : "";
+
+  // The answer moves into the gap, so the sentence is read where it was asked.
+  const gap = $("#card .given .gap");
+  if (gap && !it.ma && (ok || !(it.rule && !G.second && !raw.retry))) {
+    const word = info.fill || rightOf(it);
+    gap.textContent = word;
+    gap.classList.add("filled");
+  }
 
   if (ok) {
     G.second = false;
@@ -404,8 +485,9 @@ function judge(it, ok, info) {
     remember(G.i + 1);
     cheer(first);
     if (!it.ma) speak(it.scene?.k === "hear" ? it.scene.say : info.text);
-    sheet("good", `<h3>${esc(info.near || (first ? T.right : T.play.fixed))}</h3>${it.ma && !info.near ? "" : solved}${why}`, next);
-    G.timer = later(next, info.near ? 5200 : why ? 3000 + ($(".view-play.cheering") ? 1300 : 0) : 1800);
+    sheet("good", `<h3>${esc(info.near || (first ? T.right : T.play.fixed))}</h3>${it.ma && !info.near ? `<div class="if-dense">${solved}</div>` : solved}${why}`, next);
+    // Whatever there is to read stays until the player moves on.
+    if (!why && !info.near) G.timer = later(next, 1800);
     return;
   }
 
@@ -455,13 +537,14 @@ function vocabSolved(it, { clean, copied }) {
   const raw = G.queue[G.i];
   const first = clean && !raw.retry;
   G.busy = true;
+  G.judgedAt = Date.now();
   if (first) book(it, true);
   // Copied from the solution is not known yet: the word returns at the end of the round.
   if (copied && !raw.retry) G.queue.push(retryOf(app.cat, raw));
   G.stage = 0;
   remember(G.i + 1);
   cheer(first);
-  G.timer = later(next, first ? 1700 : 2600);
+  if (!copied) G.timer = later(next, first ? 1700 : 2600);
 }
 
 /* ---------- Moving on ---------- */
@@ -515,20 +598,17 @@ function bossLost() {
 export function watchKeys() {
   addEventListener("keydown", (e) => {
     const { G } = app;
-    if (!G || app.view !== "play" || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-    if (document.querySelector("dialog[open]") || e.target.matches?.("input, textarea, select")) return;
+    if (!G || app.view !== "play" || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+    const forward = $("#sheet")?.hidden === false ? $("#next") : $(".word-form.solved #check");
+    if (forward && G.busy && movesOn(e, G.judgedAt, () => forward.click())) return;
+    if (e.repeat || forward || e.target.matches?.("input, textarea, select")) return;
     const onButton = e.target.matches?.("button, a, summary");
-    if (!$("#sheet")?.hidden) {
-      if ((e.key === "Enter" || e.key === " ") && !onButton) {
-        e.preventDefault();
-        $("#next")?.click();
-      }
-      return;
-    }
     // Enter and space on a focused button belong to that button.
     if (onButton && (e.key === "Enter" || e.key === " ") && !e.target.matches(".key, .tile, .digit")) return;
-    if (!G.busy && G.keys?.(e)) e.preventDefault();
+    if (!G.busy && G.keys?.(e)) return e.preventDefault();
+    if (e.key === "Enter" && G.busy && !onButton) $("#card #begin, #card #normal")?.click();
   });
+  watchRelease();
   // Touching the feedback stops the automatic move to the next task.
   addEventListener("pointerdown", (e) => {
     if (app.G?.timer && e.target.closest?.("#sheet, .word-help") && !e.target.closest("#next")) clearTimeout(app.G.timer);

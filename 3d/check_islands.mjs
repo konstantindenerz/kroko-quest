@@ -1,4 +1,4 @@
-// Checks public/models/islands-en-w1.glb and islands-ma-w1.glb against the contract.
+// Checks 3d/models/islands-en-w1.glb and islands-ma-w1.glb against the contract.
 // Usage: node 3d/check_islands.mjs [--partial]   (exit code 1 on any problem; --partial accepts islands that are not built yet)
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -9,14 +9,14 @@ const problems = [];
 const expect = (ok, text) => { if (!ok) problems.push(text); };
 const range = (letter) => Array.from({ length: 12 }, (_, i) => `isle.${letter}${i + 1}`);
 const WORLDS = { "islands-en-w1.glb": [...range("s"), "isle.en-finale"], "islands-ma-w1.glb": [...range("m"), "isle.ma-finale"] };
-const MAX_BYTES = 2.2e6;
+const MAX_BYTES = 1.5e6;
 const ALLOWED_EXTENSIONS = new Set(["KHR_mesh_quantization"]);
 const PRIVATE = /\/Users\/|\/home\/|\/private\/|[A-Z]:\\Users|[\w.+-]+@[\w-]+\.\w{2,}/;
 
 for (const [name, expected] of Object.entries(WORLDS)) {
-  const glb = readFileSync(fileURLToPath(new URL(`public/models/${name}`, root)));
+  const glb = readFileSync(fileURLToPath(new URL(`3d/models/${name}`, root)));
   expect(glb.toString("latin1", 0, 4) === "glTF" && glb.readUInt32LE(8) === glb.length, `${name}: damaged header`);
-  expect(glb.length <= MAX_BYTES, `${name}: ${(glb.length / 1e6).toFixed(2)} MB, limit 2.2 MB`);
+  expect(glb.length <= MAX_BYTES, `${name}: ${(glb.length / 1e6).toFixed(2)} MB, limit 1.5 MB`);
   const jsonLength = glb.readUInt32LE(12), json = glb.toString("utf8", 20, 20 + jsonLength), bin = 28 + jsonLength;
   const { asset, scenes, scene, nodes, meshes, materials, accessors, bufferViews, extensionsUsed = [], images, textures } = JSON.parse(json);
   expect(!PRIVATE.test(json), `${name}: contains a path or an address`);
@@ -51,7 +51,7 @@ for (const [name, expected] of Object.entries(WORLDS)) {
     }
     const own = meshes[n.mesh].primitives.map((p) => accessors[p.attributes.POSITION]);
     const lo = [0, 1, 2].map((k) => Math.min(...own.map((a) => a.min[k]))), hi = [0, 1, 2].map((k) => Math.max(...own.map((a) => a.max[k])));
-    const limit = id.endsWith("finale") ? 9000 : 6000;
+    const limit = 2700; // built for about 2500 so that a Raspberry Pi 4 keeps up (ADR 21)
     expect(triangles <= limit, `${id}: ${triangles} triangles, limit ${limit}`);
     expect(lo[1] <= 0.05 && lo[1] >= -0.7, `${id}: bottom at y = ${lo[1].toFixed(2)}`);
     expect(hi[0] - lo[0] < 7.6 && hi[2] - lo[2] < 7.6 && hi[0] - lo[0] > 4.5, `${id}: footprint ${(hi[0] - lo[0]).toFixed(2)} x ${(hi[2] - lo[2]).toFixed(2)}`);

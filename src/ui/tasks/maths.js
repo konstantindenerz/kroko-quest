@@ -3,11 +3,16 @@ import { h } from "../dom.js";
 import { icon } from "../icons.js";
 import { sound, tone } from "../sound.js";
 import { equationRow, maths as mx, token } from "../markup.js";
+import { byLabel, labelButtons } from "../keys.js";
 import { button } from "../parts.js";
 import { T } from "../text.de.js";
 import { asList, shuffle } from "../../core/util.js";
 import { checkMath, columnCalc, mathTiles, treeLayout } from "../../core/maths.js";
 import { column, tree } from "./scenes.js";
+import { assemble, choiceSlot } from "./slot.js";
+
+/** On a small screen the pad stays in sight and the picture above it scrolls to the place that is filled next. */
+const showPlace = (card) => card.querySelector(".cur")?.scrollIntoView({ block: "nearest" });
 
 /** Number pad with matching keyboard keys. */
 function numberPad(card, ctx, { digit, back, ok }) {
@@ -17,6 +22,7 @@ function numberPad(card, ctx, { digit, back, ok }) {
     sound.tap();
     if (k === "back") back();
     else digit(k);
+    showPlace(card);
   };
   const key = (k) => h("button", {
     type: "button", class: `key${k === "ok" ? " ok" : ""}`, data: { k }, onclick: () => press(k),
@@ -45,11 +51,13 @@ const pressIndex = (buttons, e) => {
 
 function choice(it, card, ctx) {
   const order = it.keep ? it.opts.map((_, i) => i) : shuffle(it.opts.map((_, i) => i));
+  const field = choiceSlot();
   const buttons = order.map((i) => {
     const btn = h("button", { type: "button", class: "option", data: { i }, html: mx(it.opts[i]) });
     btn.addEventListener("click", () => {
       if (ctx.busy()) return;
       const ok = checkMath(it, i);
+      field.put(btn, ctx.exam ? "picked" : ok ? "right" : "wrong");
       if (ctx.exam) btn.classList.add("picked");
       else {
         btn.classList.add(ok ? "right" : "wrong");
@@ -59,7 +67,7 @@ function choice(it, card, ctx) {
     });
     return btn;
   });
-  card.append(h("div", { class: `options${it.opts.some((o) => String(o).length > 16) ? " long" : ""}` }, buttons));
+  card.append(field.line, h("div", { class: `options${it.opts.some((o) => String(o).length > 16) ? " long" : ""}` }, buttons));
   return (e) => pressIndex(buttons, e);
 }
 
@@ -88,21 +96,26 @@ function multiple(it, card, ctx) {
       });
     }
     ctx.answer(checkMath(it, [...chosen]));
-  }, { id: "check" });
+  }, { id: "check", "data-key": "↵" });
   done.disabled = true;
-  card.append(h("div", { class: "options long" }, buttons), done);
-  return (e) => pressIndex(buttons, e);
+  card.append(h("div", { class: `options long${it.opts.every((o) => String(o).length < 26) ? " brief-ones" : ""}` }, buttons), done);
+  return (e) => {
+    if (e.key !== "Enter") return pressIndex(buttons, e);
+    if (ctx.settled()) done.click();
+    return true;
+  };
 }
 
 function number(it, card, ctx) {
   let value = "";
   const out = h("output", { class: "number", "aria-live": "polite" });
-  card.append(h("div", { class: "number-row" }, out, it.unit ? h("span", { class: "unit" }, it.unit) : null));
+  const dock = h("div", { class: "dock" }, h("div", { class: "number-row" }, h("span", { class: "number-field" }, out, h("i", { class: "caret", "aria-hidden": "true" })), it.unit ? h("span", { class: "unit" }, it.unit) : null));
+  card.append(dock);
   const draw = () => {
     out.textContent = value;
     pad.ready(!!value);
   };
-  const pad = numberPad(card, ctx, {
+  const pad = numberPad(dock, ctx, {
     digit(d) { if (value.length < 9) value += d; draw(); },
     back() { value = value.slice(0, -1); draw(); },
     ok() { if (value) ctx.answer(checkMath(it, value)); },
@@ -113,50 +126,9 @@ function number(it, card, ctx) {
 
 const KEY_ALIAS = { "*": "·", "-": "−", "/": ":" };
 
-function build(it, card, ctx) {
-  const placed = [];
-  const line = h("div", { class: "answer-line", role: "group", "aria-label": T.yourTerm });
-  const done = button("primary", T.check, () => {
-    if (!ctx.busy() && placed.length) ctx.answer(checkMath(it, placed.map((p) => p.t)));
-  }, { id: "check" });
-  done.disabled = true;
-  const tiles = shuffle(mathTiles(it)).map((t) => {
-    const tile = h("button", { type: "button", class: "tile", data: { v: t }, html: token(t) });
-    tile.addEventListener("click", () => {
-      if (ctx.busy() || tile.classList.contains("used")) return;
-      sound.tap();
-      tile.classList.add("used");
-      const copy = h("button", { type: "button", class: "tile", html: token(t) });
-      const entry = { t, copy };
-      placed.push(entry);
-      line.append(copy);
-      done.disabled = false;
-      copy.addEventListener("click", () => {
-        if (ctx.busy()) return;
-        placed.splice(placed.indexOf(entry), 1);
-        copy.remove();
-        tile.classList.remove("used");
-        done.disabled = !placed.length;
-      });
-    });
-    return tile;
-  });
-  card.append(line, h("div", { class: "tray" }, tiles), done);
-  return (e) => {
-    if (e.key === "Backspace") {
-      placed.at(-1)?.copy.click();
-      return true;
-    }
-    if (e.key === "Enter" && ctx.settled()) {
-      done.click();
-      return true;
-    }
-    const want = KEY_ALIAS[e.key] || e.key;
-    const tile = tiles.find((x) => !x.classList.contains("used") && x.dataset.v === want);
-    tile?.click();
-    return !!tile;
-  };
-}
+const build = (it, card, ctx) => assemble(card, ctx, {
+  label: T.yourTerm, tiles: mathTiles(it), html: token, keys: KEY_ALIAS, check: (parts) => ctx.answer(checkMath(it, parts)),
+});
 
 function find(it, card, ctx) {
   const right = asList(it.right);
@@ -184,14 +156,20 @@ function find(it, card, ctx) {
     while (size > 16 && !fits()) box.style.setProperty("--fs", `${(size -= 2)}px`);
     if (!fits()) box.classList.add("wrap");
   }
-  return null;
+  labelButtons(buttons, it.rows ? [] : it.toks);
+  if (it.rows) buttons.forEach((b, i) => { b.dataset.key = i + 1; });
+  return (e) => {
+    const btn = byLabel(buttons, e);
+    btn?.click();
+    return !!btn;
+  };
 }
 
 function fillTree(it, card, ctx) {
   const layout = treeLayout(it.tree);
   const vals = layout.nodes.map(() => "");
   const marks = [];
-  const box = h("div", { class: "tree-scroll" });
+  const box = h("div", { class: "tree-scroll field-box" });
   let cur = 0;
   let wrong = false;
   card.append(box);
@@ -216,6 +194,7 @@ function fillTree(it, card, ctx) {
       if (!ctx.exam) tone(620 + cur * 110, 0, 0.09, "sine");
       cur++;
       draw();
+      showPlace(card);
     },
   });
   draw();
@@ -227,7 +206,7 @@ function columnTask(it, card, ctx) {
   const { n } = want;
   const res = Array(n).fill("");
   const car = Array(n).fill(0);
-  const box = h("div", { class: "column-box" });
+  const box = h("div", { class: "column-box field-box" });
   let cur = n - 1;
   card.append(box);
   const ready = () => {
@@ -249,6 +228,7 @@ function columnTask(it, card, ctx) {
       sound.tap();
       draw();
     }));
+    box.querySelector(`.carry[data-i="${cur}"]`)?.setAttribute("data-key", "↑");
     pad.ready(ready());
   };
   const pad = numberPad(card, ctx, {
@@ -268,7 +248,14 @@ function columnTask(it, card, ctx) {
     },
   });
   draw();
-  return pad.keys;
+  // Arrow keys: another column, up sets or clears the small 1.
+  return (e) => {
+    if (e.key === "ArrowUp") box.querySelector(`.carry[data-i="${cur}"]`)?.click();
+    else if (e.key === "ArrowLeft" && cur > 0) { cur--; draw(); }
+    else if (e.key === "ArrowRight" && cur >= 0 && cur < n - 1) { cur++; draw(); }
+    else return pad.keys(e);
+    return true;
+  };
 }
 
 export const maths = { c: choice, m: multiple, n: number, b: build, f: find, r: fillTree, w: columnTask };

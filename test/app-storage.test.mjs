@@ -94,7 +94,7 @@ test("import reads states of the previous app", () => {
     assert.equal(p.gear, "headphones");
     assert.equal(p.st["e1-fin"].stars, 2);
     assert.equal(p.exams.e1[0].parts[0].ok, 5);
-    assert.equal(p.dates.en, "2030-02-01");
+    assert.ok(!("examDate" in p), "dates of tests are no longer used, old files still load");
     assert.equal(p.drafts.s12, "Hi!");
   }
 });

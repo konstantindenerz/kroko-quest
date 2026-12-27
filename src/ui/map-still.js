@@ -51,7 +51,7 @@ export function placeLabels(labels, anchors, { top = 0, bottom = 0 } = {}) {
     .sort((p, q) => q.a.y - p.a.y);
   for (const { a, el } of items) {
     el.classList.toggle("lit", a.visible !== false);
-    el.style.maxWidth = `${Math.round(Math.max(116, Math.min(230, a.width || 160)))}px`;
+    el.style.maxWidth = `${Math.round(Math.max(112, Math.min(230, a.width || 160)))}px`;
     const half = el.offsetWidth / 2;
     const tall = el.offsetHeight;
     const x = Math.max(half + 4, Math.min(w - half - 4, a.x));

@@ -11,7 +11,7 @@ import kroko_anim
 
 ARG = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 opt = lambda n, d: ARG[ARG.index(n) + 1] if n in ARG else d
-OUT = os.path.abspath(opt("--out", os.path.join(HERE, "..", "public", "models", "kroko.glb")))
+OUT = os.path.abspath(opt("--out", os.path.join(HERE, "models", "kroko.glb")))
 reset()
 TAU = 2 * math.pi
 A3 = lambda *x: np.array(x, float)
@@ -404,7 +404,7 @@ def topf(p, J):
     if J is BLAZER:   # gathered folds of the pushed-up sleeve
         s = al - .272; ph = np.arctan2((q - SH) @ Vh, (q - SH) @ Nh)
         rr = rr + .006 * np.sin(s * 150 + .9 * np.sin(ph)) * sstep(s, -.06, .0) + .010 * sstep(s, -.04, .05)
-    d = smin(d, smax(ar - rr, -al - .02, .02), .045)
+    d = smin(d, smax(ar - rr, -al - .02, .02), .095 if J is BLAZER else .045)   # the blazer is roomier under the arm
     return smax(d, z - 1.445 - J["g"] + .030, .03)
 shirtf, blazerf = lambda p: topf(p, SHIRT), lambda p: topf(p, BLAZER)
 def front(x, z, f, lev=0.0):
@@ -465,46 +465,48 @@ def like(PV, PW):
         w = (PW[i] * k[..., None]).sum(1); return {n: w[:, j] for n, j in BI.items()}
     return W
 def outline(kind):
-    """Print motif as triangles in the plane, radius about 1: list of (points, faces, colour)."""
+    """Print motif as triangles in the plane, radius about 1, y up: list of (points, faces, colour number)."""
     out = []
-    if kind == "leaf":      # palm frond: a bent rib with tapering blades
-        t = np.linspace(0, 1, 8); rib = np.stack([1.9 * t - .95, .55 * np.sin(t * 2.2) - .3], 1); g = np.gradient(rib, axis=0); g /= np.linalg.norm(g, axis=1)[:, None]; n = np.stack([-g[:, 1], g[:, 0]], 1)
-        for i in range(8):
+    strip = lambda L, R, c: out.append((np.concatenate([L, R]), [q for i in range(len(L) - 1) for q in ((i, i + len(L), i + 1), (i + 1, i + len(L), i + len(L) + 1))], c))
+    disc = lambda P, c: out.append((np.concatenate([P, P * .5, [[0, 0]]]), [q for i in range(len(P)) for j in ((i + 1) % len(P),) for q in ((i, j, len(P) + i), (j, len(P) + j, len(P) + i), (len(P) + i, len(P) + j, 2 * len(P)))], c))
+    if kind == "leaf":    # palm frond: a bent rib with tapering blades
+        t = np.linspace(0, 1, 9); rib = np.stack([1.9 * t - .95, .55 * np.sin(t * 2.2) - .3], 1); g = np.gradient(rib, axis=0); g /= np.linalg.norm(g, axis=1)[:, None]; n = np.stack([-g[:, 1], g[:, 0]], 1)
+        for i in range(9):
             L = .80 * math.sin(math.pi * (.12 + .80 * t[i])) + .06
-            for s in ((1, -1) if i < 7 else (0,)):
-                d = g[i] * (.75 if s else 1) + n[i] * s; d /= np.linalg.norm(d); w = np.array([-d[1], d[0]]) * .085
+            for sd in ((1, -1) if i < 8 else (0,)):
+                d = g[i] * (.75 if sd else 1) + n[i] * sd; d /= np.linalg.norm(d); w = np.array([-d[1], d[0]]) * .105
                 out.append((np.array([rib[i], rib[i] + d * L * .45 + w, rib[i] + d * L, rib[i] + d * L * .45 - w]), [(0, 1, 2), (0, 2, 3)], 0))
-        w = n * .028; k = len(rib); out.append((np.concatenate([rib + w, rib - w]), [q for i in range(k - 1) for q in ((i, i + k, i + 1), (i + 1, i + k, i + k + 1))], 0))
+        strip(rib + n * .035, rib - n * .035, 0)
     else:                   # hibiscus: five petals and a stamen
-        a = (np.arange(25) + 2.5) * TAU / 25; rr = .50 + .48 * np.abs(np.cos(2.5 * a)) ** .8 - .07 * np.abs(np.cos(2.5 * a)) ** 14; P = np.stack([rr * np.cos(a), rr * np.sin(a)], 1)
-        out.append((np.concatenate([P, P * .5, [[0, 0]]]), [q for i in range(25) for q in ((i, (i + 1) % 25, 25 + i), ((i + 1) % 25, 25 + (i + 1) % 25, 25 + i), (25 + i, 25 + (i + 1) % 25, 50))], 0))
-        b = np.arange(9) * TAU / 9; out.append((np.concatenate([np.stack([np.cos(b), np.sin(b)], 1) * .22, [[0, 0]]]), [(i, (i + 1) % 9, 9) for i in range(9)], 1))
+        a = (np.arange(25) + 2.5) * TAU / 25; rr = .50 + .48 * np.abs(np.cos(2.5 * a)) ** .8 - .07 * np.abs(np.cos(2.5 * a)) ** 14
+        disc(np.stack([rr * np.cos(a), rr * np.sin(a)], 1), 0); b = np.arange(9) * TAU / 9; disc(np.stack([np.cos(b), np.sin(b)], 1) * .22, 1)
     return out
-def print_cloth(V, F, W):
-    """Scatters motifs over the shirt and clips them at its edges."""
+def print_cloth(V, F, W, prints):
+    """Prints motifs onto the shirt and clips them at its edges. prints: (kind, x, height, back?, radius, turn, colours)."""
     PW = np.zeros((len(V), len(BN)))
     for b, x in W(V, F).items(): PW[:, BI[b]] += np.maximum(x, 0)
-    used = np.unique(F); PW = smoothw(F, PW, 5)[used]; PV = V[used]; stick = like(PV, PW); tri = V[F]; area = np.linalg.norm(fnorm(V, F), axis=1)
-    rng = np.random.default_rng(11); C_ = tri[rng.choice(len(F), 1400, p=area / area.sum())].mean(1); spots = []
-    palette = [("hib", ORANGE, GOLD), ("leaf", lin("#0a5a6b"), None), ("leaf", lin("#7fe3d2"), None), ("hib", CREAM, ORANGE), ("leaf", lin("#0a5a6b"), None), ("hib", ORANGE, GOLD), ("leaf", lin("#7fe3d2"), None), ("hib", PINK, CREAM)]
-    for c in C_:
-        kind, c0, c1 = palette[len(spots) % len(palette)]; R = .052 if kind == "hib" else .070
-        if any(np.linalg.norm(c - q) < (R + r_) * .86 for q, r_ in spots): continue
-        spots.append((c, R)); n, a, b = frame3(gradient(shirtf, c[None])[0]); th = rng.uniform(0, TAU); a, b = a * math.cos(th) + b * math.sin(th), b * math.cos(th) - a * math.sin(th)
+    used = np.unique(F); PW = smoothw(F, PW, 5)[used]; stick = like(V[used], PW)
+    for layer, (kind, x, z, back, R, turn, cols) in enumerate(prints):
+        c = onto(shirtf, A3(x, .16 if back else -.16, z)[None], 0, 14)[0]; n = gradient(shirtf, c[None])[0]
+        a = np.cross(A3(0, 0, 1), n); a /= np.linalg.norm(a); b = np.cross(n, a); th = math.radians(turn); a, b = a * math.cos(th) + b * math.sin(th), b * math.cos(th) - a * math.sin(th)
         for P, T_, k in outline(kind):
-            X = onto(shirtf, c + (P[:, :1] * a + P[:, 1:] * b) * R, .0022 + .0008 * k, 5); T_ = np.array(T_)
+            X = onto(shirtf, c + (P[:, :1] * a + P[:, 1:] * b) * R, .0022 + .0008 * (kind == "hib") * (1 + k), 10); T_ = np.array(T_)
             if (fnorm(X, T_) @ n).sum() < 0: T_ = T_[:, ::-1]
-            near = np.sqrt(((X[:, None] - PV[None]) ** 2).sum(2)).min(1)      # leave out triangles beyond the hem, the sleeve or the front edge
             for e in EDGES: X, T_ = keep(*cut(X, T_, e, .02), e)
-            if len(T_): emit("kroko", "cloth", X, T_, stick, c1 if k else c0, fn=shirtf)
-    print("PRINT", len(spots), "motifs")
+            if len(T_): emit("kroko", "cloth", X, T_, stick, cols[k % len(cols)], fn=shirtf)
+AQUA, PETROL = lin("#25d6cf"), lin("#0b6f86")
+# ground colour, collar, trim of the shorts, prints
+GROUND, COLLAR, TRIM, PRINTS = lin("#ff4796"), lin("#0fb3b6"), AQUA, [
+    ("leaf", .200, 1.22, False, .115, 60, [AQUA]), ("leaf", .175, .96, False, .125, 118, [PETROL]), ("leaf", -.200, 1.13, False, .125, 122, [AQUA]), ("leaf", -.180, .90, False, .115, 58, [PETROL]),
+    ("hib", .190, 1.085, False, .062, 10, [CREAM, GOLD]), ("hib", -.175, 1.005, False, .062, 40, [CREAM, GOLD]), ("hib", -.215, 1.275, False, .050, 0, [CREAM, GOLD]), ("hib", .205, .855, False, .050, 20, [CREAM, GOLD]),
+    ("leaf", -.10, 1.22, True, .135, 40, [AQUA]), ("leaf", .105, 1.07, True, .115, 130, [PETROL]), ("leaf", -.12, .95, True, .130, 110, [AQUA]), ("hib", .10, 1.27, True, .062, 0, [CREAM, GOLD]), ("hib", -.03, 1.08, True, .062, 0, [CREAM, GOLD]), ("hib", .14, .91, True, .060, 0, [CREAM, GOLD])]
 in_ = .004
 EDGES = [lambda p: np.maximum(np.abs(p[:, 0]) - cv(p[:, 2], *SHIRT["gap"]) - in_, p[:, 1]), lambda p: np.maximum(SHIRT["end"][1] - in_ - (ax_(p) - SH) @ U, SHIRT["guard"] - np.abs(p[:, 0])),
          lambda p: np.maximum(p[:, 2] - SHIRT["hem"] - in_ - .02 * sstep(-p[:, 1], -.1, .15), np.abs(p[:, 0]) - .33), lambda p: np.maximum(np.hypot(p[:, 0], np.maximum(p[:, 2] - .795, 0) * .85) - .092 - in_, .02 - p[:, 1]),
          lambda p: np.maximum(np.hypot(p[:, 0], p[:, 1] - .025) - .112 - in_, 1.37 - p[:, 2])]
 W = topW(.9)
 V, F = topmesh(shirtf, SHIRT, .0125, .20)
-sheet("kroko", V, F, W, lin("#10a0a6"), shirtf, .011, smooth=5); print_cloth(V, F, W); lapels("kroko", lin("#0d8790"), shirtf, SHIRT, .006, W, .070, 1.12, .016)
+sheet("kroko", V, F, W, GROUND, shirtf, .011, smooth=5); print_cloth(V, F, W, PRINTS); lapels("kroko", COLLAR, shirtf, SHIRT, .006, W, .086, 1.10, .016)
 # gear.jacket2: pale 80s blazer with pushed-up sleeves, worn over the shirt
 J2 = "gear.jacket2"
 V, F = topmesh(blazerf, BLAZER, .0140, .19)
@@ -559,11 +561,11 @@ seam = lambda p: np.interp(p[:, 2], [.12, .47, .84], [.02, -.012, 0])
 stripe = lambda p: np.where((np.abs(p[:, 0]) > .10) & (p[:, 2] < .9), .0085 - np.abs(p[:, 1] - seam(p)), -.02)
 V, F = fine(pantsf, (-.27, -.21, HEM - .05), (.27, .21, 1.0), .0125, .19)
 V, F = keep(*cut(V, F, hem), hem); V, F = keep(V, F, lambda p: .945 - p[:, 2]); V, F = cut(V, F, turnup); V, F = cut(V, F, lambda p: p[:, 1] - seam(p) - .0085, .04); V, F = cut(V, F, lambda p: p[:, 1] - seam(p) + .0085, .04)
-sheet("kroko", V, F, legW, (lambda c: np.where(turnup(c) < 0, 1, np.where(stripe(c) > 0, 1, 0)), [lin("#f0dfc0"), ORANGE]), pantsf, .010, smooth=4)
+sheet("kroko", V, F, legW, (lambda c: np.where(turnup(c) < 0, 1, np.where(stripe(c) > 0, 1, 0)), [lin("#f0dfc0"), TRIM]), pantsf, .010, smooth=4)
 # waistband with a drawstring
 f = np.arange(44) * TAU / 44; dirs = np.stack([np.sin(f), -np.cos(f), 0 * f], 1)
 P = onto(pantsf, A3(0, .01, .925) + dirs * A3(.17, .13, 0), .001, 6); P[:, 2] = .925
-V, F = band(P, dirs, (0, 0, 1), .030, .008); emit("kroko", "cloth", V, F, rigid("hips"), ORANGE)
+V, F = band(P, dirs, (0, 0, 1), .030, .008); emit("kroko", "cloth", V, F, rigid("hips"), TRIM)
 for s in (1, -1):
     p = front(.004 * s, .915, pantsf, .012); V, F = pipe(spline([p, p + A3(.016 * s, -.008, -.03), p + A3(.012 * s, -.004, -.075)], 6), .0045, 6); emit("kroko", "cloth", V, F, rigid("hips"), WHITE)
 def legskin(s):
@@ -616,8 +618,8 @@ for a in np.arange(8) * TAU / 8:
 
 HW = rigid("head")
 def shades():
-    zc, y0, n = 1.838, -.214, 40; f = np.arange(n) * TAU / n; e = 2 / 3.6
-    hw, hh = .070, .047
+    zc, y0, n = 1.834, -.207, 40; f = np.arange(n) * TAU / n; e = 2 / 3.6
+    hw, hh = .071, .057
     ox = np.sign(np.cos(f)) * np.abs(np.cos(f)) ** e; oz = np.sign(np.sin(f)) * np.abs(np.sin(f)) ** e
     EX = EYE[0] - .007; lx = lambda r: EX + hw * r * ox * (1 + .10 * oz) + .004 * oz * r
     lz = lambda r: zc + hh * r * oz + .007 * r * ox * (oz > 0) - .005 * r * (1 - ox) * (oz < 0)
@@ -632,6 +634,14 @@ def shades():
         put(*mir(*band(P - o * .002, o, (0, 1, 0), .016, .0125), s), INK)
         hx = EX + hw * 1.14; P = spline([(hx - .012, yc(hx) + .004, zc + .026), (EYE[0] + .080, -.15, zc + .024), (max(EYE[0] + .066, K["cran"][0] + .016), -.03, zc + .014), (K["cran"][0] + .015, .06, zc - .004), (K["cran"][0] + .006, .10, zc - .030)], 12)
         put(*mir(*band(P, np.tile(A3(1, 0, 0), (12, 1)), (0, 0, 1), np.linspace(.020, .012, 12), .008, False), s), INK)
+        # side glass: wraps back to the temple, so the eye is covered from the side, from below and from behind
+        u = np.linspace(0, 1, 9); side = spline([(hx - .006, yc(hx) - .002, 0), (EYE[0] + .079, -.150, 0), (EYE[0] + .074, -.062, 0)], 9)
+        top, low = zc + .034 - .016 * u, zc - .046 + .022 * u ** 1.4 - .012 * np.sin(np.pi * u)
+        P = np.array([np.stack([side[:, 0] + .006 * np.sin(np.pi * k), side[:, 1], low + (top - low) * k], 1) for k in np.linspace(0, 1, 6)]); V, F = grid(P)
+        t2 = (V[:, 2] - zc) / hh; c2 = mix(mix(np.tile(lin("#ff9a3c"), (len(V), 1)), lin("#c23a8c"), sstep(t2, -.9, -.1)), lin("#141a5a"), sstep(t2, -.35, .75))
+        V, F = mir(V, outward(V, F, A3(0, -.1, zc)), s); put(V, F, lambda p, V=V, c2=c2: c2[[np.argmin(((V - q) ** 2).sum(1)) for q in p]], "lens")
+        edge = np.concatenate([np.stack([side[:, 0], side[:, 1], low], 1), np.stack([np.full(4, side[-1, 0]), np.full(4, side[-1, 1]), np.linspace(low[-1] + .008, top[-1], 4)], 1)])
+        put(*mir(*band(edge, np.tile(A3(1, 0, 0), (13, 1)), np.concatenate([np.tile(A3(0, 0, 1), (9, 1)), np.tile(A3(0, 1, 0), (4, 1))]), .011, .009, False), s), INK)
     P = spline([(-.022, yc(.02), zc + .020), (0, y0 - .003, zc + .026), (.022, yc(.02), zc + .020)], 7); put(*band(P, np.tile(A3(0, -1, 0), (7, 1)), (0, 0, 1), .014, .009, False), INK)
 shades()
 def headphones():
@@ -711,6 +721,15 @@ for n in ("kroko", "gear.shades", "gear.headphones", "gear.cap", "gear.chain", "
         assert len(X[0]) < 65536
         meshes[n].append((m, *X, F))
     tri[n] = sum(len(p[6]) for p in meshes[n])
+# The shirt sleeves and sides are a mesh of their own, so the stage can hide them under the blazer
+rest = []
+for m, *X, F in meshes["kroko"]:
+    c = X[0][F].mean(1); hid = (m == "cloth") & (c[:, 2] > .9) & (np.abs(c[:, 0]) > .19) & (blazerf(c) < -.003)
+    if hid.any():
+        def part(F): u, i = np.unique(F, return_inverse=True); return (m, *[x[u] for x in X], i.reshape(-1, 3))
+        meshes["kroko.sleeves"] = [part(F[hid])]; rest.append(part(F[~hid]))
+    else: rest.append((m, *X, F))
+meshes["kroko"] = rest
 clips = kroko_anim.build(BO, dict(U=U, V=Vh, N=Nh))
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 write_glb(OUT, "kroko_rig", BO, meshes, MATS, clips)

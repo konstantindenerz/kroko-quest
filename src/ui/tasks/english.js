@@ -7,6 +7,7 @@ import { T } from "../text.de.js";
 import { asList, shuffle } from "../../core/util.js";
 import { checkTyped, phrase, rightOf, tilesOf } from "../../core/english.js";
 import { clock } from "./scenes.js";
+import { assemble, choiceSlot, endMark } from "./slot.js";
 
 /** Switches off everything that would type for the player. */
 export const TYPING = {
@@ -22,18 +23,21 @@ const solution = (it) => {
 function choice(it, card, ctx) {
   const right = rightOf(it);
   const options = it.fix ? it.opts : shuffle(it.opts);
+  const field = choiceSlot();
   const buttons = options.map((o) => {
     const btn = h("button", { type: "button", class: "option", lang: it.ma ? null : "en" }, o);
     btn.disabled = ctx.second && ctx.struck === o;
     btn.addEventListener("click", () => {
       if (ctx.busy()) return;
       const ok = o === right;
-      btn.classList.add(ctx.exam ? "picked" : ok ? "right" : "wrong");
+      const state = ctx.exam ? "picked" : ok ? "right" : "wrong";
+      field.put(btn, state);
+      btn.classList.add(state);
       ctx.answer(ok, { ...solution(it), struck: o });
     });
     return btn;
   });
-  card.append(h("div", { class: `options${options.some((o) => o.length > 16) ? " long" : ""}` }, buttons));
+  card.append(field.line, h("div", { class: `options${options.some((o) => o.length > 16) ? " long" : ""}` }, buttons));
   return (e) => {
     const btn = buttons[parseInt(e.key, 10) - 1];
     if (!btn || btn.disabled) return false;
@@ -44,42 +48,10 @@ function choice(it, card, ctx) {
 
 function build(it, card, ctx) {
   const answers = asList(it.ans);
-  const need = answers[0].split("|").length;
-  const placed = [];
-  const line = h("div", { class: "answer-line", "aria-label": T.yourSentence, role: "group" });
-  const tray = h("div", { class: "tray" });
-  const check = () => ctx.answer(answers.includes(placed.map((p) => p.t).join("|")), solution(it));
-  const tiles = shuffle(tilesOf(it)).map((t) => {
-    const tile = h("button", { type: "button", class: "tile", lang: "en", data: { v: t } }, t);
-    tile.addEventListener("click", () => {
-      if (ctx.busy() || tile.classList.contains("used")) return;
-      sound.tap();
-      tile.classList.add("used");
-      const copy = h("button", { type: "button", class: "tile", lang: "en" }, t);
-      const entry = { t, tile, copy };
-      placed.push(entry);
-      line.append(copy);
-      copy.addEventListener("click", () => {
-        if (ctx.busy()) return;
-        placed.splice(placed.indexOf(entry), 1);
-        copy.remove();
-        tile.classList.remove("used");
-      });
-      if (placed.length === need) check();
-    });
-    return tile;
+  return assemble(card, ctx, {
+    label: T.yourSentence, tiles: tilesOf(it), html: esc, end: endMark(it), lang: "en",
+    check: (parts) => ctx.answer(answers.includes(parts.join("|")), solution(it)),
   });
-  tray.append(...tiles);
-  card.append(line, tray);
-  return (e) => {
-    if (e.key === "Backspace") {
-      placed.at(-1)?.copy.click();
-      return true;
-    }
-    const tile = tiles.find((x) => !x.classList.contains("used") && x.dataset.v.toLowerCase() === e.key.toLowerCase());
-    tile?.click();
-    return !!tile;
-  };
 }
 
 function typed(it, card, ctx) {
@@ -91,7 +63,7 @@ function typed(it, card, ctx) {
     if (!input.value.trim()) return;
     const { ok, near } = checkTyped(it, input.value, { exam: ctx.exam });
     ctx.answer(ok, { ...solution(it), near: T.near[near] || "" });
-  } }, input, button("primary", T.check, null, { type: "submit" })));
+  } }, input, button("primary", T.check, null, { type: "submit", "data-key": "↵" })));
   focusSoon(input);
   return null;
 }
@@ -134,14 +106,15 @@ function setClock(it, card, ctx) {
     if (ctx.busy()) return;
     const text = `It's ${phrase(it.h, it.m)}.`;
     ctx.answer(t === (it.h % 12) * 60 + it.m, { text, html: esc(text) });
-  });
+  }, { "data-key": "↵" });
   card.append(
-    h("div", { class: "clock-row" },
+    h("div", { class: "clock-row field-box" },
       button("quiet", T.hourLess, () => { turn(-60); sound.tap(); }), face, button("quiet", T.hourMore, () => { turn(60); sound.tap(); })),
     done);
   return (e) => {
     if (e.key === "ArrowRight" || e.key === "ArrowUp") turn(5);
     else if (e.key === "ArrowLeft" || e.key === "ArrowDown") turn(-5);
+    else if (e.key === "Enter" && ctx.settled()) done.click();
     else return false;
     return true;
   };

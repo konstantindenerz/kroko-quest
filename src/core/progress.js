@@ -115,7 +115,7 @@ export const stationRound = (st, p, today, options) =>
   st.groups.some((g) => g.skills) ? skillRound(st, p.it, today) : itemRound(st, p, options);
 
 /** Daily mix of fixed items: old mistakes first, then at most two new ones per topic. */
-function itemMix(cat, p, world, today, last, { listening = true } = {}) {
+function itemMix(cat, p, world, today, { listening = true } = {}) {
   const due = dueIds(cat, p, world.subj, today).filter((id) => cat.items[id] && (listening || !givesAway(cat.items[id]))).slice(0, 8).map((id) => cat.items[id]);
   const rec = (it) => p.it[it.id] || {};
   const played = world.stations.filter((st) => p.st[st.id]).flatMap((st) => st.groups.flatMap((g) => g.items || []));
@@ -129,18 +129,18 @@ function itemMix(cat, p, world, today, last, { listening = true } = {}) {
     perTag[tag] = (perTag[tag] || 0) + 1;
     if (perTag[tag] <= 2) fill.push(it);
   }
-  const want = Math.max(0, (last ? 6 : 12) - due.length);
+  const want = Math.max(0, 12 - due.length);
   return shuffle(due.concat(fill.slice(0, want))).map((it) => ({ ...it }));
 }
 
 /** Daily mix of skills: old mistakes, then skills of islands without gold, otherwise boss tasks to stay warm. */
-export function skillMixKeys(cat, p, world, today, last) {
+export function skillMixKeys(cat, p, world, today) {
   const its = p.it;
   const rec = (k) => its[k] || {};
   const rested = (k) => rec(k).d !== today && rec(k).lw !== today;
   const isGold = (st) => !!p.st[st.id]?.perfect;
   const due = dueIds(cat, p, world.subj, today).filter((id) => cat.skills[id]).slice(0, 6);
-  const want = (last ? 6 : 10) - due.length;
+  const want = 10 - due.length;
   const perIsland = {};
   const fill = [];
   const open = shuffle(Object.keys(cat.skills).filter((k) => {
@@ -161,9 +161,9 @@ export function skillMixKeys(cat, p, world, today, last) {
   return shuffle(due.concat(fill));
 }
 
-export function mixRound(cat, p, world, today, last, options) {
-  if (!world.math) return itemMix(cat, p, world, today, last, options);
-  return skillMixKeys(cat, p, world, today, last).flatMap((k) => expand(cat.skills[k].skill, cat.skills[k].st));
+export function mixRound(cat, p, world, today, options) {
+  if (!world.math) return itemMix(cat, p, world, today, options);
+  return skillMixKeys(cat, p, world, today).flatMap((k) => expand(cat.skills[k].skill, cat.skills[k].st));
 }
 
 /** The finale: sections of the content as one task list with section numbers. */

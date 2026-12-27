@@ -1,5 +1,5 @@
 /** Learning report: evaluates a profile for one subject. Read-only and without texts; the UI phrases the result. */
-import { dayOf, daysUntil } from "./util.js";
+import { dayOf } from "./util.js";
 import { belongsTo, MIX_ID, subjectOf } from "./catalog.js";
 import { subjectStars, worldState } from "./progress.js";
 import { rightOf } from "./english.js";
@@ -98,8 +98,6 @@ export function reportModel(cat, p, subj, today) {
     worldsDone: states.filter((s) => s.done).length,
     worlds: worlds.length,
     lastDay: lastDay || null,
-    date: p.dates[subj] || "",
-    daysLeft: daysUntil(p.dates[subj], today),
     weak: weak.slice(0, 8),
     weakMore: Math.max(0, weak.length - 8),
     fixed: uniq(ids.filter((id) => p.it[id].w > 0 && p.it[id].c >= 3).map((id) => describe(cat, id).label)),

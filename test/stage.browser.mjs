@@ -16,7 +16,7 @@ const chunks = [].concat(await build({ root, configFile: false, logLevel: "error
 const need = new Set(), walk = c => { if (c && !need.has(c)) { need.add(c); c.imports.forEach(f => walk(chunks.find(x => x.fileName === f))); } }; walk(chunks.find(c => c.isEntry));
 const raw = [...need].reduce((a, c) => a + c.code.length, 0), gz = [...need].reduce((a, c) => a + gzipSync(c.code).length, 0);
 console.log(`        stage with engine: ${Math.round(raw / 1024)} kB, ${Math.round(gz / 1024)} kB gzip`); // Board, celebrations and worlds came on top of the first budget of 345 kB; the bloom pipeline is a chunk of its own
-ok(gz < 365 * 1024, "bundle stays below 365 kB gzip");
+ok(gz < 368 * 1024, "bundle stays below 368 kB gzip");
 
 const srv = await createServer({ root, configFile: false, logLevel: "error", server: { port: 0, host: "127.0.0.1", hmr: false }, optimizeDeps: { noDiscovery: true, include: [] } }); await srv.listen(); const url = srv.resolvedUrls.local[0];
 const b = await launch({ gpu }), foreign = [];

@@ -17,12 +17,16 @@ const equation = (line) => {
 export const equationRow = equation;
 export const steps = (lines) => `<div class="steps">${lines.map(equation).join("")}</div>`;
 
-export const withGap = (q) => esc(q).replace("___", '<span class="gap"></span>');
+/** A gap is a field one can see, also where a sentence just breaks off. */
+export const withGap = (q) => esc(q).replace(/___|…$/, '<span class="gap"></span>');
+
+/** Splits a text into its sentences; quotes stay with their sentence. */
+export const sentences = (text) => String(text ?? "").split(/(?<=[^\s.]{2}[.!?][“"]?)\s+(?=[„"A-ZÄÖÜ])/).filter(Boolean);
 export const filled = (q, word) => esc(q).replace("___", `<mark>${esc(word)}</mark>`);
 
 /** Rules use " · " between statements and " → " between steps. */
 export const rule = (text) =>
   text.split(" · ").map((part) => {
     const bits = part.split(" → ");
-    return `<div class="rule-line">${bits.map((x, i) => (i && i === bits.length - 1 ? `<b>${esc(x)}</b>` : `<span>${esc(x)}</span>`)).join("<i>→</i>")}</div>`;
+    return `<div class="rule-line${bits.length > 1 ? " leads" : ""}">${bits.map((x, i) => (i && i === bits.length - 1 ? `<b>${esc(x)}</b>` : `<span>${esc(x)}</span>`)).join("<i>→</i>")}</div>`;
   }).join("");

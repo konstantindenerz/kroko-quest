@@ -23,7 +23,7 @@ export function mapLayout(W, H, { top = 0, bottom = 0 } = {}, finale = false, ar
     for (let i = 0; i < n; i++) { const up = arc ? 1 - Math.abs(i / (n - 1) * 2 - 1) ** 2 : i % 2, y = low - up * step * (arc ? 1.1 : 1); spots.push([(i + 0.5 + (up > 0.5 ? 0 : (i - (n - 1) / 2) * -0.05)) * W / n, y, Math.min(1.02 * W / n, (y - top) / 0.95)]); }
     if (!finale) spots.push([W * 0.5, sky + 0.045 * H, 0.1 * W]);
   } else {
-    const step = 0.055 * H, first = top + (finale ? 0.12 * H + SIGN * 0.55 : 0.012 * H), pitch = (low - step + SIGN - first) / 2, size = Math.min(0.46 * W, (pitch - SIGN) / 0.86), side = finale ? 0.23 : 0.25;
+    const step = 0.055 * H, first = top + (finale ? (H < 640 ? 0.07 : 0.12) * H + SIGN * 0.55 : 0.012 * H), pitch = (low - step + SIGN - first) / 2, size = Math.min(0.46 * W, Math.max(0.25 * W, (pitch - SIGN) / 0.86)), side = finale ? 0.23 : 0.25;
     sky = top + 0.055 * H;
     for (const [x, up] of arc ? [[1 - side, 0], [side, step], [1 - side, pitch], [side, pitch + step]] : [[side, 0], [1 - side, step], [side, pitch], [1 - side, pitch + step]]) spots.push([x * W, low - up, size]);
     spots.push([W * 0.5, sky + 0.045 * H, (finale ? 0.27 : 0.2) * W]);

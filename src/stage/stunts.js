@@ -29,7 +29,7 @@ export function createRider(core, S, trail, hoop) {
 
   /** Place on the water in front of an island. close: seen from near, a little further out so the landmark stays in view. */
   const home = (isl, close, face = 0) => {
-    const s = isl.s, d = (close ? 4.7 : 3.45) * s;
+    const s = isl.s, d = (close ? 6.4 : 3.45) * s;
     return { isl, close, x: isl.x + Math.sin(isl.ry) * d, y: 0.05 * s, z: isl.z + Math.cos(isl.ry) * d, s: s * 1.55, yaw: close ? face : -0.3 + clamp(-(isl.x - S.ox) * 0.015, -0.25, 0.25) };
   };
   /** He goes on from wherever he is right now; snap puts him there at once. */

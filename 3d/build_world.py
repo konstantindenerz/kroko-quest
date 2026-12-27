@@ -1,5 +1,5 @@
 # Builds every world template: islands, palms, flamingos, skyline, sun, neon signs, rewards, obstacles.
-# Usage: Blender -b --factory-startup -P 3d/build_world.py   ->  public/models/world.glb
+# Usage: Blender -b --factory-startup -P 3d/build_world.py   ->  3d/models/world.glb
 # Blender axes: Z up, front is -Y (glTF +Z). Waterline z = 0, island top z = 0.5.
 # Each template is one object with one primitive per material; colours are stored per vertex.
 import os, sys, math, random, json, struct
@@ -11,7 +11,7 @@ import numpy as np
 from mathutils import Matrix
 from lib import *
 
-OUT = os.path.normpath(os.path.join(HERE, "..", "public", "models", "world.glb"))
+OUT = os.path.normpath(os.path.join(HERE, "models", "world.glb"))
 TAU = 2 * math.pi
 
 # ------------------------------------------------------------ colours and materials
