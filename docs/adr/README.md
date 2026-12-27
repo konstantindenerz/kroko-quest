@@ -12,5 +12,7 @@ One file per decision: context, decision, consequences. A decision is never rewr
 - [8. Vocabulary is typed on the keyboard](0008-typed-vocabulary.md)
 - [9. The mini game is a limited reward](0009-limited-mini-game.md)
 - [10. English for code and docs, German for players](0010-language.md)
+- [11. Task ids are derived from the content](0011-content-derived-task-ids.md)
+- [12. Validate content in tests, not at start-up](0012-content-check.md)
 
 See also the [design decisions](../design-decisions.md) and the [development log](../development-log.md).

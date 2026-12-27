@@ -29,11 +29,12 @@ Architecture decisions live in `docs/adr/`, visual and game design decisions in 
 
 - About 2 units tall, stands on y = 0, faces +Z (glTF). Armature `kroko_rig`, mesh `kroko`.
 - Gear as separate meshes: `gear.shades`, `gear.headphones`, `gear.cap`, `gear.chain`, `gear.crown`, `gear.jacket2`, plus `gear.board`. All are visible in the file; the stage toggles them.
+- Base outfit: surfer (open hawaiian shirt, shorts, necklace). Sunglasses sit on the forehead or eyes through `gear.shades`.
 - Clips: `idle`, `wave`, `run`, `surf`, `think`, `correct`, `wrong`, `cheer1`, `cheer2`, `cheer3`, `dance`, `open`. Looping: `idle`, `run`, `surf`, `think`, `dance`. The others start and end in the first pose of `idle`.
 
-## world.glb (at most 2.5 MB)
+## world.glb (at most 2.8 MB)
 
-- One top-level node per template, origin at the bottom centre, y up: `island.a`, `island.b`, `island.c`, `island.d`, `island.finale` (about 6 across, top at y = 0.5, clear standing area for Kroko at the front, +Z), `palm.a`, `palm.b`, `flamingo.a`, `flamingo.b` (standing), `flamingo.float` (pool float), `skyline`, `sun`, `neon.arch`, `neon.palm`, `neon.wave`, `lamp`, `chest` (child `chest.lid`, hinge at the back, x axis), `trophy`, `boat`, `buoy`, `crate`, `coin`, `ramp`.
+- One top-level node per template, origin at the bottom centre, y up: `island.a`, `island.b`, `island.c`, `island.d`, `island.finale` (about 6 across, top at y = 0.5, clear standing area for Kroko at the front, +Z), `palm.a`, `palm.b`, `flamingo.a`, `flamingo.b` (standing), `flamingo.float` (pool float), `flamingo.neon` (neon tube sign), `car` (white 80s wedge sports car of our own design, no brand; children `car.wheel.fl`, `car.wheel.fr`, `car.wheel.bl`, `car.wheel.br`, faces +Z, about 4 long), `skyline`, `sun`, `neon.arch`, `neon.palm`, `neon.wave`, `lamp`, `chest` (child `chest.lid`, hinge at the back, x axis), `trophy`, `boat`, `buoy`, `crate`, `coin`, `ramp`.
 - Glowing parts use an emissive material whose name starts with `neon.`. Colours come from materials or vertex colours, no textures.
 - `public/img/map-1.webp` … `map-3.webp`, `reward.webp`, `kroko.webp` (transparent background): stills for devices without WebGL, at most 250 kB each.
 

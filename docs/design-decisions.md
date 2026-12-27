@@ -6,18 +6,26 @@ Newest entries at the end. Status is `decided`, `default` (used until a choice i
 - **decided:** 80s neon at night with a coastal city, palms, flamingos and art deco houses. A style, not a reference to any show or brand.
 - **decided:** pink is visible but used in small doses. Turquoise, cyan, violet, orange and gold carry the look.
 - **decided:** task cards stay bright and calm, so the neon never competes with reading.
-- **open:** colour mood of the world (turquoise night, sunset, balanced neon mix). Default: sunset sky with turquoise neon.
+- **decided:** sunset mood: orange and gold sky with turquoise neon. Compared with a turquoise night and a violet and pink mix.
+- **decided:** flamingos are mixed: real birds plus a few as neon signs.
+- **decided:** the beach bar serves juice. The first version had bottles and a cocktail sign, which does not fit an app for children.
+- **decided:** a white 80s wedge sports car appears in the world. It is an original design without brand, logo or recognisable model.
 
 ## Character
 - **decided:** Kroko is an upright 3D character who should appeal up to age 16: relaxed, not childish.
-- **open:** variant (blazer, street, surfer). Default: blazer.
+- **decided:** surfer variant with open hawaiian shirt, shorts and necklace. Compared with blazer and street.
 
 ## Motion and light
 - **decided:** neon that flickers on, coloured reflections on water, searchlights, a light trail behind the board, a light wave for correct answers, disco and laser light for a cleared level, fireworks for a cleared world.
 - **decided:** nothing flashes more than three times per second. Reduced motion turns the effects off.
+
+## Interface
+- **decided:** script lettering for the title, bright and calm task cards. Compared with a neon tube and a chrome title, and with dark glass and arcade cards.
+- **decided:** balanced light effects: reflections and light waves during play, the big show only for celebrations.
 
 ## Tone
 - **decided:** short, relaxed sentences. No baby talk, no pressure, mistakes are treated as normal.
 
 ## Content
 - **decided:** all English characters, places and texts are original.
+- **decided:** the English world is set in the invented town Port Lumen, around a youth radio station in an old lighthouse. The crew is Zoe, Kai, Priya, Theo and Ms Hart, plus Disco the flamingo. Their facts are listed at the top of `src/content/en-w1.js`.

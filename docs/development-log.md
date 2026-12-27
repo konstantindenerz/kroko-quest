@@ -27,3 +27,16 @@ What was tried, what feedback came back and what changed because of it. Entries 
 - Added on request: more animation and light effects, with limits for photosensitivity and reduced motion.
 - Code and docs switched from German to English (ADR 10).
 - First commit. The work before it is described above; everything after it is visible in the history.
+
+## 2026-12-27: Content
+
+- Both worlds moved to the new structure of three levels with four islands. English was rewritten around an invented radio crew; the maths generators stayed and lost only names and places.
+- Every vocabulary task became a typing task. While checking, choices such as "Are" next to "are" and wrong letter-sound tips turned up and were fixed.
+- Known gap: no native speaker has read the English texts yet.
+
+## 2026-12-27: World models and choice of variants
+
+- 23 models built in Blender: four islands, a finale arena, skyline, flamingos and props. The same scene was rendered in three moods.
+- Review: the beach bar showed bottles and a cocktail sign. It becomes a juice bar.
+- A page with variants for character, mood, flamingos, title, task card and light effects was put up for a decision. Chosen: surfer, sunset, mixed flamingos, script title, bright card, balanced light. The character was chosen from its description, before pictures existed.
+- New request: a white 80s sports car. It is built as an original design, because real models and logos are protected.
