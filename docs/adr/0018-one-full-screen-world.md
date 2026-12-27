@@ -5,7 +5,7 @@ Status: Accepted, extends ADR 5
 
 ## Context
 
-In the first complete build the 3D canvas moved between framed slots of a web page. The client tried it and said it felt like separate windows made by different people, not like a game.
+In the first complete build the 3D canvas moved between framed slots of a web page. The project owner tried it and said it felt like separate windows made by different people, not like a game.
 
 ## Decision
 

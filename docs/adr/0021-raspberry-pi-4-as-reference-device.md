@@ -5,7 +5,7 @@ Status: Accepted
 
 ## Context
 
-On a small Linux handheld the game showed only still pictures instead of the 3D world. The client then set the requirement: the game has to run on a Raspberry Pi 4 with 4 GB. Until now it was only measured on fast computers.
+On a small Linux handheld the game showed only still pictures instead of the 3D world. The project owner then set the requirement: the game has to run on a Raspberry Pi 4 with 4 GB. Until now it was only measured on fast computers.
 
 ## Decision
 

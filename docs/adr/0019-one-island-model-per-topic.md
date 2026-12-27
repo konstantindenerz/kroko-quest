@@ -5,7 +5,7 @@ Status: Accepted
 
 ## Context
 
-All levels of both subjects shared four island templates. The client wants every island to be different and English and maths to be clearly distinct.
+All levels of both subjects shared four island templates. The project owner wants every island to be different and English and maths to be clearly distinct.
 
 ## Decision
 
