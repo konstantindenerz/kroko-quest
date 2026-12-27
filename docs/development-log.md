@@ -57,3 +57,9 @@ What was tried, what feedback came back and what changed because of it. Entries 
 - Smaller eyes under heavy lids, one raised brow, a crooked grin, a stronger neck and plain, loose shorts. Accepted as the character for the game.
 - The cut-out picture for devices without WebGL showed an open mouth from the front and looked like a grimace. It now shows the calm pose from the side.
 - Known flaws: with the jacket a bit of shirt shows at the right armpit; toes dip slightly into the ground while running and dancing.
+
+## 2026-12-27: Stage
+
+- Map, task, chest and surf scenes run on one canvas. The fairness of the mini game is tested on 400 generated courses that always leave a free path.
+- The map layout was redone after the screenshot review. On phones, labels of the back row still cover some palm tops.
+- About 60 frames per second in a desktop browser. Not measured on phones.

@@ -18,5 +18,6 @@ One file per decision: context, decision, consequences. A decision is never rewr
 - [14. One simulation for the 3D and the 2D mini game](0014-shared-surf-simulation.md)
 - [15. Never lose or overwrite progress](0015-safe-state.md)
 - [16. Write and read our own GLB subset](0016-own-glb-pipeline.md)
+- [17. Fake reflections instead of extra render passes](0017-light-without-extra-passes.md)
 
 See also the [design decisions](../design-decisions.md) and the [development log](../development-log.md).

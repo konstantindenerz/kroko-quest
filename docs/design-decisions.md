@@ -34,3 +34,8 @@ Newest entries at the end. Status is `decided`, `default` (used until a choice i
 - **decided:** typed words get staged help: compare letters, then first letter and length, then copy the solution. A copied word returns at the end of the round. The first wrong letter is marked by colour and an arrow.
 - **decided:** the player opens the chest. It waits until then, also after an import.
 - **decided:** text is set in Atkinson Hyperlegible, so similar letters stay distinguishable while typing. Headings use Tilt Neon, the title Yellowtail.
+
+## Stage
+- **decided:** islands are placed by their position in the picture, so labels fit in narrow and wide windows. Island sizes vary with the window.
+- **decided:** lasers, strong searchlights and fireworks appear only in celebrations.
+- **decided:** one sports car is parked on an island, a second one passes on the coast road now and then, and the car arrives before the fireworks when a world is finished.

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Stage demo</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b1030;color:#eaf6ff;font:14px/1.3 system-ui,sans-serif;overflow:hidden;touch-action:none}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  body.window #c{left:16px;top:16px;width:calc(100% - 32px);height:var(--h,385px);border-radius:16px}
+  .label{position:fixed;z-index:2;width:125px;height:58px;box-sizing:border-box;transform:translate(-50%,0);background:#1a1446dd;border-radius:14px;padding:8px;text-align:center}
+  #bar{position:fixed;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:4px;z-index:3}
+  button,select{font:inherit;color:inherit;background:#1b1446cc;border:1px solid #19e3d688;border-radius:8px;padding:5px 9px}
+  .isle{position:fixed;transform:translate(-50%,-50%);z-index:2;border-radius:99px;white-space:nowrap}
+  #info{position:fixed;left:8px;bottom:8px;z-index:3;white-space:pre;opacity:.85;pointer-events:none}
+  #slot{position:fixed;z-index:1;border:1px dashed #19e3d666;display:none}
+  #card{position:fixed;z-index:1;background:#fbf8f1;color:#16142b;border-radius:18px;padding:18px;display:none;box-sizing:border-box}
+  body.bare #bar,body.bare #info,body.bare .isle{display:none!important}body.bare #slot{visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas><div id="slot"></div><div id="card">Task card</div><div id="bar"></div><div id="info"></div>
+<script type="module">
+import { createStage } from "./src/stage/index.js";
+const q = new URLSearchParams(location.search), $ = id => document.getElementById(id), info = $("info");
+if (q.has("bare")) document.body.classList.add("bare");
+if (q.has("h")) { document.body.classList.add("window"); document.body.style.setProperty("--h", q.get("h") + "px"); } // map window as in the app
+const stage = window.stage = await createStage($("c"), { baseUrl: q.get("base") || "./", reducedMotion: q.has("calm"), look: q.get("look") || undefined, quality: q.has("q") ? +q.get("q") : undefined, onError: e => console.info("stage: " + e.message) });
+window.ready = true;
+let ride = null, buttons = {}, streak = 0, auto = false;
+const map = { subject: "ma", islands: [{ id: "m1", stars: 3, gold: true }, { id: "m2", stars: 1, gold: false }, { id: "m3", stars: 0, gold: false }, { id: "m4", stars: 0, gold: false }], current: "m2", finale: q.has("nofinale") ? null : { id: "mf", done: false },
+  onAnchors(list) { window.anchors = list; for (const a of list) { const b = buttons[a.id] ||= Object.assign(document.body.appendChild(document.createElement("button")), { className: "isle", textContent: a.id, onclick: () => stage.travel(a.id) }); b.style.left = a.x + "px"; b.style.top = a.y + "px"; b.hidden = !a.visible; if (q.has("h")) { b.className = "label"; b.style.left = a.x + 16 + "px"; b.style.top = a.y + 16 + "px"; } } } };
+const slot = () => { const w = innerWidth, h = innerHeight, r = w < h ? { x: w * .28, y: h * .09, width: w * .44, height: h * .25 } : { x: w * .03, y: h * .22, width: w * .28, height: h * .6 }, c = w < h ? { x: 14, y: h * .36, width: w - 28, height: h * .6 } : { x: w * .34, y: h * .1, width: w * .62, height: h * .8 };
+  for (const [e, b] of [[$("slot"), r], [$("card"), c]]) Object.assign(e.style, { display: "block", left: b.x + "px", top: b.y + "px", width: b.width + "px", height: b.height + "px" }); return r; };
+const leave = () => { ride = null; $("slot").style.display = $("card").style.display = "none"; for (const b of Object.values(buttons)) b.hidden = true; };
+const show = window.show = {
+  map() { leave(); stage.showMap(map); }, play() { leave(); stage.showPlay({ rect: slot() }); },
+  correct() { stage.mood("correct", { streak: ++streak }); }, wrong() { streak = 0; stage.mood("wrong"); }, think() { stage.mood("think"); }, cheer() { stage.mood("cheer"); }, wave() { stage.mood("wave"); },
+  level() { leave(); return stage.celebrate("level"); }, world() { leave(); return stage.celebrate("world"); },
+  surf() { leave(); window.result = null; ride = window.ride = stage.surf({ seconds: 60, seed: q.has("seed") ? +q.get("seed") : undefined, onScore: n => { window.score = n; }, onEnd: r => { window.result = r; console.info("surf " + JSON.stringify(r)); } }); }, pilot() { auto = !auto; }, hide() { leave(); stage.hide(); },
+};
+if (!stage) info.textContent = "no stage (WebGL 2 missing or models not found)"; else {
+  for (const k of Object.keys(show)) $("bar").append(Object.assign(document.createElement("button"), { textContent: k, onclick: show[k] }));
+  const g = $("bar").appendChild(document.createElement("select")); for (const n of ["no gear", "shades", "headphones", "cap", "chain", "crown", "jacket2"]) g.append(new Option(n)); g.onchange = () => stage.setGear(g.selectedIndex ? g.value : null);
+  const l = $("bar").appendChild(document.createElement("select")); for (const n of ["sunset", "night", "mix"]) l.append(new Option(n)); l.value = q.get("look") || "sunset"; l.onchange = () => { q.set("look", l.value); location.search = q; };
+  addEventListener("keydown", e => { if (!ride) return; if (e.key === "ArrowLeft") ride.move(-1); if (e.key === "ArrowRight") ride.move(1); if (e.key === " " || e.key === "ArrowUp") ride.jump(); if (e.key === "p") ride.pause(); if (e.key === "r") ride.resume(); if (e.key === "Escape") ride.stop(); });
+  let sx = 0, sy = 0; addEventListener("pointerdown", e => { sx = e.clientX; sy = e.clientY; }); addEventListener("pointerup", e => { if (!ride || e.target.tagName === "BUTTON") return; const dx = e.clientX - sx, dy = e.clientY - sy; if (dy < -30 && -dy > Math.abs(dx)) ride.jump(); else ride.move((Math.abs(dx) > 20 ? dx : e.clientX - innerWidth / 2) > 0 ? 1 : -1); });
+  addEventListener("resize", () => { if (stage.stats().mode === "play") stage.setRect(slot()); });
+  setInterval(() => { info.textContent = JSON.stringify(stage.stats()) + (ride ? "\nscore " + window.score : ""); }, 400);
+  // Autopilot: follows the free lane
+  setInterval(() => { const s = auto && stage.debug.surf; if (!s) return; const S = s.sim.state, r = S.rows.find(r => r.end + .6 > S.s); if (r && r.s - S.s < S.v * .7 && r.free !== S.lane) ride.move(r.free - S.lane); }, 16);
+  if (!q.has("wait")) show[q.get("show") || "map"]();
+}
+</script>
+</body>
+</html>
