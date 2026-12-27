@@ -14,5 +14,8 @@ One file per decision: context, decision, consequences. A decision is never rewr
 - [10. English for code and docs, German for players](0010-language.md)
 - [11. Task ids are derived from the content](0011-content-derived-task-ids.md)
 - [12. Validate content in tests, not at start-up](0012-content-check.md)
+- [13. Pronunciation uses local voices only](0013-local-voices-only.md)
+- [14. One simulation for the 3D and the 2D mini game](0014-shared-surf-simulation.md)
+- [15. Never lose or overwrite progress](0015-safe-state.md)
 
 See also the [design decisions](../design-decisions.md) and the [development log](../development-log.md).

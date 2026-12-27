@@ -1,0 +1,98 @@
+/*
+ * The complete look of the interface: fonts, colours, radii, glow strengths and motion.
+ * To change the look, edit only this file (and wordmark.js for the lettering).
+ */
+
+@font-face {
+  font-family: "Yellowtail";
+  src: url("/fonts/yellowtail-latin-400-normal.woff2") format("woff2");
+  font-display: block;
+}
+@font-face {
+  font-family: "Tilt Neon";
+  src: url("/fonts/tilt-neon-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  src: url("/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Fonts. The text faces are made to keep similar letters apart, which matters when words are typed. */
+  --font-wordmark: "Yellowtail", "Brush Script MT", cursive;
+  --font-display: "Tilt Neon", "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-text: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-letters: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+
+  /* Sunset: night blue and violet as the ground */
+  --night: #100d33;
+  --night-2: #2b1550;
+  --panel: #1c1750;
+  --panel-2: #2b226b;
+  --veil: rgb(16 13 51 / 0.84);
+  --line: #55479c;
+  --ink: #fff6ea;
+  --ink-soft: #cdc3ea;
+
+  /* Lettering: warm white tube with an orange glow */
+  --tube: #ff8a3d;
+  --tube-core: #fff1dc;
+
+  /* Neon. Roles: turquoise = act, cyan = information, gold = stars, orange = streak, pink = boss and finale only. */
+  --act: #19e3d6;
+  --act-ink: #06202b;
+  --info: #38b6ff;
+  --gold: #ffc83d;
+  --gold-ink: #2b1d00;
+  --heat: #ff8a3d;
+  --boss: #ff4f9a;
+  --boss-ink: #2b0317;
+
+  /* Task cards */
+  --card: #fbf8f1;
+  --card-ink: #16142b;
+  --card-soft: #5a5673;
+  --card-line: #d9d3c4;
+  --card-key: #ffffff;
+  --card-accent: #0a6f86;
+  --ok: #04685a;
+  --ok-bg: #c9f3e8;
+  --slip: #96400a;
+  --slip-line: #d2600f;
+  --slip-bg: #ffd9b5;
+  --bad: #b02a1c;
+  --bad-bg: #fde4dd;
+  --mark: #ffe9a8;
+
+  /* Shape */
+  --r-s: 8px;
+  --r-m: 14px;
+  --r-l: 22px;
+  --r-pill: 999px;
+  --stroke: 2px;
+
+  /* Glow: 0 switches it off, 1 is full */
+  --glow: 0.85;
+  --glow-act: 0 0 calc(18px * var(--glow)) rgb(25 227 214 / 0.45);
+  --glow-gold: 0 0 calc(18px * var(--glow)) rgb(255 200 61 / 0.45);
+  --glow-boss: 0 0 calc(18px * var(--glow)) rgb(255 79 154 / 0.4);
+  --glow-ok: 0 0 0 3px #23cfb0, 0 0 calc(34px * var(--glow)) rgb(35 207 176 / 0.75);
+  --sky: radial-gradient(110% 38% at 50% 106%, rgb(255 138 61 / 0.34) 0%, rgb(160 58 120 / 0.2) 50%, transparent 100%), linear-gradient(var(--night), var(--night-2));
+
+  /* Motion */
+  --t-press: 90ms;
+  --t-fast: 180ms;
+  --t-view: 280ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

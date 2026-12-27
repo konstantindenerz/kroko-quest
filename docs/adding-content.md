@@ -172,7 +172,7 @@ write: { min: 5, hint: "…", template: "…", placeholder: "…", checks: ["…
 
 - `mix`: tasks for the daily mix. Use `withIds(list, prefix)` and give each task a `topic`, a German label.
 - `sections`: `[{ name, sid }]`, which island to practise when a section of the finale went badly. `name` must equal the section name from `build()`.
-- `reading`, `language`: pools for the finale of `en-w1`. The app does not read them itself, but `check()` and the tests do.
+- `reading`, `language`: pools for the finale of `en-w1`. The app also registers them for the daily mix, so mistakes from the finale come back there.
 
 ## Proofreading
 

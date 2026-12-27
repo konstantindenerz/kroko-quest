@@ -40,3 +40,9 @@ What was tried, what feedback came back and what changed because of it. Entries 
 - Review: the beach bar showed bottles and a cocktail sign. It becomes a juice bar.
 - A page with variants for character, mood, flamingos, title, task card and light effects was put up for a decision. Chosen: surfer, sunset, mixed flamingos, script title, bright card, balanced light. The character was chosen from its description, before pictures existed.
 - New request: a white 80s sports car. It is built as an original design, because real models and logos are protected.
+
+## 2026-12-27: App
+
+- The learning logic of the predecessor was split into modules without DOM access; the interface was rebuilt. A browser run plays every island of both subjects without WebGL.
+- Review of the screenshots: celebration and mini game work well. On the phone map the island labels covered islands and the character, so the stage layout goes back for another round.
+- Not tested yet: real phones and tablets, Safari, Firefox.

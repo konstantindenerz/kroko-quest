@@ -1,0 +1,38 @@
+.wordmark {
+  display: inline-flex;
+  gap: 0.22em;
+  font-family: var(--font-wordmark);
+  line-height: 1;
+  white-space: nowrap;
+}
+.wordmark.small { font-size: 1.6rem; padding-inline: 0.1em; }
+.wordmark.large {
+  flex-direction: column;
+  gap: 0;
+  width: fit-content;
+  font-size: clamp(5rem, 26vw, 9rem);
+  line-height: 0.86;
+  transform: rotate(-5deg);
+}
+.wordmark.large .tube:last-child { margin-left: 0.55em; }
+.wordmark .tube {
+  color: var(--tube-core);
+  text-shadow:
+    0 0 calc(0.04em * var(--glow)) var(--tube),
+    0 0 calc(0.16em * var(--glow)) var(--tube),
+    0 0 calc(0.5em * var(--glow)) color-mix(in srgb, var(--tube) 65%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Two short dips per word within 700 ms: below three flashes per second. */
+  .wordmark.flicker .tube {
+    animation: tube-on 680ms linear both;
+    animation-delay: calc(120ms + var(--n) * 260ms);
+  }
+}
+@keyframes tube-on {
+  0%, 28% { opacity: 0.12; }
+  36% { opacity: 0.85; }
+  52% { opacity: 0.3; }
+  100% { opacity: 1; }
+}

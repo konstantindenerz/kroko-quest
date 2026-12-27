@@ -29,3 +29,8 @@ Newest entries at the end. Status is `decided`, `default` (used until a choice i
 ## Content
 - **decided:** all English characters, places and texts are original.
 - **decided:** the English world is set in the invented town Port Lumen, around a youth radio station in an old lighthouse. The crew is Zoe, Kai, Priya, Theo and Ms Hart, plus Disco the flamingo. Their facts are listed at the top of `src/content/en-w1.js`.
+
+## Learning flow
+- **decided:** typed words get staged help: compare letters, then first letter and length, then copy the solution. A copied word returns at the end of the round. The first wrong letter is marked by colour and an arrow.
+- **decided:** the player opens the chest. It waits until then, also after an import.
+- **decided:** text is set in Atkinson Hyperlegible, so similar letters stay distinguishable while typing. Headings use Tilt Neon, the title Yellowtail.
