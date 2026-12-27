@@ -1,0 +1,76 @@
+/* Imprint and privacy page. Colours follow src/ui/theme.css. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  background: #100d33;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  max-width: 46rem;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(2rem, env(safe-area-inset-bottom));
+  font:
+    1.0625rem/1.6 "Atkinson Hyperlegible Next",
+    system-ui,
+    sans-serif;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  margin-bottom: 0.75rem;
+}
+nav a {
+  padding: 0.65rem 0.2rem;
+  color: #fff6ea;
+  font-weight: 700;
+}
+main {
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 3px solid #ff8a3d;
+  border-radius: 22px;
+  background: #fbf8f1;
+  color: #16142b;
+  overflow-wrap: break-word;
+}
+main a {
+  color: #0a6f86;
+}
+h1,
+h2 {
+  line-height: 1.2;
+}
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.9rem;
+}
+h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.3rem;
+}
+p {
+  margin: 0 0 0.8rem;
+}
+address {
+  margin: 0 0 0.8rem;
+  font-style: normal;
+}
+main > :last-child {
+  margin-bottom: 0;
+}
+a:focus-visible {
+  outline: 3px solid #38b6ff;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
