@@ -3,7 +3,10 @@
 export const $ = (sel, root = document) => root.querySelector(sel);
 
 export const esc = (s) =>
-  String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  String(s == null ? "" : s).replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
 
 /**
  * Creates an element. Keys starting with "on" are listeners, "html" sets markup, "data" sets data attributes,
@@ -23,7 +26,7 @@ export function h(tag, props, ...children) {
 }
 
 /** Element from trusted markup. */
-export const node = (html) => {
+const node = (html) => {
   const box = document.createElement("template");
   box.innerHTML = html.trim();
   return box.content.firstElementChild;
@@ -36,7 +39,9 @@ export function announce(text) {
   const live = $("#live");
   if (!live) return;
   live.textContent = "";
-  requestAnimationFrame(() => { live.textContent = text; });
+  requestAnimationFrame(() => {
+    live.textContent = text;
+  });
 }
 
 /** Restarts a CSS animation class. */
@@ -48,5 +53,9 @@ export function replay(el, cls) {
 
 export function focusSoon(el) {
   if (!el) return;
-  try { el.focus({ preventScroll: true }); } catch { /* detached element */ }
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    /* detached element */
+  }
 }

@@ -16,23 +16,40 @@ export const withIcon = (name, text) => [h("span", { class: "ico", html: icon(na
 
 /** Round game button. small: short caption below, badge: number at the edge. */
 export const round = (name, label, onclick, { caption = "", badge = "", cls = "", ...props } = {}) =>
-  h("button", { type: "button", class: `round ${cls}`, "aria-label": label, onclick, ...props },
-    h("span", { class: "round-disc" }, h("span", { html: icon(name) }), badge === "" ? null : h("i", { class: "badge" }, String(badge))),
-    caption ? h("span", { class: "round-text" }, caption) : null);
+  h(
+    "button",
+    { type: "button", class: `round ${cls}`, "aria-label": label, onclick, ...props },
+    h(
+      "span",
+      { class: "round-disc" },
+      h("span", { html: icon(name) }),
+      badge === "" ? null : h("i", { class: "badge" }, String(badge)),
+    ),
+    caption ? h("span", { class: "round-text" }, caption) : null,
+  );
 
 /** Three stars, the earned ones filled. Read out as one label. */
 export const starRow = (n, { gold = false } = {}) =>
-  h("span", { class: `stars${gold ? " gold" : ""}`, role: "img", "aria-label": T.starsOf3(n) },
-    [1, 2, 3].map((i) => h("i", { class: i <= n ? "on" : "", html: icon("star") })));
+  h(
+    "span",
+    { class: `stars${gold ? " gold" : ""}`, role: "img", "aria-label": T.starsOf3(n) },
+    [1, 2, 3].map((i) => h("i", { class: i <= n ? "on" : "", html: icon("star") })),
+  );
 
 function soundButton() {
-  const btn = h("button", { type: "button", class: "chip icon-only", id: "sound", "aria-label": T.sound, onclick: () => {
-    app.p.mute = !app.p.mute;
-    setMuted(app.p.mute);
-    save();
-    draw();
-    sound.tap();
-  } });
+  const btn = h("button", {
+    type: "button",
+    class: "chip icon-only",
+    id: "sound",
+    "aria-label": T.sound,
+    onclick: () => {
+      app.p.mute = !app.p.mute;
+      setMuted(app.p.mute);
+      save();
+      draw();
+      sound.tap();
+    },
+  });
   const draw = () => {
     btn.innerHTML = icon(app.p.mute ? "mute" : "sound");
     btn.setAttribute("aria-pressed", String(!app.p.mute));
@@ -64,24 +81,55 @@ export function hud({ back = null, flicker = false, extra = null } = {}) {
   Object.assign(shown, { p: p.name, subj: app.subj, stars });
   const total = h("span", { class: "total-no" }, String(stars));
   if (gained > 0 && !calm()) countUp(total, stars - gained, stars);
-  return h("header", { class: "hud" },
+  return h(
+    "header",
+    { class: "hud" },
     back || h("h1", { class: "brand" }, wordmark({ size: "small", flicker })),
-    h("div", { class: "hud-items" }, extra,
-      h("span", { class: "chip gold", id: "total", role: "img", "aria-label": T.starsTotal(stars) }, h("span", { html: icon("star") }), total),
-      soundButton(), fullscreenButton(),
-      h("button", { type: "button", class: "chip who", id: "who", onclick: () => go("profiles"), "aria-label": T.profileOf(p.name) },
-        h("span", { html: icon("user") }), h("span", { class: "who-name" }, p.name))));
+    h(
+      "div",
+      { class: "hud-items" },
+      extra,
+      h(
+        "span",
+        { class: "chip gold", id: "total", role: "img", "aria-label": T.starsTotal(stars) },
+        h("span", { html: icon("star") }),
+        total,
+      ),
+      soundButton(),
+      fullscreenButton(),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "chip who",
+          id: "who",
+          onclick: () => go("profiles"),
+          "aria-label": T.profileOf(p.name),
+        },
+        h("span", { html: icon("user") }),
+        h("span", { class: "who-name" }, p.name),
+      ),
+    ),
+  );
 }
 
-export { soundButton };
-
-export const legal = () => h("nav", { class: "legal", "aria-label": T.legal },
-  h("a", { href: "../legal-disclosure/" }, T.imprint), h("a", { href: "../privacy-policy/" }, T.privacy));
+export const legal = () =>
+  h(
+    "nav",
+    { class: "legal", "aria-label": T.legal },
+    h("a", { href: "./impressum.html" }, T.imprint),
+    h("a", { href: "./datenschutz.html" }, T.privacy),
+  );
 
 /** The way out, always with the name of the place it leads to. */
 export const backButton = (label = T.map, onclick = () => go("map"), cls = "chip back") => {
   app.exit = onclick;
-  return h("button", { type: "button", class: cls, id: "back", onclick }, h("span", { html: icon("back") }), h("span", { class: "back-label" }, label));
+  return h(
+    "button",
+    { type: "button", class: cls, id: "back", onclick },
+    h("span", { html: icon("back") }),
+    h("span", { class: "back-label" }, label),
+  );
 };
 
 /** Quiet second way to the map at the end of a menu. */
@@ -93,7 +141,18 @@ export const mapButton = () => button("quiet small", withIcon("island", T.toMap)
  * exit: { label, to }, by default the map.
  */
 export const board = ({ id = "board", cls = "", bar = null, title = "", exit = {}, card }) =>
-  h("section", { class: `board ${cls}${title ? " titled" : ""}`, id }, h("div", { class: "board-head" }, exit ? backButton(exit.label, exit.to, "exit") : null, h("h2", { class: "board-title", tabindex: "-1", "data-focus": !!title }, title ? h("span", null, title) : null), bar ? h("div", { class: "board-bar" }, bar) : null), h("div", { class: "board-body" }, card));
+  h(
+    "section",
+    { class: `board ${cls}${title ? " titled" : ""}`, id },
+    h(
+      "div",
+      { class: "board-head" },
+      exit ? backButton(exit.label, exit.to, "exit") : null,
+      h("h2", { class: "board-title", tabindex: "-1", "data-focus": !!title }, title ? h("span", null, title) : null),
+      bar ? h("div", { class: "board-bar" }, bar) : null,
+    ),
+    h("div", { class: "board-body" }, card),
+  );
 
 /** Lettering that sits in the tube at the top of the board. Without a title the bar of the round stands there. */
 export function setTitle(text, sub = "") {
@@ -109,7 +168,10 @@ export function morph(el, change) {
   change();
   const after = el.offsetHeight;
   if (calm() || !before || Math.abs(after - before) < 3 || el.classList.contains("arriving")) return;
-  el.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  el.animate([{ height: `${before}px` }, { height: `${after}px` }], {
+    duration: 260,
+    easing: "cubic-bezier(.2,.8,.2,1)",
+  });
 }
 
 /**
@@ -118,28 +180,49 @@ export function morph(el, change) {
  */
 export function bubble(text) {
   const el = h("p", { class: "bubble", id: "bubble", "aria-live": "polite" }, text);
-  let last = null, held = null;
+  let last = null,
+    held = null;
   const place = (at) => {
     last = at;
     if (!el.isConnected || !at) return;
-    const box = (sel) => { const r = $(sel)?.getBoundingClientRect(); return r?.width ? r : null; };
+    const box = (sel) => {
+      const r = $(sel)?.getBoundingClientRect();
+      return r?.width ? r : null;
+    };
     const board = box("#board:not(.away)");
     const kroko = box("#figure");
     const beside = board && board.left > innerWidth * 0.25;
-    const area = { left: 8, right: beside ? board.left - 14 : innerWidth - 8, top: (box(".top") || box(".hud-items"))?.bottom + 4 || 8, bottom: board && !beside ? board.top - 10 : box(".deck")?.top || innerHeight };
+    const area = {
+      left: 8,
+      right: beside ? board.left - 14 : innerWidth - 8,
+      top: (box(".top") || box(".hud-items"))?.bottom + 4 || 8,
+      bottom: board && !beside ? board.top - 10 : box(".deck")?.top || innerHeight,
+    };
     const gap = kroko && !beside ? kroko.right + 6 : at.x + Math.max(40, at.height * 0.3);
     // The side it already has comes first, so that it does not jump to and fro while he bobs on the waves
-    const spots = (kroko && !beside ? ["right", "top"] : ["top", "right", "left"]).sort((a, b) => (b === held?.side) - (a === held?.side));
+    const spots = (kroko && !beside ? ["right", "top"] : ["top", "right", "left"]).sort(
+      (a, b) => (b === held?.side) - (a === held?.side),
+    );
     // On the map the names of the islands stay free
     const signs = [...document.querySelectorAll(".island.lit")].map((s) => s.getBoundingClientRect());
-    const free = (x, y, w, tall) => x >= area.left - 1 && x + w <= area.right + 1 && y >= area.top - 1 && y + tall <= area.bottom + 1
-      && !signs.some((s) => x < s.right && x + w > s.left && y < s.bottom && y + tall > s.top);
+    const free = (x, y, w, tall) =>
+      x >= area.left - 1 &&
+      x + w <= area.right + 1 &&
+      y >= area.top - 1 &&
+      y + tall <= area.bottom + 1 &&
+      !signs.some((s) => x < s.right && x + w > s.left && y < s.bottom && y + tall > s.top);
     let found = null;
     for (const side of spots) {
-      const room = side === "top" ? area.right - area.left : side === "right" ? area.right - gap : at.x - Math.max(40, at.height * 0.3) - area.left;
+      const room =
+        side === "top"
+          ? area.right - area.left
+          : side === "right"
+            ? area.right - gap
+            : at.x - Math.max(40, at.height * 0.3) - area.left;
       if (room < 84) continue;
       el.style.maxWidth = `${Math.floor(Math.min(room, 272))}px`;
-      const w = el.offsetWidth, tall = el.offsetHeight;
+      const w = el.offsetWidth,
+        tall = el.offsetHeight;
       const x = side === "top" ? at.x - w / 2 : side === "right" ? gap : at.x - Math.max(40, at.height * 0.3) - w;
       const y = side === "top" ? at.y - tall - 14 : Math.max(area.top, Math.min(at.y - 4, area.bottom - tall));
       const left = Math.max(area.left, Math.min(area.right - w, x));
@@ -164,7 +247,11 @@ export function bubble(text) {
   requestAnimationFrame(() => place(last));
   el.refresh = () => place(last);
   /** Is this point on Kroko? */
-  el.hits = (x, y) => !!last && Math.abs(x - last.x) < Math.max(26, last.height * 0.45) && y > last.y - 12 && y < last.y + last.height + 16;
+  el.hits = (x, y) =>
+    !!last &&
+    Math.abs(x - last.x) < Math.max(26, last.height * 0.45) &&
+    y > last.y - 12 &&
+    y < last.y + last.height + 16;
   return el;
 }
 
@@ -180,20 +267,33 @@ export function say(text) {
 export function storageNotice(openProfiles) {
   if (!app.blocked) return null;
   const text = { off: T.storageOff, full: T.storageFull, broken: T.storageBroken }[app.blocked];
-  return h("div", { class: "notice", role: "alert" }, h("p", null, text),
-    app.blocked === "broken" && openProfiles ? button("small", T.storageRescue, openProfiles) : null);
+  return h(
+    "div",
+    { class: "notice", role: "alert" },
+    h("p", null, text),
+    app.blocked === "broken" && openProfiles ? button("small", T.storageRescue, openProfiles) : null,
+  );
 }
 
 /** Question inside the page instead of confirm(). Resolves to true or false. */
 export function ask({ title, text, yes, no = T.cancel, danger = false }) {
   return new Promise((resolve) => {
-    const dialog = h("dialog", { class: "ask", "aria-labelledby": "ask-title" },
-      h("div", { class: "card" },
+    const dialog = h(
+      "dialog",
+      { class: "ask", "aria-labelledby": "ask-title" },
+      h(
+        "div",
+        { class: "card" },
         h("h2", { id: "ask-title", class: "question" }, title),
         h("p", { class: "hint" }, text),
-        h("div", { class: "row centre" },
+        h(
+          "div",
+          { class: "row centre" },
           button("quiet", no, () => dialog.close("no"), { id: "ask-no" }),
-          button(danger ? "danger" : "primary", yes, () => dialog.close("yes"), { id: "ask-yes" }))));
+          button(danger ? "danger" : "primary", yes, () => dialog.close("yes"), { id: "ask-yes" }),
+        ),
+      ),
+    );
     dialog.addEventListener("close", () => {
       dialog.remove();
       resolve(dialog.returnValue === "yes");

@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { unpackModel } from "../src/stage/unpack.js";
 
-const source = new URL("../3d/models/", import.meta.url), packed = new URL("../public/models/", import.meta.url);
+const source = new URL("../3d/models/", import.meta.url),
+  packed = new URL("../public/models/", import.meta.url);
 
 test("every model is packed and up to date", async () => {
   const names = readdirSync(source).filter((f) => f.endsWith(".glb"));

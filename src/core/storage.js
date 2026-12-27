@@ -3,36 +3,47 @@ import { freshRewards } from "./rewards.js";
 import { LOG_MAX } from "./progress.js";
 
 export const KEY = "kroko-quest-v1";
-export const APP = "kroko-quest";
+const APP = "kroko-quest";
 export const NAME_MAX = 20;
 
 export const freshDB = () => ({ app: APP, v: 1, ts: 0, cur: null, profiles: {} });
 
 const isObject = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 
-export const cleanName = (name) => String(name == null ? "" : name).replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+const cleanName = (name) =>
+  String(name == null ? "" : name)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, NAME_MAX);
 
 /** The sunglasses used to be an item. Kroko always wears them now, so nothing else is put on. */
 const wearing = (id) => (id && id !== "shades" ? id : null);
 
 /** Fills in missing fields so that older or incomplete states stay playable. */
-export function complete(p) {
+function complete(p) {
   const src = isObject(p) ? p : {};
   const part = (key) => (isObject(src[key]) ? { ...src[key] } : {});
   return {
     ...src,
     name: cleanName(src.name) || "?",
-    st: part("st"), it: part("it"), seen: part("seen"), world: part("world"), days: part("days"),
-    exams: part("exams"), drafts: part("drafts"),
+    st: part("st"),
+    it: part("it"),
+    seen: part("seen"),
+    world: part("world"),
+    days: part("days"),
+    exams: part("exams"),
+    drafts: part("drafts"),
     log: Array.isArray(src.log) ? src.log : [],
-    subj: src.subj || "", gear: wearing(src.gear), mute: !!src.mute,
+    subj: src.subj || "",
+    gear: wearing(src.gear),
+    mute: !!src.mute,
     rw: { ...freshRewards(), ...part("rw"), chests: isObject(src.rw?.chests) ? { ...src.rw.chests } : {} },
   };
 }
 
 const readable = (d) => isObject(d) && d.v === 1 && isObject(d.profiles);
 
-export function adopt(d) {
+function adopt(d) {
   const db = { ...freshDB(), ...d, profiles: {} };
   for (const [id, p] of Object.entries(d.profiles)) db.profiles[id] = complete(p);
   if (!db.profiles[db.cur]) db.cur = Object.keys(db.profiles)[0] || null;
@@ -54,7 +65,9 @@ export function loadDB(store) {
   try {
     const d = JSON.parse(raw);
     if (readable(d)) return { db: adopt(d), blocked: "", raw };
-  } catch { /* reported as broken below */ }
+  } catch {
+    /* reported as broken below */
+  }
   return { db: freshDB(), blocked: "broken", raw };
 }
 
@@ -70,7 +83,7 @@ export function saveDB(store, db, blocked) {
   }
 }
 
-/* ---------- Profiles ---------- */
+/* Profiles */
 
 export function addProfile(db, name) {
   const clean = cleanName(name);
@@ -93,7 +106,7 @@ export function removeProfile(db, id) {
   if (db.cur === id) db.cur = Object.keys(db.profiles)[0] || null;
 }
 
-/* ---------- Merging ---------- */
+/* Merging */
 
 const byKey = (a, b, pick) => {
   const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
@@ -106,21 +119,24 @@ const betterStars = (p, q) => ({
   perfect: !!(p?.perfect || q?.perfect),
 });
 
-export const mergeExams = (a = [], b = []) =>
+const mergeExams = (a = [], b = []) =>
   Object.values(Object.fromEntries([...a, ...b].map((e) => [`${e.day}|${e.pts}|${e.total}`, e])))
-    .sort((x, y) => x.day - y.day).slice(-6);
+    .sort((x, y) => x.day - y.day)
+    .slice(-6);
 
-export const mergeLog = (a = [], b = []) =>
+const mergeLog = (a = [], b = []) =>
   Object.values(Object.fromEntries([...a, ...b].filter((e) => e && e.t).map((e) => [`${e.t}|${e.id}`, e])))
-    .sort((x, y) => x.t - y.t).slice(-LOG_MAX);
+    .sort((x, y) => x.t - y.t)
+    .slice(-LOG_MAX);
 
 /** Merges two states of the same profile. No progress is lost; a keeps its name and settings. */
-export function mergeProfile(a, b) {
+function mergeProfile(a, b) {
   const x = complete(a);
   const y = complete(b);
   const newerRun = (x.run?.ts || 0) >= (y.run?.ts || 0) ? x.run : y.run;
   return {
-    ...y, ...x,
+    ...y,
+    ...x,
     st: byKey(x.st, y.st, betterStars),
     it: byKey(x.it, y.it, (p, q) => (!p ? q : !q ? p : laterRecord(p, q))),
     seen: byKey(x.seen, y.seen, (p, q) => [...new Set([...(p || []), ...(q || [])])]),
@@ -129,7 +145,8 @@ export function mergeProfile(a, b) {
     exams: byKey(x.exams, y.exams, mergeExams),
     drafts: byKey(x.drafts, y.drafts, (p, q) => p || q),
     log: mergeLog(x.log, y.log),
-    subj: x.subj || y.subj, gear: x.gear || y.gear,
+    subj: x.subj || y.subj,
+    gear: x.gear || y.gear,
     rw: {
       // Maximum instead of sum, so importing twice does not multiply plays.
       games: Math.max(x.rw.games, y.rw.games),
@@ -143,7 +160,7 @@ export function mergeProfile(a, b) {
   };
 }
 
-/* ---------- Export and import ---------- */
+/* Export and import */
 
 export const exportText = (db) => JSON.stringify({ ...db, exported: new Date().toISOString() }, null, 1);
 
@@ -152,19 +169,27 @@ const OLD_GEAR = [null, "shades", "headphones", "cap", "chain", "crown", "jacket
 const OLD_PARTS = {
   en: { A: ["Reading und Listening", "s11"], B: ["Words", "s13"], C: ["Language", ""], D: ["Writing", "s12"] },
   ma: {
-    1: ["Rechnen mit der Zeitung", "m12"], 2: ["Fehlersuche", "m6"], 3: ["Reihenfolge beim Rechnen", "m4"],
-    4: ["Terme, Rechenbäume und Fachbegriffe", "m1"], 5: ["Geschickt rechnen", "m7"], 6: ["Potenzen", "m5"],
+    1: ["Rechnen mit der Zeitung", "m12"],
+    2: ["Fehlersuche", "m6"],
+    3: ["Reihenfolge beim Rechnen", "m4"],
+    4: ["Terme, Rechenbäume und Fachbegriffe", "m1"],
+    5: ["Geschickt rechnen", "m7"],
+    6: ["Potenzen", "m5"],
   },
 };
 const OLD_FINALE = { en: "fin", ma: "mfin" };
 
-const oldExams = (subj, exams, home) => (Array.isArray(exams) ? exams : []).map((e) => ({
-  day: e.day, pts: e.pts, total: e.total, grade: e.grade,
-  parts: Object.entries(e.parts || {}).map(([k, v]) => {
-    const [name, sid] = OLD_PARTS[subj][k] || [String(k), ""];
-    return { name, sid: home(sid), ok: v[0] | 0, n: v[1] | 0 };
-  }),
-}));
+const oldExams = (subj, exams, home) =>
+  (Array.isArray(exams) ? exams : []).map((e) => ({
+    day: e.day,
+    pts: e.pts,
+    total: e.total,
+    grade: e.grade,
+    parts: Object.entries(e.parts || {}).map(([k, v]) => {
+      const [name, sid] = OLD_PARTS[subj][k] || [String(k), ""];
+      return { name, sid: home(sid), ok: v[0] | 0, n: v[1] | 0 };
+    }),
+  }));
 
 const played = (p) => !!p && [p.st, p.it].some((x) => isObject(x) && Object.keys(x).length > 0);
 
@@ -172,7 +197,7 @@ const played = (p) => !!p && [p.st, p.it].some((x) => isObject(x) && Object.keys
  * Converts an old state (v: 3). first: first world per subject, { en: World, ma: World }.
  * legacy: islands that no longer exist → where their topics live now, { s13: "s9" }. Empty profiles are dropped.
  */
-export function fromV3(d, first, legacy = {}) {
+function fromV3(d, first, legacy = {}) {
   const home = (sid) => legacy[sid] || sid;
   const moved = (map, pick) => {
     const out = {};
@@ -204,7 +229,14 @@ export function fromV3(d, first, legacy = {}) {
       return subj && first[subj] ? { ...e, id: first[subj].finale.id } : e?.id ? { ...e, id: home(e.id) } : e;
     });
     db.profiles[`v3-${id}`] = complete({
-      name: p.name, st, it: moved(p.it, laterRecord), seen: moved(p.seen, (a, b) => a.concat(b)), exams, log, mute: p.mute, subj: p.subj,
+      name: p.name,
+      st,
+      it: moved(p.it, laterRecord),
+      seen: moved(p.seen, (a, b) => a.concat(b)),
+      exams,
+      log,
+      mute: p.mute,
+      subj: p.subj,
       gear: OLD_GEAR[p.hat | 0] || null,
       days: { en: p.day?.n || 0, ma: ma.day?.n || 0 },
       drafts: p.draft ? { s12: String(p.draft) } : {},
@@ -240,7 +272,9 @@ export function importInto(db, incoming) {
   const result = { added: [], merged: [] };
   const fold = (s) => s.toLocaleLowerCase("de");
   for (const [id, p] of Object.entries(incoming.profiles)) {
-    const twin = db.profiles[id] ? id : Object.keys(db.profiles).find((k) => fold(db.profiles[k].name) === fold(p.name));
+    const twin = db.profiles[id]
+      ? id
+      : Object.keys(db.profiles).find((k) => fold(db.profiles[k].name) === fold(p.name));
     if (twin) {
       db.profiles[twin] = mergeProfile(db.profiles[twin], p);
       result.merged.push(db.profiles[twin].name);

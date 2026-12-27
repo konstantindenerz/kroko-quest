@@ -50,25 +50,64 @@ export function setStreak() {
 export function play(root) {
   const { G } = app;
   const figure = h("div", { class: "figure", id: "figure" });
-  const progress = h("div", { class: "bulbs", id: "progress", role: "progressbar", "aria-label": T.progress, "aria-valuemin": 0, "aria-valuemax": 100 });
+  const progress = h("div", {
+    class: "bulbs",
+    id: "progress",
+    role: "progressbar",
+    "aria-label": T.progress,
+    "aria-valuemin": 0,
+    "aria-valuemax": 100,
+  });
   const sign = board({
     exit: { to: leave },
     bar: [progress, h("span", { class: "count", id: "count" })],
-    card: [h("article", { class: "card", id: "card" }), h("section", { class: "sheet", id: "sheet", hidden: true, "aria-live": "polite" })],
+    card: [
+      h("article", { class: "card", id: "card" }),
+      h("section", { class: "sheet", id: "sheet", hidden: true, "aria-live": "polite" }),
+    ],
   });
   root.append(
-    h("header", { class: "hud" },
-      h("div", { class: "hud-items" }, h("span", { class: "streak off", id: "streak", role: "img" }),
-        h("span", { class: "chip gold", id: "total", role: "img", "aria-label": T.starsTotal(subjectStars(app.cat, app.p, app.subj)) }, h("span", { html: icon("star") }), String(subjectStars(app.cat, app.p, app.subj))),
-        fullscreenButton())),
-    figure, bubble(T.play.start),
-    h("main", { class: "desk" }, sign));
+    h(
+      "header",
+      { class: "hud" },
+      h(
+        "div",
+        { class: "hud-items" },
+        h("span", { class: "streak off", id: "streak", role: "img" }),
+        h(
+          "span",
+          {
+            class: "chip gold",
+            id: "total",
+            role: "img",
+            "aria-label": T.starsTotal(subjectStars(app.cat, app.p, app.subj)),
+          },
+          h("span", { html: icon("star") }),
+          String(subjectStars(app.cat, app.p, app.subj)),
+        ),
+        fullscreenButton(),
+      ),
+    ),
+    figure,
+    bubble(T.play.start),
+    h("main", { class: "desk" }, sign),
+  );
   setStreak();
 
   const { world: place, st } = G;
-  const level = st.finale ? place.levels.length - 1 : st.level ?? app.level;
+  const level = st.finale ? place.levels.length - 1 : (st.level ?? app.level);
   const island = st.id === MIX_ID ? nextStation(app.p, place, level).id : st.id;
-  arrive(sign, show("play", { island, figure, face: () => (isWide() ? "right" : "down"), bay: level, map: bayOf(place, level, island) }), roundTone());
+  arrive(
+    sign,
+    show("play", {
+      island,
+      figure,
+      face: () => (isWide() ? "right" : "down"),
+      bay: level,
+      map: bayOf(place, level, island),
+    }),
+    roundTone(),
+  );
   return () => {
     setBoard(null);
     dispose();

@@ -23,7 +23,9 @@ function weakSpots(cat, its, ids) {
     const r = its[id];
     const info = describe(cat, id);
     const key = `${info.sid}|${info.label}`;
-    const g = groups[key] || (groups[key] = { label: info.label, sid: info.sid, mistakes: 0, last: 0, since: Infinity, items: [] });
+    const g =
+      groups[key] ||
+      (groups[key] = { label: info.label, sid: info.sid, mistakes: 0, last: 0, since: Infinity, items: [] });
     g.mistakes += r.w;
     g.last = Math.max(g.last, r.lw || 0);
     g.since = Math.min(g.since, r.c || 0);
@@ -73,21 +75,29 @@ export function reportModel(cat, p, subj, today) {
   const exams = worlds
     .flatMap((w) => (p.exams[w.id] || []).map((e) => ({ ...e, world: w.id, worst: weakestPart(e.parts || []) })))
     .sort((a, b) => b.day - a.day);
-  const weak = weakSpots(cat, p.it, ids.filter((id) => p.it[id].w > 0 && p.it[id].c < 3));
+  const weak = weakSpots(
+    cat,
+    p.it,
+    ids.filter((id) => p.it[id].w > 0 && p.it[id].c < 3),
+  );
   const playedIds = new Set(log.map((e) => e.id));
   const startedWorlds = new Set(worlds.filter((w, i) => states[i].started || i === 0).map((w) => w.id));
   // Untouched islands are listed only for worlds in use, otherwise future worlds would flood the report.
   const fresh = stations.filter((st) => startedWorlds.has(st.world) && !p.st[st.id] && !playedIds.has(st.id));
   const lastDay = Math.max(
-    0, p.days[subj] || 0,
+    0,
+    p.days[subj] || 0,
     ...ids.map((id) => Math.max(p.it[id].d || 0, p.it[id].lw || 0)),
     ...exams.map((e) => e.day || 0),
     ...log.map((e) => dayOf(e.t)),
   );
-  const rounds = log.slice(-10).reverse().map((e) => {
-    const labels = uniq((e.miss || []).map((id) => describe(cat, id)?.label));
-    return { ...e, labels: labels.slice(0, 3), more: Math.max(0, labels.length - 3) };
-  });
+  const rounds = log
+    .slice(-10)
+    .reverse()
+    .map((e) => {
+      const labels = uniq((e.miss || []).map((id) => describe(cat, id)?.label));
+      return { ...e, labels: labels.slice(0, 3), more: Math.max(0, labels.length - 3) };
+    });
   const enough = ids.length >= 8 || exams.length > 0 || log.length > 0 || states.some((s) => s.started);
   return {
     subj,

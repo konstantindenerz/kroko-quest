@@ -9,6 +9,9 @@ const NAME = "Kroko Quest";
  * flicker: the two words switch on one after the other, once.
  */
 export function wordmark({ size = "small", flicker = false } = {}) {
-  return h("span", { class: `wordmark ${size}${flicker ? " flicker" : ""}`, role: "img", "aria-label": NAME },
-    NAME.split(" ").map((word, i) => h("span", { class: "tube", style: `--n:${i}`, "aria-hidden": "true" }, word)));
+  return h(
+    "span",
+    { class: `wordmark ${size}${flicker ? " flicker" : ""}`, role: "img", "aria-label": NAME },
+    NAME.split(" ").map((word, i) => h("span", { class: "tube", style: `--n:${i}`, "aria-hidden": "true" }, word)),
+  );
 }

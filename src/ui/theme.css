@@ -95,7 +95,16 @@
   --glow-gold: 0 0 calc(18px * var(--glow)) rgb(255 200 61 / 0.45);
   --glow-boss: 0 0 calc(18px * var(--glow)) rgb(255 79 154 / 0.4);
   --glow-ok: 0 0 0 3px #23cfb0, 0 0 calc(34px * var(--glow)) rgb(35 207 176 / 0.75);
-  --sky: linear-gradient(#1c174c, #3d2877 9%, #70357c 13%, #b9485f 16%, #ff8f62 18.5%, #7a3f7c 18.7%, #1b2a66 32%, #0b0d33);
+  --sky: linear-gradient(
+    #1c174c,
+    #3d2877 9%,
+    #70357c 13%,
+    #b9485f 16%,
+    #ff8f62 18.5%,
+    #7a3f7c 18.7%,
+    #1b2a66 32%,
+    #0b0d33
+  );
 
   /* Motion */
   --t-press: 90ms;

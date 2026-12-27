@@ -3,7 +3,13 @@ import { asList } from "./util.js";
 import { plainQuotes } from "./english.js";
 
 const tidy = (s) =>
-  plainQuotes(s).normalize("NFC").replace(/[‐‑–]/g, "-").replace(/\s+/g, " ").trim().replace(/[.!?…]+$/, "").trim();
+  plainQuotes(s)
+    .normalize("NFC")
+    .replace(/[‐‑–]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.!?…]+$/, "")
+    .trim();
 
 /** Hyphen versus space is rarely what a vocabulary task is about. */
 const joined = (s) => s.replace(/-/g, " ");
@@ -42,7 +48,7 @@ function table(a, b) {
   return d;
 }
 
-export function distance(typed, target) {
+function distance(typed, target) {
   const a = [...typed];
   const b = [...target];
   return table(a, b)[a.length][b.length];
@@ -62,11 +68,16 @@ export function diffLetters(value, target) {
   while (i || j) {
     const same = i && j && a[i - 1].toLowerCase() === b[j - 1].toLowerCase();
     if (same && d[i][j] === d[i - 1][j - 1]) {
-      out.push({ ch: a[i - 1], s: a[i - 1] === b[j - 1] || (i === 1 && j === 1 && b[0] === b[0].toLowerCase()) ? "ok" : "case" });
-      i--; j--;
+      out.push({
+        ch: a[i - 1],
+        s: a[i - 1] === b[j - 1] || (i === 1 && j === 1 && b[0] === b[0].toLowerCase()) ? "ok" : "case",
+      });
+      i--;
+      j--;
     } else if (i && j && !same && d[i][j] === d[i - 1][j - 1] + 1) {
       out.push({ ch: a[i - 1], s: "bad" });
-      i--; j--;
+      i--;
+      j--;
     } else if (j && d[i][j] === d[i][j - 1] + 1) {
       out.push({ ch: "", s: "gap" });
       j--;

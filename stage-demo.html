@@ -1,54 +1,305 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Stage demo</title>
-<style>
-  html,body{margin:0;height:100%;background:#0b1030;color:#eaf6ff;font:14px/1.3 system-ui,sans-serif;overflow:hidden;touch-action:none}
-  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #bar{position:fixed;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:4px;z-index:3}
-  button,select{font:inherit;color:inherit;background:#1b1446cc;border:1px solid #19e3d688;border-radius:8px;padding:5px 9px}
-  .isle{position:fixed;transform:translate(-50%,0);z-index:2;width:125px;height:58px;text-align:center}
-  #info{position:fixed;left:8px;bottom:8px;z-index:3;white-space:pre;opacity:.85;pointer-events:none}
-  #board{position:fixed;z-index:1;box-sizing:border-box;padding:30px 12px 12px;display:none}#board div{height:100%;background:#fbf8f1;color:#16142b;border-radius:16px;padding:18px;box-sizing:border-box}
-  body.bare #bar,body.bare #info,body.bare .isle{display:none!important}
-</style>
-</head>
-<body>
-<canvas id="c" aria-hidden="true"></canvas><div id="board"><div>Task card</div></div><div id="bar"></div><div id="info"></div>
-<script type="module">
-import { createStage } from "./src/stage/index.js";
-import { subjects } from "./src/content/index.js";
-import { themeOf } from "./src/core/themes.js";
-const theme = id => themeOf(subjects.find(s => s.id === id).worlds[0]);
-const q = new URLSearchParams(location.search), $ = id => document.getElementById(id), info = $("info");
-if (q.has("bare")) document.body.classList.add("bare");
-const stage = window.stage = await createStage($("c"), { baseUrl: q.get("base") || "./", reducedMotion: q.has("calm"), islands: q.get("islands")?.split(","), look: q.get("look") || undefined, quality: q.has("q") ? +q.get("q") : undefined, onError: e => console.info("stage: " + e.message) });
-window.ready = true;
-let ride = null, buttons = {}, streak = 0, auto = false, bay = +(q.get("bay") || 0), subject = "en"; const tall = () => innerWidth < innerHeight;
-const map = () => ({ subject, bay, theme: theme(subject), islands: [{ id: "m1", stars: 3, gold: true }, { id: "m2", stars: 1, gold: false }, { id: "m3", stars: 0, gold: false }, { id: "m4", stars: 0, gold: false }], current: "m2", finale: bay === 2 ? { id: "mf", done: false } : null, inset: { top: 90, bottom: tall() ? 130 : 96 },
-  onAnchors(list) { window.anchors = list; for (const b of Object.values(buttons)) b.hidden = true; for (const a of list) { const b = buttons[a.id] ||= Object.assign(document.body.appendChild(document.createElement("button")), { className: "isle", textContent: a.id, onclick: () => show.play(a.id) }); b.style.left = a.x + "px"; b.style.top = a.y + "px"; b.hidden = !a.visible; } } });
-const boardBox = () => tall() ? { x: 14, y: innerHeight * .4, width: innerWidth - 28, height: innerHeight * .54 } : { x: innerWidth * .42, y: innerHeight * .2, width: innerWidth * .44, height: innerHeight * .56 };
-const figure = window.figure = () => tall() ? { x: innerWidth * .15, y: 64, width: innerWidth * .6, height: innerHeight * .4 - 76 } : { x: innerWidth * .12, y: innerHeight * .16, width: innerWidth * .28, height: innerHeight * .74 };
-const boardOn = () => { const b = boardBox(); Object.assign($("board").style, { display: "block", left: b.x + "px", top: b.y + "px", width: b.width + "px", height: b.height + "px" }); stage.setBoard(() => $("board").getBoundingClientRect()); };
-const leave = () => { ride = null; $("board").style.display = "none"; stage.setBoard(null); stage.tone("idle"); };
-const show = window.show = {
-  title() { leave(); return stage.showTitle({ figure }); }, map() { leave(); return stage.showMap(map()); }, next() { bay = (bay + 1) % 3; return show.map(); }, subject() { subject = subject === "ma" ? "en" : "ma"; return show.map(); },
-  play(id = "m1") { leave(); boardOn(); return stage.showPlay({ island: id, figure, face: tall() ? "down" : "right" }); },
-  correct() { stage.tone("good"); stage.mood("correct", { streak: ++streak }); }, wrong() { streak = 0; stage.tone("bad"); stage.mood("wrong"); }, think() { stage.tone("idle"); stage.mood("think"); }, cheer() { stage.mood("cheer"); },
-  worlds() { leave(); return stage.showWorlds({ current: subject, inset: { top: 90, bottom: 130 }, worlds: [{ id: "en", theme: theme("en"), done: true }, { id: "en2", soon: true }, { id: "ma", theme: theme("ma") }, { id: "ma2", soon: true }], onAnchors(l) { window.marks = l; } }); }, turn() { const l = ["en", "en2", "ma", "ma2"]; subject = l[(l.indexOf(subject) + 1) % 4]; stage.turnWorlds(subject); },
-  chest() { leave(); return stage.showChest(); }, level() { leave(); return stage.celebrate("level"); }, world() { leave(); return stage.celebrate("world"); }, skip() { stage.skip(); },
-  surf() { leave(); window.result = null; ride = window.ride = stage.surf({ seconds: 60, seed: q.has("seed") ? +q.get("seed") : undefined, onScore: n => { window.score = n; }, onEnd: r => { window.result = r; } }); }, pilot() { auto = !auto; }, hide() { leave(); stage.hide(); },
-};
-if (!stage) info.textContent = "no stage (WebGL 2 missing or models not found)"; else {
-  for (const k of Object.keys(show)) $("bar").append(Object.assign(document.createElement("button"), { textContent: k, onclick: () => void show[k]() }));
-  const g = $("bar").appendChild(document.createElement("select")); for (const n of ["none", "headphones", "cap", "chain", "crown", "jacket2", "mirror"]) g.append(new Option(n)); g.onchange = () => stage.setGear(g.selectedIndex ? g.value : null);
-  const l = $("bar").appendChild(document.createElement("select")); for (const n of ["sunset", "night", "mix"]) l.append(new Option(n)); l.value = q.get("look") || "sunset"; l.onchange = () => { q.set("look", l.value); location.search = q; };
-  addEventListener("keydown", e => { if (!ride) return; if (e.key === "ArrowLeft") ride.move(-1); if (e.key === "ArrowRight") ride.move(1); if (e.key === " " || e.key === "ArrowUp") ride.jump(); if (e.key === "p") ride.pause(); if (e.key === "r") ride.resume(); if (e.key === "Escape") ride.stop(); });
-  setInterval(() => { info.textContent = JSON.stringify(stage.stats()) + (ride ? "\nscore " + window.score : ""); }, 400);
-  // Autopilot: follows the free lane
-  setInterval(() => { const s = auto && stage.debug.surf; if (!s) return; const S = s.sim.state, r = S.rows.find(r => r.end + .6 > S.s); if (r && r.s - S.s < S.v * .7 && r.free !== S.lane) ride.move(r.free - S.lane); }, 16);
-  if (!q.has("wait")) void show[q.get("show") || "map"]();
-}
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Stage demo</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0b1030;
+        color: #eaf6ff;
+        font:
+          14px/1.3 system-ui,
+          sans-serif;
+        overflow: hidden;
+        touch-action: none;
+      }
+      #c {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #bar {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        top: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        z-index: 3;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        background: #1b1446cc;
+        border: 1px solid #19e3d688;
+        border-radius: 8px;
+        padding: 5px 9px;
+      }
+      .isle {
+        position: fixed;
+        transform: translate(-50%, 0);
+        z-index: 2;
+        width: 125px;
+        height: 58px;
+        text-align: center;
+      }
+      #info {
+        position: fixed;
+        left: 8px;
+        bottom: 8px;
+        z-index: 3;
+        white-space: pre;
+        opacity: 0.85;
+        pointer-events: none;
+      }
+      #board {
+        position: fixed;
+        z-index: 1;
+        box-sizing: border-box;
+        padding: 30px 12px 12px;
+        display: none;
+      }
+      #board div {
+        height: 100%;
+        background: #fbf8f1;
+        color: #16142b;
+        border-radius: 16px;
+        padding: 18px;
+        box-sizing: border-box;
+      }
+      body.bare #bar,
+      body.bare #info,
+      body.bare .isle {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" aria-hidden="true"></canvas>
+    <div id="board"><div>Task card</div></div>
+    <div id="bar"></div>
+    <div id="info"></div>
+    <script type="module">
+      import { createStage } from "./src/stage/index.js";
+      import { subjects } from "./src/content/index.js";
+      import { themeOf } from "./src/core/themes.js";
+      const theme = (id) => themeOf(subjects.find((s) => s.id === id).worlds[0]);
+      const q = new URLSearchParams(location.search),
+        $ = (id) => document.getElementById(id),
+        info = $("info");
+      if (q.has("bare")) document.body.classList.add("bare");
+      const stage = (window.stage = await createStage($("c"), {
+        baseUrl: q.get("base") || "./",
+        reducedMotion: q.has("calm"),
+        islands: q.get("islands")?.split(","),
+        look: q.get("look") || undefined,
+        quality: q.has("q") ? +q.get("q") : undefined,
+        model: q.get("model") || undefined,
+        onError: (e) => console.info("stage: " + e.message),
+      }));
+      window.ready = true;
+      let ride = null,
+        buttons = {},
+        streak = 0,
+        auto = false,
+        bay = +(q.get("bay") || 0),
+        subject = "en";
+      const tall = () => innerWidth < innerHeight;
+      const map = () => ({
+        subject,
+        bay,
+        theme: theme(subject),
+        islands: [
+          { id: "m1", stars: 3, gold: true },
+          { id: "m2", stars: 1, gold: false },
+          { id: "m3", stars: 0, gold: false },
+          { id: "m4", stars: 0, gold: false },
+        ],
+        current: "m2",
+        finale: bay === 2 ? { id: "mf", done: false } : null,
+        inset: { top: 90, bottom: tall() ? 130 : 96 },
+        onAnchors(list) {
+          window.anchors = list;
+          for (const b of Object.values(buttons)) b.hidden = true;
+          for (const a of list) {
+            const b = (buttons[a.id] ||= Object.assign(document.body.appendChild(document.createElement("button")), {
+              className: "isle",
+              textContent: a.id,
+              onclick: () => show.play(a.id),
+            }));
+            b.style.left = a.x + "px";
+            b.style.top = a.y + "px";
+            b.hidden = !a.visible;
+          }
+        },
+      });
+      const boardBox = () =>
+        tall()
+          ? { x: 14, y: innerHeight * 0.4, width: innerWidth - 28, height: innerHeight * 0.54 }
+          : { x: innerWidth * 0.42, y: innerHeight * 0.2, width: innerWidth * 0.44, height: innerHeight * 0.56 };
+      const figure = (window.figure = () =>
+        tall()
+          ? { x: innerWidth * 0.15, y: 64, width: innerWidth * 0.6, height: innerHeight * 0.4 - 76 }
+          : { x: innerWidth * 0.12, y: innerHeight * 0.16, width: innerWidth * 0.28, height: innerHeight * 0.74 });
+      const boardOn = () => {
+        const b = boardBox();
+        Object.assign($("board").style, {
+          display: "block",
+          left: b.x + "px",
+          top: b.y + "px",
+          width: b.width + "px",
+          height: b.height + "px",
+        });
+        stage.setBoard(() => $("board").getBoundingClientRect());
+      };
+      const leave = () => {
+        ride = null;
+        $("board").style.display = "none";
+        stage.setBoard(null);
+        stage.tone("idle");
+      };
+      const show = (window.show = {
+        title() {
+          leave();
+          return stage.showTitle({ figure });
+        },
+        map() {
+          leave();
+          return stage.showMap(map());
+        },
+        next() {
+          bay = (bay + 1) % 3;
+          return show.map();
+        },
+        subject() {
+          subject = subject === "ma" ? "en" : "ma";
+          return show.map();
+        },
+        play(id = "m1") {
+          leave();
+          boardOn();
+          return stage.showPlay({ island: id, figure, face: tall() ? "down" : "right" });
+        },
+        correct() {
+          stage.tone("good");
+          stage.mood("correct", { streak: ++streak });
+        },
+        wrong() {
+          streak = 0;
+          stage.tone("bad");
+          stage.mood("wrong");
+        },
+        think() {
+          stage.tone("idle");
+          stage.mood("think");
+        },
+        cheer() {
+          stage.mood("cheer");
+        },
+        worlds() {
+          leave();
+          return stage.showWorlds({
+            current: subject,
+            inset: { top: 90, bottom: 130 },
+            worlds: [
+              { id: "en", theme: theme("en"), done: true },
+              { id: "en2", soon: true },
+              { id: "ma", theme: theme("ma") },
+              { id: "ma2", soon: true },
+            ],
+            onAnchors(l) {
+              window.marks = l;
+            },
+          });
+        },
+        turn() {
+          const l = ["en", "en2", "ma", "ma2"];
+          subject = l[(l.indexOf(subject) + 1) % 4];
+          stage.turnWorlds(subject);
+        },
+        chest() {
+          leave();
+          return stage.showChest();
+        },
+        level() {
+          leave();
+          return stage.celebrate("level");
+        },
+        world() {
+          leave();
+          return stage.celebrate("world");
+        },
+        skip() {
+          stage.skip();
+        },
+        surf() {
+          leave();
+          window.result = null;
+          ride = window.ride = stage.surf({
+            seconds: 60,
+            seed: q.has("seed") ? +q.get("seed") : undefined,
+            onScore: (n) => {
+              window.score = n;
+            },
+            onEnd: (r) => {
+              window.result = r;
+            },
+          });
+        },
+        pilot() {
+          auto = !auto;
+        },
+        hide() {
+          leave();
+          stage.hide();
+        },
+      });
+      if (!stage) info.textContent = "no stage (WebGL 2 missing or models not found)";
+      else {
+        for (const k of Object.keys(show))
+          $("bar").append(
+            Object.assign(document.createElement("button"), { textContent: k, onclick: () => void show[k]() }),
+          );
+        const g = $("bar").appendChild(document.createElement("select"));
+        for (const n of ["none", "headphones", "cap", "chain", "crown", "jacket2", "mirror"]) g.append(new Option(n));
+        g.onchange = () => stage.setGear(g.selectedIndex ? g.value : null);
+        const l = $("bar").appendChild(document.createElement("select"));
+        for (const n of ["sunset", "night", "mix"]) l.append(new Option(n));
+        l.value = q.get("look") || "sunset";
+        l.onchange = () => {
+          q.set("look", l.value);
+          location.search = q;
+        };
+        addEventListener("keydown", (e) => {
+          if (!ride) return;
+          if (e.key === "ArrowLeft") ride.move(-1);
+          if (e.key === "ArrowRight") ride.move(1);
+          if (e.key === " " || e.key === "ArrowUp") ride.jump();
+          if (e.key === "p") ride.pause();
+          if (e.key === "r") ride.resume();
+          if (e.key === "Escape") ride.stop();
+        });
+        setInterval(() => {
+          info.textContent = JSON.stringify(stage.stats()) + (ride ? "\nscore " + window.score : "");
+        }, 400);
+        // Autopilot: follows the free lane
+        setInterval(() => {
+          const s = auto && stage.debug.surf;
+          if (!s) return;
+          const S = s.sim.state,
+            r = S.rows.find((r) => r.end + 0.6 > S.s);
+          if (r && r.s - S.s < S.v * 0.7 && r.free !== S.lane) ride.move(r.free - S.lane);
+        }, 16);
+        if (!q.has("wait")) void show[q.get("show") || "map"]();
+      }
+    </script>
+  </body>
 </html>

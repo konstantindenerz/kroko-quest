@@ -21,14 +21,40 @@ import { asList } from "../core/util.js";
 import { MIX_ID } from "../core/catalog.js";
 import { asTyped, givesAway, rightOf } from "../core/english.js";
 import { solutionText } from "../core/maths.js";
-import { bossRound, finaleRound, markRecord, mixRound, packRun, retryOf, stationRound, unpackRun } from "../core/progress.js";
+import {
+  bossRound,
+  finaleRound,
+  markRecord,
+  mixRound,
+  packRun,
+  retryOf,
+  stationRound,
+  unpackRun,
+} from "../core/progress.js";
 
 let roundNo = 0;
 
 function newRound(st, mode, queue = []) {
   app.G = {
-    no: ++roundNo, st, world: app.cat.worlds[st.world] || app.world, mode, queue, i: 0, total: queue.length, miss: 0, streak: 0,
-    wrong: [], byTopic: {}, gain: [], second: false, struck: null, stage: 0, busy: false, end: 0, text: "", keys: null,
+    no: ++roundNo,
+    st,
+    world: app.cat.worlds[st.world] || app.world,
+    mode,
+    queue,
+    i: 0,
+    total: queue.length,
+    miss: 0,
+    streak: 0,
+    wrong: [],
+    byTopic: {},
+    gain: [],
+    second: false,
+    struck: null,
+    stage: 0,
+    busy: false,
+    end: 0,
+    text: "",
+    keys: null,
   };
   return app.G;
 }
@@ -36,10 +62,12 @@ function newRound(st, mode, queue = []) {
 /** Runs fn later unless the round has changed by then. */
 export function later(fn, ms) {
   const { no } = app.G;
-  return setTimeout(() => { if (app.G?.no === no) fn(); }, ms);
+  return setTimeout(() => {
+    if (app.G?.no === no) fn();
+  }, ms);
 }
 
-/* ---------- Start, resume, leave ---------- */
+/* Start, resume, leave */
 
 export const openRun = () => {
   const run = unpackRun(app.p.run, (id) => app.cat.items[id]);
@@ -47,7 +75,8 @@ export const openRun = () => {
 };
 
 const mixStation = () => ({ id: MIX_ID, name: T.mix, world: app.world.id });
-export const writingOf = (st) => st.write || (!st.finale && !st.groups.length ? app.cat.worlds[st.world].extras.writing : null);
+const writingOf = (st) =>
+  st.write || (!st.finale && !st.groups.length ? app.cat.worlds[st.world].extras.writing : null);
 
 export function startStation(st) {
   if (st.finale) return startExam(st);
@@ -86,7 +115,16 @@ function startExam(finale) {
   mountPlay();
   const parts = new Set(app.G.queue.map((it) => it.sec)).size;
   introCard({
-    tag: T.finale, symbol: "trophy", title: finale.name, text: T.examIntro(world.math), facts: [["tasks", app.G.total, T.facts.tasks], ["tiles", parts, T.facts.parts], ["time", finale.minutes, T.facts.minutes]], go: T.start,
+    tag: T.finale,
+    symbol: "trophy",
+    title: finale.name,
+    text: T.examIntro(world.math),
+    facts: [
+      ["tasks", app.G.total, T.facts.tasks],
+      ["tiles", parts, T.facts.parts],
+      ["time", finale.minutes, T.facts.minutes],
+    ],
+    go: T.start,
     run: () => {
       app.G.end = Date.now() + finale.minutes * 60000;
       examClock();
@@ -107,7 +145,8 @@ export function resume() {
   if (app.world !== world) useWorld(world);
   const st = run.sid === MIX_ID ? mixStation() : app.cat.stations[run.sid];
   const G = newRound(st, run.mode, run.queue);
-  for (const key of ["i", "total", "miss", "streak", "wrong", "byTopic", "gain", "end", "text"]) G[key] = run[key] ?? G[key];
+  for (const key of ["i", "total", "miss", "streak", "wrong", "byTopic", "gain", "end", "text"])
+    G[key] = run[key] ?? G[key];
   Object.assign(G, { second: !!run.second, struck: run.struck || null, stage: run.stage | 0, revShown: !!run.rev });
   mountPlay();
   say(T.play.resume);
@@ -139,7 +178,7 @@ export function dispose() {
   app.G = null;
 }
 
-/* ---------- Showing tasks ---------- */
+/* Showing tasks */
 
 export { say, setTitle };
 
@@ -178,19 +217,47 @@ function examClock() {
 /** What has to be done: always the first line of a card, with a symbol. Further sentences are quieter. */
 export const askLine = (symbol, text, { lead = "" } = {}) => {
   const [first, ...more] = sentences(text);
-  return h("p", { class: "ask-line" }, h("span", { class: "ico", html: icon(symbol) }),
-    h("span", { class: "ask-text hint" }, lead ? h("em", null, lead) : null, h("b", { html: mx(first || "") }), more.map((x) => h("span", { html: ` ${mx(x)}` }))));
+  return h(
+    "p",
+    { class: "ask-line" },
+    h("span", { class: "ico", html: icon(symbol) }),
+    h(
+      "span",
+      { class: "ask-text hint" },
+      lead ? h("em", null, lead) : null,
+      h("b", { html: mx(first || "") }),
+      more.map((x) => h("span", { html: ` ${mx(x)}` })),
+    ),
+  );
 };
 
-export const mineLabel = () => h("p", { class: "mine-label", "aria-hidden": "true" }, h("i", { html: icon("arrow") }), h("span", null, T.yourAnswer));
+export const mineLabel = () =>
+  h(
+    "p",
+    { class: "mine-label", "aria-hidden": "true" },
+    h("i", { html: icon("arrow") }),
+    h("span", null, T.yourAnswer),
+  );
 
-const ASK = { c: "tap", m: "tap", b: "tiles", t: "pen", v: "pen", k: "time", n: "calc", f: "search", r: "tree", w: "calc" };
+const ASK = {
+  c: "tap",
+  m: "tap",
+  b: "tiles",
+  t: "pen",
+  v: "pen",
+  k: "time",
+  n: "calc",
+  f: "search",
+  r: "tree",
+  w: "calc",
+};
 
 /** Whether the picture and the sentence fit side by side. */
 const SMALL = new Set(["sign", "card", "box", "clock"]);
 
 /** The picture already shows the calculation the question would repeat. */
-const repeats = ({ scene: sc, q, t }) => (sc?.k === "calc" && sc.lines?.[0] === q) || (sc?.k === "col" && !sc.text && t !== "n");
+const repeats = ({ scene: sc, q, t }) =>
+  (sc?.k === "calc" && sc.lines?.[0] === q) || (sc?.k === "col" && !sc.text && t !== "n");
 
 function introCard({ tag, symbol, title, text, go: label, run, facts = null }) {
   const { G } = app;
@@ -198,15 +265,32 @@ function introCard({ tag, symbol, title, text, go: label, run, facts = null }) {
   G.cur = null;
   G.keys = null;
   setProgress();
-  const start = button("primary big", label, () => { sound.tap(); run(); }, { id: "begin" });
+  const start = button(
+    "primary big",
+    label,
+    () => {
+      sound.tap();
+      run();
+    },
+    { id: "begin" },
+  );
   setTitle(title, tag);
   freshCard("menu").append(
-    h("div", { class: "lead" }, h("span", { class: "big-icon", html: icon(symbol) }), h("div", null, facts ? h("p", { class: "choice-facts" }, factRow(facts)) : null, lines(text))),
-    start);
+    h(
+      "div",
+      { class: "lead" },
+      h("span", { class: "big-icon", html: icon(symbol) }),
+      h("div", null, facts ? h("p", { class: "choice-facts" }, factRow(facts)) : null, lines(text)),
+    ),
+    start,
+  );
   focusSoon(start);
 }
 
-/** Replaces the card so that every task slides in once. Menus keep the lettering on the frame, tasks show the progress there. */
+/**
+ * Replaces the card so that every task slides in once. Menus keep the lettering on the frame, tasks show the progress
+ * there.
+ */
 export function freshCard(cls = "", animate = true) {
   const card = h("article", { class: `card ${cls}${animate ? " enter" : ""}`, id: "card" });
   const before = $("#board").offsetHeight;
@@ -217,7 +301,9 @@ export function freshCard(cls = "", animate = true) {
   if (/task|writing/.test(cls)) setTitle("");
   tone(roundTone());
   // The caller fills the card in the same step; then the board takes its new height.
-  queueMicrotask(() => { if (card.isConnected) settle(before); });
+  queueMicrotask(() => {
+    if (card.isConnected) settle(before);
+  });
   return card;
 }
 
@@ -227,25 +313,53 @@ function settle(before) {
   fit();
   const after = el.offsetHeight;
   if (calm() || el.classList.contains("arriving") || Math.abs(after - before) < 3) return;
-  el.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  el.animate([{ height: `${before}px` }, { height: `${after}px` }], {
+    duration: 260,
+    easing: "cubic-bezier(.2,.8,.2,1)",
+  });
 }
 
 /** Calm text: one thought per line. Lines that warn carry a sign. */
 export function lines(text) {
-  return h("ul", { class: "lines-list" }, sentences(text).map((x) => {
-    const warn = /^(Achte|Pass auf|Lass dich nicht|Nicht jede|Minus vor)/.test(x) || /denke an/.test(x);
-    return h("li", { class: warn ? "warn" : null }, warn ? h("span", { class: "ico", html: icon("alert") }) : null, h("span", { html: mx(x) }));
-  }));
+  return h(
+    "ul",
+    { class: "lines-list" },
+    sentences(text).map((x) => {
+      const warn = /^(Achte|Pass auf|Lass dich nicht|Nicht jede|Minus vor)/.test(x) || /denke an/.test(x);
+      return h(
+        "li",
+        { class: warn ? "warn" : null },
+        warn ? h("span", { class: "ico", html: icon("alert") }) : null,
+        h("span", { html: mx(x) }),
+      );
+    }),
+  );
 }
 
-const factRow = (facts) => facts.map(([sign, n, text]) => h("span", null, h("i", { html: icon(sign) }), h("strong", null, String(n)), ` ${text}`));
+const factRow = (facts) =>
+  facts.map(([sign, n, text]) =>
+    h("span", null, h("i", { html: icon(sign) }), h("strong", null, String(n)), ` ${text}`),
+  );
 
 /** One way to play: symbol, name and what counts as symbol and number. */
 const choiceCard = (cls, id, symbol, name, facts, run) => {
   const label = `${name}: ${facts.map(([, n, text]) => `${n} ${text}`).join(", ")}`;
-  return h("button", { type: "button", class: `choice ${cls}`, id, "aria-label": label, onclick: () => { sound.tap(); run(); } },
-    h("span", { class: "choice-icon", html: icon(symbol) }), h("b", null, name),
-    h("span", { class: "choice-facts" }, factRow(facts)));
+  return h(
+    "button",
+    {
+      type: "button",
+      class: `choice ${cls}`,
+      id,
+      "aria-label": label,
+      onclick: () => {
+        sound.tap();
+        run();
+      },
+    },
+    h("span", { class: "choice-icon", html: icon(symbol) }),
+    h("b", null, name),
+    h("span", { class: "choice-facts" }, factRow(facts)),
+  );
 };
 
 function islandIntro(st) {
@@ -260,9 +374,37 @@ function islandIntro(st) {
   const text = st.intro || st.sub;
   freshCard("menu").append(
     text ? lines(text) : "",
-    h("div", { class: `choices${boss ? "" : " one"}` },
-      choiceCard("main", "normal", "play", T.normalRound, [["tasks", count, T.facts.tasks], ["time", "5", T.facts.minutes], ["star", "3", T.facts.stars]], () => startRound(st, "isl")),
-      boss ? choiceCard("boss", "boss", "crown", T.bossRound, [["tasks", boss, T.facts.hard], ["heart", "0", T.facts.mistakes], ["island", T.facts.gold, T.facts.island]], () => startRound(st, "boss")) : null));
+    h(
+      "div",
+      { class: `choices${boss ? "" : " one"}` },
+      choiceCard(
+        "main",
+        "normal",
+        "play",
+        T.normalRound,
+        [
+          ["tasks", count, T.facts.tasks],
+          ["time", "5", T.facts.minutes],
+          ["star", "3", T.facts.stars],
+        ],
+        () => startRound(st, "isl"),
+      ),
+      boss
+        ? choiceCard(
+            "boss",
+            "boss",
+            "crown",
+            T.bossRound,
+            [
+              ["tasks", boss, T.facts.hard],
+              ["heart", "0", T.facts.mistakes],
+              ["island", T.facts.gold, T.facts.island],
+            ],
+            () => startRound(st, "boss"),
+          )
+        : null,
+    ),
+  );
   focusSoon($("#normal"));
 }
 
@@ -270,7 +412,10 @@ const ctxFor = (it) => {
   const { G } = app;
   const shownAt = Date.now();
   return {
-    exam: G.mode === "exam", second: G.second, struck: G.struck, stage: G.stage,
+    exam: G.mode === "exam",
+    second: G.second,
+    struck: G.struck,
+    stage: G.stage,
     busy: () => app.G !== G || G.busy,
     /** Guards against the Enter key that opened the task. */
     settled: () => Date.now() - shownAt > 350,
@@ -318,15 +463,33 @@ function show() {
   const swap = it.scene?.k === "tree" && it.t === "b";
   const [task, given] = swap ? [`${it.q} ${it.hint}`, ""] : [it.hint, inTokens || repeats(it) ? "" : it.q || ""];
   const long = given.length > 90;
-  const words = long && it.ma ? sentences(given).map((x) => `<span class="line">${mx(x)}</span>`).join("") : it.ma ? mx(given) : withGap(given);
+  const words =
+    long && it.ma
+      ? sentences(given)
+          .map((x) => `<span class="line">${mx(x)}</span>`)
+          .join("")
+      : it.ma
+        ? mx(given)
+        : withGap(given);
   const pic = it.scene?.k === "log" && given.includes(it.scene.w) ? "" : scene(it.scene, it);
   // Always the same three places: what to do, what is given, my answer.
   card.append(
     askLine(it.scene?.k === "hear" ? "sound" : ASK[it.t], task, { lead: G.second ? T.secondTry : "" }),
-    pic || given ? h("section", { class: `given${SMALL.has(it.scene?.k) && !(it.scene.n > 2) ? " beside" : ""}${pic ? " with-scene" : ""}`, html:
-      pic + (given ? `<h2 class="question${long ? " text" : given.length > 34 ? " long" : ""}"${lang ? ' lang="en"' : ""}>${words}</h2>` : "") }) : "",
-    (pic ? it.scene.k !== "read" : long || (given && (it.opts || []).join("").length > 200)) && "cbmrw".includes(it.t) ? peekButton() : "",
-    h("section", { class: "mine", id: "mine", "aria-label": T.yourAnswer }, mineLabel()));
+    pic || given
+      ? h("section", {
+          class: `given${SMALL.has(it.scene?.k) && !(it.scene.n > 2) ? " beside" : ""}${pic ? " with-scene" : ""}`,
+          html:
+            pic +
+            (given
+              ? `<h2 class="question${long ? " text" : given.length > 34 ? " long" : ""}"${lang ? ' lang="en"' : ""}>${words}</h2>`
+              : ""),
+        })
+      : "",
+    (pic ? it.scene.k !== "read" : long || (given && (it.opts || []).join("").length > 200)) && "cbmrw".includes(it.t)
+      ? peekButton()
+      : "",
+    h("section", { class: "mine", id: "mine", "aria-label": T.yourAnswer }, mineLabel()),
+  );
   if (scrolled) card.querySelector(".paper").scrollTop = scrolled;
   announce(card.innerText);
   G.keys = show1(it, card.querySelector("#mine"), ctxFor(it)) || null;
@@ -337,7 +500,10 @@ function show() {
   if (it.scene?.k === "hear") {
     const hear = $("#hear");
     if (canSpeak()) {
-      hear.onclick = () => { speak(it.scene.say, { always: true }); focusSoon($("#word") || $("#typed")); };
+      hear.onclick = () => {
+        speak(it.scene.say, { always: true });
+        focusSoon($("#word") || $("#typed"));
+      };
       if (!G.second) speak(it.scene.say, { always: true });
     } else hear.replaceWith(h("p", { class: "soft" }, T.noVoice(it.scene.say)));
   }
@@ -345,10 +511,19 @@ function show() {
 
 /** On a very small board: changes between what is given and the answers. Hidden wherever both fit. */
 function peekButton() {
-  const btn = h("button", { type: "button", class: "btn small", id: "peek", onclick: () => {
-    btn.textContent = btn.closest(".card").classList.toggle("answers") ? T.toGiven : T.toAnswers;
-    fit();
-  } }, T.toAnswers);
+  const btn = h(
+    "button",
+    {
+      type: "button",
+      class: "btn small",
+      id: "peek",
+      onclick: () => {
+        btn.textContent = btn.closest(".card").classList.toggle("answers") ? T.toGiven : T.toAnswers;
+        fit();
+      },
+    },
+    T.toAnswers,
+  );
   return btn;
 }
 
@@ -361,7 +536,7 @@ export function showTask(it) {
   show();
 }
 
-/* ---------- Judging ---------- */
+/* Judging */
 
 const topicOf = (it) => {
   const { G } = app;
@@ -394,7 +569,10 @@ function sheet(kind, html, action, label = T.next) {
     el.replaceChildren(h("div", { class: "sheet-text", html }), btn);
     el.hidden = false;
     // Where both do not fit together, a tap changes between the reason and the way of calculating.
-    $("#way")?.addEventListener("click", (e) => { e.target.textContent = el.classList.toggle("show-way") === !el.querySelector(".column") ? T.showWhy : T.showWay; fit(); });
+    $("#way")?.addEventListener("click", (e) => {
+      e.target.textContent = el.classList.toggle("show-way") === !el.querySelector(".column") ? T.showWhy : T.showWay;
+      fit();
+    });
     // Everything that was needed to answer makes room for the explanation.
     $("#card").classList.add("judged");
     fit();
@@ -403,7 +581,13 @@ function sheet(kind, html, action, label = T.next) {
     if (kind !== "good" || calm() || isWide() || $("#figure").offsetHeight >= 190) return;
     root.classList.add("cheering");
     fit();
-    later(() => { if (el.isConnected) morph($("#board"), () => { root.classList.remove("cheering"); fit(); }); }, 1450);
+    later(() => {
+      if (el.isConnected)
+        morph($("#board"), () => {
+          root.classList.remove("cheering");
+          fit();
+        });
+    }, 1450);
   });
   el.scrollIntoView({ block: "nearest" });
   // Typed tasks keep the focus so that the on-screen keyboard does not jump; Enter continues there too.
@@ -423,7 +607,13 @@ function cheer(first) {
     replay($("#streak"), "bump");
   }
   mood("correct", { streak: G.streak, first });
-  say(!first ? T.play.fixed : G.streak >= 3 ? T.play.streak(G.streak) : T.praise[Math.floor(Math.random() * T.praise.length)]);
+  say(
+    !first
+      ? T.play.fixed
+      : G.streak >= 3
+        ? T.play.streak(G.streak)
+        : T.praise[Math.floor(Math.random() * T.praise.length)],
+  );
 }
 
 function stumble(text) {
@@ -440,7 +630,8 @@ function stumble(text) {
 const mathSolution = (it) => {
   if (it.t === "w") return column(it.op, it.a, it.b);
   const right = asList(it.right);
-  if (it.t === "f" && !it.rows) return `<p class="solution">${it.toks.map((t, i) => (right.includes(i) ? `<mark>${mx(t)}</mark>` : mx(t))).join(" ")}</p>`;
+  if (it.t === "f" && !it.rows)
+    return `<p class="solution">${it.toks.map((t, i) => (right.includes(i) ? `<mark>${mx(t)}</mark>` : mx(t))).join(" ")}</p>`;
   if (it.t === "f") return `<p>${T.wrongLine(right[0] + 1)}</p>${steps([it.toks[right[0]]])}`;
   if (it.t === "m") return `<p class="solution">${right.map((i) => mx(it.opts[i])).join("<br>")}</p>`;
   return `<p class="solution">${it.keep ? T.answerIs : ""}${mx(solutionText(it))}</p>`;
@@ -467,9 +658,18 @@ function judge(it, ok, info) {
   if (first) book(it, ok, solution);
   const solved = it.ma ? mathSolution(it) : `<p class="solution" lang="en">${info.html || esc(info.text)}</p>`;
   const why = it.ma
-    ? (it.why ? `<div class="why">${sentences(it.why).map((x) => `<p>${mx(x)}</p>`).join("")}</div>` : "") + (it.steps?.length ? `<div class="way">${steps(it.steps)}</div>` : "")
-      + (it.why && it.steps?.length ? `<button type="button" class="btn quiet small" id="way">${it.t === "w" ? T.showWhy : T.showWay}</button>` : "")
-    : it.rule ? `<div class="rule"><span class="rule-name">${icon("book")}${T.rule}</span>${rule(it.rule)}</div>` : "";
+    ? (it.why
+        ? `<div class="why">${sentences(it.why)
+            .map((x) => `<p>${mx(x)}</p>`)
+            .join("")}</div>`
+        : "") +
+      (it.steps?.length ? `<div class="way">${steps(it.steps)}</div>` : "") +
+      (it.why && it.steps?.length
+        ? `<button type="button" class="btn quiet small" id="way">${it.t === "w" ? T.showWhy : T.showWay}</button>`
+        : "")
+    : it.rule
+      ? `<div class="rule"><span class="rule-name">${icon("book")}${T.rule}</span>${rule(it.rule)}</div>`
+      : "";
 
   // The answer moves into the gap, so the sentence is read where it was asked.
   const gap = $("#card .given .gap");
@@ -485,7 +685,11 @@ function judge(it, ok, info) {
     remember(G.i + 1);
     cheer(first);
     if (!it.ma) speak(it.scene?.k === "hear" ? it.scene.say : info.text);
-    sheet("good", `<h3>${esc(info.near || (first ? T.right : T.play.fixed))}</h3>${it.ma && !info.near ? `<div class="if-dense">${solved}</div>` : solved}${why}`, next);
+    sheet(
+      "good",
+      `<h3>${esc(info.near || (first ? T.right : T.play.fixed))}</h3>${it.ma && !info.near ? `<div class="if-dense">${solved}</div>` : solved}${why}`,
+      next,
+    );
     // Whatever there is to read stays until the player moves on.
     if (!why && !info.near) G.timer = later(next, 1800);
     return;
@@ -507,7 +711,15 @@ function judge(it, ok, info) {
     G.struck = info.struck || null;
     remember(G.i, { second: true, struck: G.struck });
     stumble(T.play.oneMore);
-    sheet("bad", `<h3>${esc(info.near || T.notQuite)}</h3><p>${T.lookAtRule}</p>${why}`, () => { mood("idle"); show(); }, T.tryAgain);
+    sheet(
+      "bad",
+      `<h3>${esc(info.near || T.notQuite)}</h3><p>${T.lookAtRule}</p>${why}`,
+      () => {
+        mood("idle");
+        show();
+      },
+      T.tryAgain,
+    );
     return;
   }
 
@@ -529,7 +741,10 @@ function vocabMiss(it, first, stage) {
   G.stage = stage;
   remember(G.i, { stage });
   stumble(T.play.oneMore);
-  later(() => { if (!G.busy) tone(roundTone()); fit(); }, 900);
+  later(() => {
+    if (!G.busy) tone(roundTone());
+    fit();
+  }, 900);
 }
 
 function vocabSolved(it, { clean, copied }) {
@@ -547,9 +762,9 @@ function vocabSolved(it, { clean, copied }) {
   if (!copied) G.timer = later(next, first ? 1700 : 2600);
 }
 
-/* ---------- Moving on ---------- */
+/* Moving on */
 
-export function next() {
+function next() {
   const { G } = app;
   if (!G || G.done) return;
   clearTimeout(G.timer);
@@ -578,7 +793,14 @@ function repeatIntro() {
   G.revShown = true;
   remember(G.i);
   say(T.play.nowRight);
-  introCard({ tag: T.repeatRound, symbol: "bolt", title: T.repeatTitle(G.queue.length - G.i), text: G.world.math ? T.repeatMaths : T.repeatEnglish, go: T.letsGo, run: show });
+  introCard({
+    tag: T.repeatRound,
+    symbol: "bolt",
+    title: T.repeatTitle(G.queue.length - G.i),
+    text: G.world.math ? T.repeatMaths : T.repeatEnglish,
+    go: T.letsGo,
+    run: show,
+  });
 }
 
 function examWriting() {
@@ -590,15 +812,23 @@ function examWriting() {
 
 function bossLost() {
   const { st } = app.G;
-  introCard({ tag: st.name, symbol: "crown", title: T.bossLostTitle, text: T.bossLostText, go: T.normalRound, run: () => startRound(st, "isl") });
+  introCard({
+    tag: st.name,
+    symbol: "crown",
+    title: T.bossLostTitle,
+    text: T.bossLostText,
+    go: T.normalRound,
+    run: () => startRound(st, "isl"),
+  });
 }
 
-/* ---------- Keyboard ---------- */
+/* Keyboard */
 
 export function watchKeys() {
   addEventListener("keydown", (e) => {
     const { G } = app;
-    if (!G || app.view !== "play" || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+    if (!G || app.view !== "play" || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]"))
+      return;
     const forward = $("#sheet")?.hidden === false ? $("#next") : $(".word-form.solved #check");
     if (forward && G.busy && movesOn(e, G.judgedAt, () => forward.click())) return;
     if (e.repeat || forward || e.target.matches?.("input, textarea, select")) return;
@@ -611,6 +841,7 @@ export function watchKeys() {
   watchRelease();
   // Touching the feedback stops the automatic move to the next task.
   addEventListener("pointerdown", (e) => {
-    if (app.G?.timer && e.target.closest?.("#sheet, .word-help") && !e.target.closest("#next")) clearTimeout(app.G.timer);
+    if (app.G?.timer && e.target.closest?.("#sheet, .word-help") && !e.target.closest("#next"))
+      clearTimeout(app.G.timer);
   });
 }

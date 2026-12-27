@@ -32,7 +32,8 @@ export function themeProblems(theme) {
   for (const [key, value] of Object.entries(theme)) {
     if (!THEME[key]) out.push(`theme.${key} is not known, use ${Object.keys(THEME).join(", ")}`);
     else if (key === "neon") {
-      if (!Array.isArray(value) || value.length !== 2 || !value.every((v) => THEME.neon.includes(v))) out.push(`theme.neon needs two of ${THEME.neon.join(", ")}`);
+      if (!Array.isArray(value) || value.length !== 2 || !value.every((v) => THEME.neon.includes(v)))
+        out.push(`theme.neon needs two of ${THEME.neon.join(", ")}`);
     } else if (!THEME[key].includes(value)) out.push(`theme.${key} „${value}“ is not one of ${THEME[key].join(", ")}`);
   }
   return out;

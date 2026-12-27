@@ -11,13 +11,17 @@ import { T } from "../text.de.js";
 
 const seen = {}; // the hint is only needed for the first tasks of a kind
 
-const hintFor = (kind, text) => ((seen[kind] = (seen[kind] || 0) + 1) <= 3 ? h("span", { class: "slot-hint" }, text) : null);
+const hintFor = (kind, text) =>
+  (seen[kind] = (seen[kind] || 0) + 1) <= 3 ? h("span", { class: "slot-hint" }, text) : null;
 
 const fly = (el, tile) => {
   if (calm()) return;
   const from = tile.getBoundingClientRect();
   const to = el.getBoundingClientRect();
-  el.animate([{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.2,.9,.3,1)" });
+  el.animate([{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` }, { transform: "none" }], {
+    duration: 200,
+    easing: "cubic-bezier(.2,.9,.3,1)",
+  });
 };
 
 /** For a choice: one tap decides, the field shows what was chosen. */
@@ -41,8 +45,21 @@ export function choiceSlot() {
 export function assemble(card, ctx, { label, tiles, html, end = "", lang = null, keys = {}, check }) {
   const placed = [];
   const caret = h("i", { class: "caret", "aria-hidden": "true" });
-  const line = h("div", { class: "answer-line", role: "group", "aria-label": label }, caret, hintFor("parts", T.tapParts), end ? h("span", { class: "end-mark" }, end) : null);
-  const done = button("primary", T.check, () => { if (!ctx.busy() && placed.length) check(placed.map((p) => p.t)); }, { id: "check", "data-key": "↵" });
+  const line = h(
+    "div",
+    { class: "answer-line", role: "group", "aria-label": label },
+    caret,
+    hintFor("parts", T.tapParts),
+    end ? h("span", { class: "end-mark" }, end) : null,
+  );
+  const done = button(
+    "primary",
+    T.check,
+    () => {
+      if (!ctx.busy() && placed.length) check(placed.map((p) => p.t));
+    },
+    { id: "check", "data-key": "↵" },
+  );
   const refresh = () => {
     line.classList.toggle("filled", placed.length > 0);
     done.disabled = !placed.length;
@@ -69,7 +86,10 @@ export function assemble(card, ctx, { label, tiles, html, end = "", lang = null,
     });
     return tile;
   });
-  labelButtons(buttons, buttons.map((b) => b.dataset.v));
+  labelButtons(
+    buttons,
+    buttons.map((b) => b.dataset.v),
+  );
   refresh();
   card.append(line, h("div", { class: "tray" }, buttons), done);
   return (e) => {
@@ -83,7 +103,11 @@ export function assemble(card, ctx, { label, tiles, html, end = "", lang = null,
     }
     const want = (keys[e.key] || e.key).toLowerCase();
     const named = byLabel(buttons, e);
-    const tile = named ? (named.classList.contains("used") ? null : named) : buttons.find((x) => !x.classList.contains("used") && x.dataset.v.toLowerCase() === want);
+    const tile = named
+      ? named.classList.contains("used")
+        ? null
+        : named
+      : buttons.find((x) => !x.classList.contains("used") && x.dataset.v.toLowerCase() === want);
     tile?.click();
     return !!tile;
   };

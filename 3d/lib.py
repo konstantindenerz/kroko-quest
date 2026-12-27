@@ -15,8 +15,8 @@ def reset(fps=30):
 
 def lin(h):
     h = h.lstrip("#")
-    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-    return np.array([x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c])
+    c = [int(h[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    return np.array([x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c])
 
 
 def mix(a, b, t):
@@ -24,7 +24,7 @@ def mix(a, b, t):
     return a * (1 - t) + b * t
 
 
-# ------------------------------------------------------------ Distance functions
+# Distance functions
 def ell(p, c, r):
     r = np.array(r, float)
     q = p - np.array(c, float)
@@ -61,7 +61,7 @@ def surface(fn, lo, hi, h):
     S = F < 0
     n = np.array(F.shape) - 1
     cs = [(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
-    at = lambda A, c: A[c[0]:c[0] + n[0], c[1]:c[1] + n[1], c[2]:c[2] + n[2]]
+    at = lambda A, c: A[c[0] : c[0] + n[0], c[1] : c[1] + n[1], c[2] : c[2] + n[2]]
     acc, cnt = np.zeros(tuple(n) + (3,)), np.zeros(tuple(n))
     for a in cs:
         for d in range(3):
@@ -97,7 +97,7 @@ def surface(fn, lo, hi, h):
     return V, np.concatenate(faces)
 
 
-# ------------------------------------------------------------ Meshes and materials
+# Meshes and materials
 def setcol(me, col):
     a = me.color_attributes.get("Col") or me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
     c = np.ones((len(me.vertices), 4), np.float32)
@@ -181,7 +181,7 @@ def tube(name, pts, r, col, mat, seg=8, closed=False):
     return obj(name, V, F, col, mat)
 
 
-def material(name, rough=.55, metal=0.0, vcol=True, emit=None, strength=1.0):
+def material(name, rough=0.55, metal=0.0, vcol=True, emit=None, strength=1.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
@@ -210,14 +210,27 @@ def join(name, objs):
 
 
 def export(path, anim=False):
-    kw = dict(filepath=path, export_format="GLB", export_yup=True, export_apply=False, export_animations=anim,
-              export_vertex_color="MATERIAL", export_cameras=False, export_lights=False)
+    kw = dict(
+        filepath=path,
+        export_format="GLB",
+        export_yup=True,
+        export_apply=False,
+        export_animations=anim,
+        export_vertex_color="MATERIAL",
+        export_cameras=False,
+        export_lights=False,
+    )
     if anim:
-        kw.update(export_animation_mode="ACTIONS", export_force_sampling=True, export_frame_step=2, export_optimize_animation_size=True)
+        kw.update(
+            export_animation_mode="ACTIONS",
+            export_force_sampling=True,
+            export_frame_step=2,
+            export_optimize_animation_size=True,
+        )
     bpy.ops.export_scene.gltf(**kw)
 
 
-# ------------------------------------------------------------ Exact cut lines, cloth sheets and a lean GLB writer (character)
+# Exact cut lines, cloth sheets and a lean GLB writer (character)
 def cv(x, xs, ys):
     """Smooth curve through control points without overshoot (monotone cubic interpolation)."""
     x, xs, ys = np.asarray(x, float), np.asarray(xs, float), np.asarray(ys, float)
@@ -231,8 +244,12 @@ def cv(x, xs, ys):
     x = np.clip(x, xs[0], xs[-1])
     i = np.clip(np.searchsorted(xs, x, "right") - 1, 0, len(h) - 1)
     t = (x - xs[i]) / h[i]
-    return ((1 + 2 * t) * (1 - t) ** 2 * ys[i] + t * (1 - t) ** 2 * h[i] * m[i]
-            + t * t * (3 - 2 * t) * ys[i + 1] + t * t * (t - 1) * h[i] * m[i + 1])
+    return (
+        (1 + 2 * t) * (1 - t) ** 2 * ys[i]
+        + t * (1 - t) ** 2 * h[i] * m[i]
+        + t * t * (3 - 2 * t) * ys[i + 1]
+        + t * t * (t - 1) * h[i] * m[i + 1]
+    )
 
 
 def sstep(x, a, b):
@@ -251,7 +268,7 @@ def onto(fn, V, level=0.0, steps=4):
     for _ in range(steps):
         e = 1e-3
         g = np.stack([fn(V + np.eye(3)[i] * e) - fn(V - np.eye(3)[i] * e) for i in range(3)], -1) / (2 * e)
-        s = np.clip((fn(V) - level) / np.maximum((g ** 2).sum(1), .05), -.02, .02)
+        s = np.clip((fn(V) - level) / np.maximum((g**2).sum(1), 0.05), -0.02, 0.02)
         V -= g * s[:, None]
     return V
 
@@ -285,7 +302,7 @@ def fine(fn, lo, hi, h, ratio=1.0):
     return V, F
 
 
-def cut(V, F, field, snap=.14):
+def cut(V, F, field, snap=0.14):
     """Cuts the triangle mesh exactly along field = 0. Afterwards every triangle lies fully on one side."""
     V, F = np.array(V, float), np.asarray(F)
     s = field(V)
@@ -295,9 +312,11 @@ def cut(V, F, field, snap=.14):
             continue
         t = s[a] / (s[a] - s[b])
         if t < snap:
-            V[a] += (V[b] - V[a]) * t; s[a] = 0
+            V[a] += (V[b] - V[a]) * t
+            s[a] = 0
         elif t > 1 - snap:
-            V[b] += (V[a] - V[b]) * (1 - t); s[b] = 0
+            V[b] += (V[a] - V[b]) * (1 - t)
+            s[b] = 0
     E = E[(s[E[:, 0]] * s[E[:, 1]]) < 0]
     if not len(E):
         return V, F
@@ -306,7 +325,8 @@ def cut(V, F, field, snap=.14):
     for _ in range(14):
         m = (lo + hi) / 2
         k = field(m) * sl > 0
-        lo[k] = m[k]; hi[~k] = m[~k]
+        lo[k] = m[k]
+        hi[~k] = m[~k]
     new = {(a, b): len(V) + i for i, (a, b) in enumerate(E.tolist())}
     V = np.concatenate([V, (lo + hi) / 2])
     g = np.sign(s)
@@ -349,14 +369,18 @@ def rim(V, F, N, th):
     # average the edge normal per point so the edge shades smoothly
     acc = np.zeros_like(V)
     n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
-    np.add.at(acc, b[:, 0], n); np.add.at(acc, b[:, 1], n)
+    np.add.at(acc, b[:, 0], n)
+    np.add.at(acc, b[:, 1], n)
     acc /= np.maximum(np.linalg.norm(acc, axis=1), 1e-12)[:, None]
     u = np.unique(b)
     ix = {k: i for i, k in enumerate(u.tolist())}
     m = len(u)
     a, c = np.array([ix[k] for k in b[:, 0]]), np.array([ix[k] for k in b[:, 1]])
-    return (np.concatenate([V[u], V[u] - N[u] * th]),
-            np.concatenate([np.stack([a, a + m, c], 1), np.stack([c, a + m, c + m], 1)]), np.concatenate([acc[u], acc[u]]))
+    return (
+        np.concatenate([V[u], V[u] - N[u] * th]),
+        np.concatenate([np.stack([a, a + m, c], 1), np.stack([c, a + m, c + m], 1)]),
+        np.concatenate([acc[u], acc[u]]),
+    )
 
 
 def smoothw(F, W, n):
@@ -376,6 +400,7 @@ def write_glb(path, rig, bones, meshes, mats, clips):
     meshes: {name: [(material, V, N, C, J, W, F)]}; clips: {name: [(bone, 'rotation'|'translation', times, values)]}.
     Input in Blender axes (Z up), output in glTF axes (Y up)."""
     import json, struct
+
     ax = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1)
     blob, views, acc = bytearray(), [], []
 
@@ -410,7 +435,12 @@ def write_glb(path, rig, bones, meshes, mats, clips):
         nodes.append(d)
     ibm = np.tile(np.eye(4, dtype=np.float32), (len(bones), 1, 1))
     ibm[:, 3, :3] = -np.array([ax(h) for h in H])
-    skin = dict(name=rig, joints=list(range(len(bones))), skeleton=0, inverseBindMatrices=put(ibm.reshape(-1, 16).astype("f"), "MAT4"))
+    skin = dict(
+        name=rig,
+        joints=list(range(len(bones))),
+        skeleton=0,
+        inverseBindMatrices=put(ibm.reshape(-1, 16).astype("f"), "MAT4"),
+    )
     gm, top = [], [0]
     for n, prims in meshes.items():
         ps = []
@@ -421,11 +451,19 @@ def write_glb(path, rig, bones, meshes, mats, clips):
             cc[:, :3] = np.round(np.clip(C, 0, 1) * 255)
             w = np.round(W * 255).astype(int)
             w[:, 0] += 255 - w.sum(1)
-            ps.append(dict(attributes=dict(
-                POSITION=put(ax(V).astype("f"), "VEC3", 34962, mm=True), NORMAL=put(nn, "VEC3", 34962, True, stride=4),
-                COLOR_0=put(cc, "VEC4", 34962, True), JOINTS_0=put(J.astype(np.uint8), "VEC4", 34962),
-                WEIGHTS_0=put(w.astype(np.uint8), "VEC4", 34962, True)),
-                indices=put(F.ravel().astype(np.uint16), "SCALAR", 34963), material=list(mats).index(m)))
+            ps.append(
+                dict(
+                    attributes=dict(
+                        POSITION=put(ax(V).astype("f"), "VEC3", 34962, mm=True),
+                        NORMAL=put(nn, "VEC3", 34962, True, stride=4),
+                        COLOR_0=put(cc, "VEC4", 34962, True),
+                        JOINTS_0=put(J.astype(np.uint8), "VEC4", 34962),
+                        WEIGHTS_0=put(w.astype(np.uint8), "VEC4", 34962, True),
+                    ),
+                    indices=put(F.ravel().astype(np.uint16), "SCALAR", 34963),
+                    material=list(mats).index(m),
+                )
+            )
         gm.append(dict(name=n, primitives=ps))
         nodes.append(dict(name=n, mesh=len(gm) - 1, skin=0))
         top.append(len(nodes) - 1)
@@ -435,13 +473,19 @@ def write_glb(path, rig, bones, meshes, mats, clips):
 
     while len(blob) % 4:
         blob.append(0)
-    curves = len(views)    # all animation data lives in one buffer view
+    curves = len(views)  # all animation data lives in one buffer view
     views.append(dict(buffer=0, byteOffset=len(blob), byteLength=0))
 
-    def once(a, typ, mm=False):      # identical curves share one accessor; rotations are 16 bit
+    def once(a, typ, mm=False):  # identical curves share one accessor; rotations are 16 bit
         k = (typ, a.tobytes())
         if k not in ocache:
-            n = dict(bufferView=curves, byteOffset=len(blob) - views[curves]["byteOffset"], componentType=5126 if a.dtype.char == "f" else 5122, count=len(a), type=typ)
+            n = dict(
+                bufferView=curves,
+                byteOffset=len(blob) - views[curves]["byteOffset"],
+                componentType=5126 if a.dtype.char == "f" else 5122,
+                count=len(a),
+                type=typ,
+            )
             if a.dtype.char == "h":
                 n["normalized"] = True
             if mm:
@@ -457,7 +501,7 @@ def write_glb(path, rig, bones, meshes, mats, clips):
         ch, sa = [], []
         for b, kind, t, v in chans:
             t = np.asarray(t, "f")
-            if kind == "rotation":     # (w, x, y, z) -> (x, z, -y, w)
+            if kind == "rotation":  # (w, x, y, z) -> (x, z, -y, w)
                 o = once(np.round(np.stack([v[:, 1], v[:, 3], -v[:, 2], v[:, 0]], 1) * 32767).astype(np.int16), "VEC4")
             else:
                 i = ids[b]
@@ -467,11 +511,28 @@ def write_glb(path, rig, bones, meshes, mats, clips):
         ans.append(dict(name=n, channels=ch, samplers=sa))
     while len(blob) % 4:
         blob.append(0)
-    G = dict(asset=dict(version="2.0"), extensionsUsed=["KHR_mesh_quantization"], extensionsRequired=["KHR_mesh_quantization"],
-             scene=0, scenes=[dict(nodes=[len(nodes) - 1])], nodes=nodes, skins=[skin], meshes=gm, materials=[
-                 dict(name=n, doubleSided=d.get("double", False), pbrMetallicRoughness=dict(
-                     metallicFactor=d.get("metal", 0), roughnessFactor=d.get("rough", .6))) for n, d in mats.items()],
-             animations=ans, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blob))])
+    G = dict(
+        asset=dict(version="2.0"),
+        extensionsUsed=["KHR_mesh_quantization"],
+        extensionsRequired=["KHR_mesh_quantization"],
+        scene=0,
+        scenes=[dict(nodes=[len(nodes) - 1])],
+        nodes=nodes,
+        skins=[skin],
+        meshes=gm,
+        materials=[
+            dict(
+                name=n,
+                doubleSided=d.get("double", False),
+                pbrMetallicRoughness=dict(metallicFactor=d.get("metal", 0), roughnessFactor=d.get("rough", 0.6)),
+            )
+            for n, d in mats.items()
+        ],
+        animations=ans,
+        accessors=acc,
+        bufferViews=views,
+        buffers=[dict(byteLength=len(blob))],
+    )
     js = json.dumps(G, separators=(",", ":")).encode()
     js += b" " * (-len(js) % 4)
     with open(path, "wb") as f:

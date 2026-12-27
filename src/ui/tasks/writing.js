@@ -25,8 +25,16 @@ export function writingTask(spec, { exam = false, change, done }) {
   say(T.play.write);
 
   const area = h("textarea", {
-    id: "text", class: "field", rows: 7, lang: "en", autocomplete: "off", autocapitalize: "none", autocorrect: "off", spellcheck: "false",
-    "aria-label": spec.hint, placeholder: spec.placeholder || "",
+    id: "text",
+    class: "field",
+    rows: 7,
+    lang: "en",
+    autocomplete: "off",
+    autocapitalize: "none",
+    autocorrect: "off",
+    spellcheck: "false",
+    "aria-label": spec.hint,
+    placeholder: spec.placeholder || "",
   });
   area.value = (exam ? G.text : app.p.drafts[st.id]) || "";
   let saving = 0;
@@ -38,7 +46,9 @@ export function writingTask(spec, { exam = false, change, done }) {
   });
 
   const checks = exam ? [] : spec.checks || [];
-  const boxes = checks.map((text, i) => h("label", { class: "check" }, h("input", { type: "checkbox", id: `check-${i}` }), h("span", null, text)));
+  const boxes = checks.map((text, i) =>
+    h("label", { class: "check" }, h("input", { type: "checkbox", id: `check-${i}` }), h("span", null, text)),
+  );
   const list = h("div", { class: "checks" }, boxes.length ? h("b", null, T.checkYourself) : null, boxes);
   const result = h("ul", { class: "findings", "aria-live": "polite" });
   const min = spec.min || 5;
@@ -49,33 +59,50 @@ export function writingTask(spec, { exam = false, change, done }) {
   };
   let tries = 0;
 
-  const finish = button("quiet", T.done, () => { if (enough()) done(spec.check(area.value, min).length); }, { id: "text-done" });
+  const finish = button(
+    "quiet",
+    T.done,
+    () => {
+      if (enough()) done(spec.check(area.value, min).length);
+    },
+    { id: "text-done" },
+  );
   finish.hidden = true;
-  const main = button("primary", exam ? T.handIn : T.check, () => {
-    if (exam) {
-      G.text = area.value;
-      return done();
-    }
-    if (!enough()) return;
-    if (boxes.some((b) => !b.firstChild.checked)) {
-      say(T.play.checkFirst);
-      return replay(list, "shake");
-    }
-    const found = spec.check(area.value, min);
-    tries++;
-    if (!found.length) return done(0);
-    finish.hidden = false;
-    sound.tap();
-    say(T.play.findings(found.length));
-    result.replaceChildren(
-      ...found.map((x) => h("li", null, tries === 1 ? T.findYourself(x.k) : x.msg)),
-      tries === 1 ? h("li", { class: "soft" }, T.checkAgain) : "");
-  }, { id: "text-check" });
+  const main = button(
+    "primary",
+    exam ? T.handIn : T.check,
+    () => {
+      if (exam) {
+        G.text = area.value;
+        return done();
+      }
+      if (!enough()) return;
+      if (boxes.some((b) => !b.firstChild.checked)) {
+        say(T.play.checkFirst);
+        return replay(list, "shake");
+      }
+      const found = spec.check(area.value, min);
+      tries++;
+      if (!found.length) return done(0);
+      finish.hidden = false;
+      sound.tap();
+      say(T.play.findings(found.length));
+      result.replaceChildren(
+        ...found.map((x) => h("li", null, tries === 1 ? T.findYourself(x.k) : x.msg)),
+        tries === 1 ? h("li", { class: "soft" }, T.checkAgain) : "",
+      );
+    },
+    { id: "text-check" },
+  );
 
   freshCard("writing").append(
     askLine("pen", spec.hint),
     spec.template ? h("section", { class: "given" }, h("p", { class: "template", lang: "en" }, spec.template)) : "",
-    mineLabel(), area, list, result,
+    mineLabel(),
+    area,
+    list,
+    result,
     h("div", { class: "row" }, main, finish),
-    h("p", { class: "soft" }, exam ? T.writingExamNote : T.writingNote));
+    h("p", { class: "soft" }, exam ? T.writingExamNote : T.writingNote),
+  );
 }

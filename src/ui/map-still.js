@@ -12,7 +12,10 @@ export const stillOf = (bay) => `${BASE}img/${mapName(bay)}.webp`;
 
 let file = null;
 /** Island positions per image, front to back, as shares of width and height. */
-const loadPlaces = () => (file ??= fetch(`${BASE}img/map-anchors.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+const loadPlaces = () =>
+  (file ??= fetch(`${BASE}img/map-anchors.json`)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null));
 
 /** Fits the image to the window and returns the island positions in pixels, or null without an image. */
 export async function islandPlaces(box, { bay = 0, islands, finale, inset = {} }) {
@@ -63,9 +66,12 @@ export function placeLabels(labels, anchors, { top = 0, bottom = 0 } = {}) {
     placed.push({ el, x, y, half, tall });
   }
   // On small screens the pile may reach the head-up display: push it down again, from top to bottom.
-  placed.sort((p, q) => p.y - q.y).forEach((p, i) => {
-    p.y = Math.max(top, p.y);
-    for (const box of placed.slice(0, i)) if (Math.abs(box.x - p.x) < box.half + p.half && p.y < box.y + box.tall) p.y = box.y + box.tall;
-    p.el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translateX(-50%)`;
-  });
+  placed
+    .sort((p, q) => p.y - q.y)
+    .forEach((p, i) => {
+      p.y = Math.max(top, p.y);
+      for (const box of placed.slice(0, i))
+        if (Math.abs(box.x - p.x) < box.half + p.half && p.y < box.y + box.tall) p.y = box.y + box.tall;
+      p.el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translateX(-50%)`;
+    });
 }

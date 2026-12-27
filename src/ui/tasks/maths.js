@@ -24,15 +24,22 @@ function numberPad(card, ctx, { digit, back, ok }) {
     else digit(k);
     showPlace(card);
   };
-  const key = (k) => h("button", {
-    type: "button", class: `key${k === "ok" ? " ok" : ""}`, data: { k }, onclick: () => press(k),
-    "aria-label": k === "back" ? T.erase : null, html: k === "ok" ? T.ok : k === "back" ? icon("erase") : k,
-  });
+  const key = (k) =>
+    h("button", {
+      type: "button",
+      class: `key${k === "ok" ? " ok" : ""}`,
+      data: { k },
+      onclick: () => press(k),
+      "aria-label": k === "back" ? T.erase : null,
+      html: k === "ok" ? T.ok : k === "back" ? icon("erase") : k,
+    });
   const pad = h("div", { class: "pad" }, [..."123456789", "back", "0", "ok"].map(key));
   card.append(pad);
   const okKey = pad.querySelector(".ok");
   return {
-    ready(on) { okKey.disabled = !on; },
+    ready(on) {
+      okKey.disabled = !on;
+    },
     keys(e) {
       if (/^\d$/.test(e.key)) press(e.key);
       else if (e.key === "Backspace") press("back");
@@ -67,7 +74,10 @@ function choice(it, card, ctx) {
     });
     return btn;
   });
-  card.append(field.line, h("div", { class: `options${it.opts.some((o) => String(o).length > 16) ? " long" : ""}` }, buttons));
+  card.append(
+    field.line,
+    h("div", { class: `options${it.opts.some((o) => String(o).length > 16) ? " long" : ""}` }, buttons),
+  );
   return (e) => pressIndex(buttons, e);
 }
 
@@ -75,7 +85,13 @@ function multiple(it, card, ctx) {
   const chosen = new Set();
   const right = new Set(asList(it.right));
   const buttons = it.opts.map((o, i) => {
-    const btn = h("button", { type: "button", class: "option multi", "aria-pressed": "false", data: { i }, html: `<i class="tick">${icon("check")}</i><span>${mx(o)}</span>` });
+    const btn = h("button", {
+      type: "button",
+      class: "option multi",
+      "aria-pressed": "false",
+      data: { i },
+      html: `<i class="tick">${icon("check")}</i><span>${mx(o)}</span>`,
+    });
     btn.addEventListener("click", () => {
       if (ctx.busy()) return;
       sound.tap();
@@ -86,19 +102,27 @@ function multiple(it, card, ctx) {
     });
     return btn;
   });
-  const done = button("primary", T.check, () => {
-    if (ctx.busy() || !chosen.size) return;
-    if (!ctx.exam) {
-      buttons.forEach((btn, i) => {
-        btn.classList.remove("picked");
-        if (right.has(i)) btn.classList.add("right");
-        else if (chosen.has(i)) btn.classList.add("wrong");
-      });
-    }
-    ctx.answer(checkMath(it, [...chosen]));
-  }, { id: "check", "data-key": "↵" });
+  const done = button(
+    "primary",
+    T.check,
+    () => {
+      if (ctx.busy() || !chosen.size) return;
+      if (!ctx.exam) {
+        buttons.forEach((btn, i) => {
+          btn.classList.remove("picked");
+          if (right.has(i)) btn.classList.add("right");
+          else if (chosen.has(i)) btn.classList.add("wrong");
+        });
+      }
+      ctx.answer(checkMath(it, [...chosen]));
+    },
+    { id: "check", "data-key": "↵" },
+  );
   done.disabled = true;
-  card.append(h("div", { class: `options long${it.opts.every((o) => String(o).length < 26) ? " brief-ones" : ""}` }, buttons), done);
+  card.append(
+    h("div", { class: `options long${it.opts.every((o) => String(o).length < 26) ? " brief-ones" : ""}` }, buttons),
+    done,
+  );
   return (e) => {
     if (e.key !== "Enter") return pressIndex(buttons, e);
     if (ctx.settled()) done.click();
@@ -109,16 +133,33 @@ function multiple(it, card, ctx) {
 function number(it, card, ctx) {
   let value = "";
   const out = h("output", { class: "number", "aria-live": "polite" });
-  const dock = h("div", { class: "dock" }, h("div", { class: "number-row" }, h("span", { class: "number-field" }, out, h("i", { class: "caret", "aria-hidden": "true" })), it.unit ? h("span", { class: "unit" }, it.unit) : null));
+  const dock = h(
+    "div",
+    { class: "dock" },
+    h(
+      "div",
+      { class: "number-row" },
+      h("span", { class: "number-field" }, out, h("i", { class: "caret", "aria-hidden": "true" })),
+      it.unit ? h("span", { class: "unit" }, it.unit) : null,
+    ),
+  );
   card.append(dock);
   const draw = () => {
     out.textContent = value;
     pad.ready(!!value);
   };
   const pad = numberPad(dock, ctx, {
-    digit(d) { if (value.length < 9) value += d; draw(); },
-    back() { value = value.slice(0, -1); draw(); },
-    ok() { if (value) ctx.answer(checkMath(it, value)); },
+    digit(d) {
+      if (value.length < 9) value += d;
+      draw();
+    },
+    back() {
+      value = value.slice(0, -1);
+      draw();
+    },
+    ok() {
+      if (value) ctx.answer(checkMath(it, value));
+    },
   });
   draw();
   return pad.keys;
@@ -126,9 +167,14 @@ function number(it, card, ctx) {
 
 const KEY_ALIAS = { "*": "·", "-": "−", "/": ":" };
 
-const build = (it, card, ctx) => assemble(card, ctx, {
-  label: T.yourTerm, tiles: mathTiles(it), html: token, keys: KEY_ALIAS, check: (parts) => ctx.answer(checkMath(it, parts)),
-});
+const build = (it, card, ctx) =>
+  assemble(card, ctx, {
+    label: T.yourTerm,
+    tiles: mathTiles(it),
+    html: token,
+    keys: KEY_ALIAS,
+    check: (parts) => ctx.answer(checkMath(it, parts)),
+  });
 
 function find(it, card, ctx) {
   const right = asList(it.right);
@@ -157,7 +203,10 @@ function find(it, card, ctx) {
     if (!fits()) box.classList.add("wrap");
   }
   labelButtons(buttons, it.rows ? [] : it.toks);
-  if (it.rows) buttons.forEach((b, i) => { b.dataset.key = i + 1; });
+  if (it.rows)
+    buttons.forEach((b, i) => {
+      b.dataset.key = i + 1;
+    });
   return (e) => {
     const btn = byLabel(buttons, e);
     btn?.click();
@@ -178,8 +227,14 @@ function fillTree(it, card, ctx) {
     pad.ready(cur >= 0 && !!vals[cur]);
   };
   const pad = numberPad(card, ctx, {
-    digit(d) { if (cur >= 0 && vals[cur].length < 7) vals[cur] += d; draw(); },
-    back() { if (cur >= 0) vals[cur] = vals[cur].slice(0, -1); draw(); },
+    digit(d) {
+      if (cur >= 0 && vals[cur].length < 7) vals[cur] += d;
+      draw();
+    },
+    back() {
+      if (cur >= 0) vals[cur] = vals[cur].slice(0, -1);
+      draw();
+    },
     ok() {
       if (cur < 0 || !vals[cur]) return;
       const ok = Number(vals[cur]) === layout.nodes[cur].v;
@@ -215,24 +270,32 @@ function columnTask(it, card, ctx) {
   };
   const draw = () => {
     box.innerHTML = column(it.op, it.a, it.b, { input: { res, car, cur } });
-    box.querySelectorAll(".digit").forEach((btn) => btn.addEventListener("click", () => {
-      if (ctx.busy()) return;
-      cur = Number(btn.dataset.i);
-      sound.tap();
-      draw();
-    }));
-    box.querySelectorAll(".carry").forEach((btn) => btn.addEventListener("click", () => {
-      if (ctx.busy()) return;
-      const i = Number(btn.dataset.i);
-      car[i] = car[i] ? 0 : 1;
-      sound.tap();
-      draw();
-    }));
+    box.querySelectorAll(".digit").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        if (ctx.busy()) return;
+        cur = Number(btn.dataset.i);
+        sound.tap();
+        draw();
+      }),
+    );
+    box.querySelectorAll(".carry").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        if (ctx.busy()) return;
+        const i = Number(btn.dataset.i);
+        car[i] = car[i] ? 0 : 1;
+        sound.tap();
+        draw();
+      }),
+    );
     box.querySelector(`.carry[data-i="${cur}"]`)?.setAttribute("data-key", "↑");
     pad.ready(ready());
   };
   const pad = numberPad(card, ctx, {
-    digit(d) { res[cur] = d; if (cur > 0) cur--; draw(); },
+    digit(d) {
+      res[cur] = d;
+      if (cur > 0) cur--;
+      draw();
+    },
     back() {
       if (res[cur] !== "") res[cur] = "";
       else if (cur < n - 1) res[++cur] = "";
@@ -251,9 +314,13 @@ function columnTask(it, card, ctx) {
   // Arrow keys: another column, up sets or clears the small 1.
   return (e) => {
     if (e.key === "ArrowUp") box.querySelector(`.carry[data-i="${cur}"]`)?.click();
-    else if (e.key === "ArrowLeft" && cur > 0) { cur--; draw(); }
-    else if (e.key === "ArrowRight" && cur >= 0 && cur < n - 1) { cur++; draw(); }
-    else return pad.keys(e);
+    else if (e.key === "ArrowLeft" && cur > 0) {
+      cur--;
+      draw();
+    } else if (e.key === "ArrowRight" && cur >= 0 && cur < n - 1) {
+      cur++;
+      draw();
+    } else return pad.keys(e);
     return true;
   };
 }

@@ -29,11 +29,15 @@ export function sparks(el, count = 14, colors = NEON) {
     const dx = Math.cos(angle) * reach;
     const dy = Math.sin(angle) * reach * 0.8;
     const spark = particle("spark", x, y, `--c:${colors[i % colors.length]}`);
-    play(spark, [
-      { transform: "translate(-50%,-50%) scale(1)", opacity: 1 },
-      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1)`, opacity: 1, offset: 0.6 },
-      { transform: `translate(calc(-50% + ${dx * 1.15}px), calc(-50% + ${dy + 50}px)) scale(0.2)`, opacity: 0 },
-    ], { duration: 550 + Math.random() * 350, easing: "cubic-bezier(.1,.7,.3,1)" });
+    play(
+      spark,
+      [
+        { transform: "translate(-50%,-50%) scale(1)", opacity: 1 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1)`, opacity: 1, offset: 0.6 },
+        { transform: `translate(calc(-50% + ${dx * 1.15}px), calc(-50% + ${dy + 50}px)) scale(0.2)`, opacity: 0 },
+      ],
+      { duration: 550 + Math.random() * 350, easing: "cubic-bezier(.1,.7,.3,1)" },
+    );
   }
 }
 
@@ -50,11 +54,15 @@ function jump(board, text, color) {
   const el = particle("shout", r.left + r.width * (wide ? 0.5 : 0.7), r.top - (wide ? 95 : 40), `--c:${color}`);
   el.textContent = text;
   const at = (y, s) => `translate(-50%, calc(-50% + ${y}px)) skewX(-6deg) scale(${s})`;
-  play(el, [
-    { transform: at(20, 0.3), opacity: 0 },
-    { transform: at(-14, 1.18), opacity: 1, offset: 0.16 },
-    { transform: at(-10, 1), opacity: 1, offset: 0.28 },
-    { transform: at(-26, 1), opacity: 1, offset: 0.7 },
-    { transform: at(-70, 0.9), opacity: 0 },
-  ], { duration: 1250, easing: "ease-out" });
+  play(
+    el,
+    [
+      { transform: at(20, 0.3), opacity: 0 },
+      { transform: at(-14, 1.18), opacity: 1, offset: 0.16 },
+      { transform: at(-10, 1), opacity: 1, offset: 0.28 },
+      { transform: at(-26, 1), opacity: 1, offset: 0.7 },
+      { transform: at(-70, 0.9), opacity: 0 },
+    ],
+    { duration: 1250, easing: "ease-out" },
+  );
 }

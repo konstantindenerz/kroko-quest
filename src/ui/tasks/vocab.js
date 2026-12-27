@@ -18,26 +18,81 @@ const shown = (ch) => (ch === " " ? "\u00a0" : ch);
 function letterRow(cells) {
   const step = Math.min(45, 380 / Math.max(1, cells.length));
   const first = cells.findIndex((c) => c.s !== "ok");
-  return h("div", { class: `letters${first < 0 ? "" : " diff"}`, role: "img", "aria-label": cells.map((c) => T.letter(c.ch, c.s)).join(", ") },
-    cells.map((c, i) => h("span", { class: `letter ${c.s}${i === first ? " first" : ""}`, style: `--d:${Math.round(i * step)}ms`, "aria-hidden": "true" }, shown(c.ch))));
+  return h(
+    "div",
+    {
+      class: `letters${first < 0 ? "" : " diff"}`,
+      role: "img",
+      "aria-label": cells.map((c) => T.letter(c.ch, c.s)).join(", "),
+    },
+    cells.map((c, i) =>
+      h(
+        "span",
+        {
+          class: `letter ${c.s}${i === first ? " first" : ""}`,
+          style: `--d:${Math.round(i * step)}ms`,
+          "aria-hidden": "true",
+        },
+        shown(c.ch),
+      ),
+    ),
+  );
 }
 
-const maskRow = (target) => h("div", { class: "letters", role: "img", "aria-label": T.helpLabel(target.charAt(0), target.length) },
-  helpMask(target).map((ch) => h("span", { class: `letter ${ch === "_" ? "blank" : "hint"}`, "aria-hidden": "true" }, ch === "_" ? "" : shown(ch))));
+const maskRow = (target) =>
+  h(
+    "div",
+    { class: "letters", role: "img", "aria-label": T.helpLabel(target.charAt(0), target.length) },
+    helpMask(target).map((ch) =>
+      h(
+        "span",
+        { class: `letter ${ch === "_" ? "blank" : "hint"}`, "aria-hidden": "true" },
+        ch === "_" ? "" : shown(ch),
+      ),
+    ),
+  );
 
 export function vocab(it, card, ctx) {
   const best = asList(it.ans)[0];
   const say = it.say || best;
   let stage = ctx.stage;
-  const input = h("input", { ...TYPING, id: "word", class: "field word", "aria-label": T.typeWord, "aria-describedby": "word-help", maxlength: 60 });
+  const input = h("input", {
+    ...TYPING,
+    id: "word",
+    class: "field word",
+    "aria-label": T.typeWord,
+    "aria-describedby": "word-help",
+    maxlength: 60,
+  });
   const feedback = h("div", { class: "word-help", id: "word-help" });
-  const hear = canSpeak() ? h("button", { type: "button", class: "btn listen small", id: "say", onclick: () => { speak(say, { always: true }); focusSoon(input); } },
-    h("span", { html: icon("sound") }), T.hearWord) : null;
+  const hear = canSpeak()
+    ? h(
+        "button",
+        {
+          type: "button",
+          class: "btn listen small",
+          id: "say",
+          onclick: () => {
+            speak(say, { always: true });
+            focusSoon(input);
+          },
+        },
+        h("span", { html: icon("sound") }),
+        T.hearWord,
+      )
+    : null;
   const check = button("primary", T.check, null, { type: "submit", id: "check", "data-key": "↵" });
   const skip = button("quiet small", T.needHelp, () => fail(null), { id: "help" });
-  const form = h("form", { class: "word-form", onsubmit: submit }, h("div", { class: "word-line" }, input), h("div", { class: "row centre" }, check, skip));
+  const form = h(
+    "form",
+    { class: "word-form", onsubmit: submit },
+    h("div", { class: "word-line" }, input),
+    h("div", { class: "row centre" }, check, skip),
+  );
   card.append(feedback, form);
-  input.addEventListener("input", () => { if (!ctx.busy()) replay(input.parentElement, "typed-key"); });
+  input.addEventListener("input", () => {
+    if (!ctx.busy()) replay(input.parentElement, "typed-key");
+  });
 
   /** Shows the help that belongs to the current stage. */
   function showHelp(result) {
@@ -50,7 +105,11 @@ export function vocab(it, card, ctx) {
     if (stage === STAGE.RETRY && result) feedback.append(h("p", null, close ? T.vocab.compare : T.vocab.other));
     if (stage === STAGE.HELP) feedback.append(maskRow(target), h("p", null, T.vocab.help(target.length)));
     if (stage === STAGE.COPY) {
-      feedback.append(h("p", { class: "solution", lang: "en" }, asList(it.ans).find((a) => a.startsWith(target)) || best), h("p", null, T.vocab.copy), ...(hear ? [hear] : []));
+      feedback.append(
+        h("p", { class: "solution", lang: "en" }, asList(it.ans).find((a) => a.startsWith(target)) || best),
+        h("p", null, T.vocab.copy),
+        ...(hear ? [hear] : []),
+      );
     }
     if (it.tip && stage >= STAGE.HELP) feedback.append(h("p", { class: "tip" }, it.tip));
     skip.hidden = stage === STAGE.COPY;

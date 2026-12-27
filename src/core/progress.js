@@ -3,7 +3,7 @@ import { shuffle } from "./util.js";
 import { givesAway } from "./english.js";
 import { belongsTo, subjectOf } from "./catalog.js";
 
-/* ---------- Learning state per item or skill ---------- */
+/* Learning state per item or skill */
 
 /** c = correct days, d = last correct day, w = mistakes, lw = day of the last mistake. */
 export function markRecord(its, id, ok, today) {
@@ -32,7 +32,7 @@ export const dueIds = (cat, p, subj, today) =>
     .filter((id) => restedToday(p.it[id], today))
     .sort((a, b) => (p.it[a].lw || 0) - (p.it[b].lw || 0));
 
-/* ---------- Selecting tasks ---------- */
+/* Selecting tasks */
 
 let chainNo = 0;
 
@@ -51,14 +51,14 @@ export function expand(skill, st) {
 }
 
 /** Skills with an open mistake first, then new ones, then shaky ones; known on three days comes last. */
-export function skillRank(r, today) {
+function skillRank(r, today) {
   if (!r) return 1;
   if (r.w > 0 && r.c < 3) return 0;
   if (r.c >= 3) return 4;
   return r.d === today ? 3 : 2;
 }
 
-export function skillRound(st, its, today) {
+function skillRound(st, its, today) {
   const out = [];
   for (const g of st.groups) {
     const order = shuffle(g.skills).sort((a, b) => skillRank(its[a.key], today) - skillRank(its[b.key], today));
@@ -77,7 +77,10 @@ export function skillRound(st, its, today) {
 
 export const bossRound = (st) => (st.boss || []).flatMap((skill) => expand(skill, st));
 
-/** Groups without tasks that need a voice. Their places go to other tasks of the island, so the round keeps its length. */
+/**
+ * Groups without tasks that need a voice. Their places go to other tasks of the island, so the round keeps its
+ * length.
+ */
 function readableGroups(st) {
   const groups = st.groups.map((g) => ({ ...g, items: g.items.filter((it) => !givesAway(it)) }));
   let missing = 0;
@@ -94,7 +97,7 @@ function readableGroups(st) {
 }
 
 /** Round of fixed items. Recently seen ones return only when the pool is used up. */
-export function itemRound(st, p, { listening = true } = {}) {
+function itemRound(st, p, { listening = true } = {}) {
   const seen = new Set(p.seen[st.id] || []);
   const out = [];
   const groups = listening ? st.groups : readableGroups(st);
@@ -116,7 +119,10 @@ export const stationRound = (st, p, today, options) =>
 
 /** Daily mix of fixed items: old mistakes first, then at most two new ones per topic. */
 function itemMix(cat, p, world, today, { listening = true } = {}) {
-  const due = dueIds(cat, p, world.subj, today).filter((id) => cat.items[id] && (listening || !givesAway(cat.items[id]))).slice(0, 8).map((id) => cat.items[id]);
+  const due = dueIds(cat, p, world.subj, today)
+    .filter((id) => cat.items[id] && (listening || !givesAway(cat.items[id])))
+    .slice(0, 8)
+    .map((id) => cat.items[id]);
   const rec = (it) => p.it[it.id] || {};
   const played = world.stations.filter((st) => p.st[st.id]).flatMap((st) => st.groups.flatMap((g) => g.items || []));
   // Vocabulary already played joins the mix so that it returns even without a mistake.
@@ -134,19 +140,23 @@ function itemMix(cat, p, world, today, { listening = true } = {}) {
 }
 
 /** Daily mix of skills: old mistakes, then skills of islands without gold, otherwise boss tasks to stay warm. */
-export function skillMixKeys(cat, p, world, today) {
+function skillMixKeys(cat, p, world, today) {
   const its = p.it;
   const rec = (k) => its[k] || {};
   const rested = (k) => rec(k).d !== today && rec(k).lw !== today;
   const isGold = (st) => !!p.st[st.id]?.perfect;
-  const due = dueIds(cat, p, world.subj, today).filter((id) => cat.skills[id]).slice(0, 6);
+  const due = dueIds(cat, p, world.subj, today)
+    .filter((id) => cat.skills[id])
+    .slice(0, 6);
   const want = 10 - due.length;
   const perIsland = {};
   const fill = [];
-  const open = shuffle(Object.keys(cat.skills).filter((k) => {
-    const { st } = cat.skills[k];
-    return st.world === world.id && !due.includes(k) && !isGold(st) && !(rec(k).c >= 3) && rested(k);
-  })).sort((a, b) => skillRank(its[a], today) - skillRank(its[b], today));
+  const open = shuffle(
+    Object.keys(cat.skills).filter((k) => {
+      const { st } = cat.skills[k];
+      return st.world === world.id && !due.includes(k) && !isGold(st) && !(rec(k).c >= 3) && rested(k);
+    }),
+  ).sort((a, b) => skillRank(its[a], today) - skillRank(its[b], today));
   for (const k of open) {
     const sid = cat.skills[k].st.id;
     perIsland[sid] = (perIsland[sid] || 0) + 1;
@@ -154,8 +164,9 @@ export function skillMixKeys(cat, p, world, today) {
   }
   const floor = Math.min(want, 6);
   if (fill.length < floor) {
-    const warm = shuffle(world.stations.filter((st) => isGold(st) && (st.boss || []).length).map((st) => shuffle(st.boss)[0].key))
-      .filter((k) => !due.includes(k) && !fill.includes(k) && rested(k));
+    const warm = shuffle(
+      world.stations.filter((st) => isGold(st) && (st.boss || []).length).map((st) => shuffle(st.boss)[0].key),
+    ).filter((k) => !due.includes(k) && !fill.includes(k) && rested(k));
     fill.push(...warm.slice(0, floor - fill.length));
   }
   return shuffle(due.concat(fill));
@@ -177,10 +188,20 @@ export function finaleRound(cat, world, { listening = true } = {}) {
         if (it.scene?.k === "read") scene = it.scene;
         else if (!it.scene && scene) it.scene = scene;
         const known = cat.skills[it.key];
-        Object.assign(it, { ma: true, id: it.key || "", topic: known ? known.skill.tag : it.tag || section.name, sid: known?.st.id });
+        Object.assign(it, {
+          ma: true,
+          id: it.key || "",
+          topic: known ? known.skill.tag : it.tag || section.name,
+          sid: known?.st.id,
+        });
       } else {
         const known = cat.items[it.id];
-        Object.assign(it, { id: it.id || "", topic: it.topic || section.name, sid: it.sid || known?.sid, rule: it.rule || "" });
+        Object.assign(it, {
+          id: it.id || "",
+          topic: it.topic || section.name,
+          sid: it.sid || known?.sid,
+          rule: it.rule || "",
+        });
       }
       out.push(it);
     }
@@ -196,7 +217,7 @@ export function retryOf(cat, raw) {
   return { ...(fresh || raw), retry: true };
 }
 
-/* ---------- Running round ---------- */
+/* Running round */
 
 /**
  * Saved after every answer so that a reload costs nothing. i is the task to continue with.
@@ -204,9 +225,22 @@ export function retryOf(cat, raw) {
  */
 export function packRun(G, i, extra = {}) {
   return {
-    ts: Date.now(), world: G.world.id, sid: G.st.id, mode: G.mode, i, total: G.total, miss: G.miss,
-    streak: G.streak, wrong: G.wrong, byTopic: G.byTopic, gain: G.gain, rev: !!G.revShown,
-    end: G.end || 0, writing: !!G.writing, text: G.text || "", ...extra,
+    ts: Date.now(),
+    world: G.world.id,
+    sid: G.st.id,
+    mode: G.mode,
+    i,
+    total: G.total,
+    miss: G.miss,
+    streak: G.streak,
+    wrong: G.wrong,
+    byTopic: G.byTopic,
+    gain: G.gain,
+    rev: !!G.revShown,
+    end: G.end || 0,
+    writing: !!G.writing,
+    text: G.text || "",
+    ...extra,
     q: G.queue.map((it) => (it.ma || G.mode === "exam" ? it : { id: it.id, retry: it.retry ? 1 : 0 })),
   };
 }
@@ -231,7 +265,7 @@ export function unpackRun(run, findItem) {
 
 export const closedRun = () => ({ off: true, ts: Date.now() });
 
-/* ---------- Log ---------- */
+/* Log */
 
 export const LOG_MAX = 60;
 
@@ -244,7 +278,7 @@ export function addLog(p, entry) {
   p.log = (p.log || []).concat([{ t: Date.now(), ...entry, miss }]).slice(-LOG_MAX);
 }
 
-/* ---------- Stars and worlds ---------- */
+/* Stars and worlds */
 
 export const starsFor = (miss) => (miss === 0 ? 3 : miss <= 2 ? 2 : 1);
 
@@ -294,8 +328,10 @@ export function currentWorld(cat, p, subj) {
 export function nextStation(p, world, levelIndex) {
   const { islands } = world.levels[levelIndex];
   const isLast = levelIndex === world.levels.length - 1;
-  return islands.find((st) => !p.st[st.id])
-    || (isLast && !p.st[world.finale.id] ? world.finale : null)
-    || islands.find((st) => !p.st[st.id]?.perfect)
-    || (isLast ? world.finale : islands[0]);
+  return (
+    islands.find((st) => !p.st[st.id]) ||
+    (isLast && !p.st[world.finale.id] ? world.finale : null) ||
+    islands.find((st) => !p.st[st.id]?.perfect) ||
+    (isLast ? world.finale : islands[0])
+  );
 }

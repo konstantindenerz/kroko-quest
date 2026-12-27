@@ -2,8 +2,20 @@
 import { asList } from "./util.js";
 
 const NUM = {
-  1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
-  10: "ten", 11: "eleven", 12: "twelve", 20: "twenty", 25: "twenty-five",
+  1: "one",
+  2: "two",
+  3: "three",
+  4: "four",
+  5: "five",
+  6: "six",
+  7: "seven",
+  8: "eight",
+  9: "nine",
+  10: "ten",
+  11: "eleven",
+  12: "twelve",
+  20: "twenty",
+  25: "twenty-five",
 };
 const nextHour = (h) => (h % 12) + 1;
 
@@ -21,11 +33,14 @@ const extraTiles = (it) => (it.x || it.extra ? String(it.x || it.extra).split("|
 /** All tiles of a building task: solution, distractors and tiles of other accepted solutions. */
 export function tilesOf(it) {
   const [first, ...others] = asList(it.ans).map((a) => a.split("|"));
-  return first.concat(extraTiles(it), others.flatMap((a) => a.filter((t) => !first.includes(t))));
+  return first.concat(
+    extraTiles(it),
+    others.flatMap((a) => a.filter((t) => !first.includes(t))),
+  );
 }
 
 /** Joins tiles into a sentence or word. */
-export function joinWords(tiles, it) {
+function joinWords(tiles, it) {
   let text = it.letters
     ? tiles.join("")
     : tiles.reduce((all, t, i) => all + (i && !/^('|n't)/.test(t) ? " " : "") + t, "");
@@ -42,23 +57,45 @@ export function rightOf(it) {
   return joinWords(asList(it.ans)[0].split("|"), it);
 }
 
-const bare = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+const bare = (s) =>
+  String(s)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
 
-/** A listening task whose transcript contains the solution. Without a voice the transcript is shown, so it must not be asked. */
+/**
+ * A listening task whose transcript contains the solution. Without a voice the transcript is shown, so it must not be
+ * asked.
+ */
 export const givesAway = (it) => it.scene?.k === "hear" && bare(it.scene.say).includes(bare(rightOf(it)));
 
-export const plainQuotes = (s) => String(s).replace(/[‘’‚‛´`′ʼ]/g, "'").replace(/[“”„]/g, '"');
-const norm = (s) => plainQuotes(s).replace(/[-‐‑–]/g, " ").replace(/\s+/g, " ").trim();
+export const plainQuotes = (s) =>
+  String(s)
+    .replace(/[‘’‚‛´`′ʼ]/g, "'")
+    .replace(/[“”„]/g, '"');
+const norm = (s) =>
+  plainQuotes(s)
+    .replace(/[-‐‑–]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 const loose = (s) => norm(s).replace(/[.!?]+$/, "");
 
 const SWAP = [
-  ["isn't", "is not"], ["aren't", "are not"], ["can't", "cannot"], ["can't", "can not"], ["I'm", "I am"],
-  ["Don't", "Do not"], ["don't", "do not"], ["We're", "We are"], ["we're", "we are"], ["colours", "colors"],
-  ["favourite", "favorite"], ["There is", "There's"],
+  ["isn't", "is not"],
+  ["aren't", "are not"],
+  ["can't", "cannot"],
+  ["can't", "can not"],
+  ["I'm", "I am"],
+  ["Don't", "Do not"],
+  ["don't", "do not"],
+  ["We're", "We are"],
+  ["we're", "we are"],
+  ["colours", "colors"],
+  ["favourite", "favorite"],
+  ["There is", "There's"],
 ];
 
 /** Equivalent spellings such as long and short form. */
-export function variants(list) {
+function variants(list) {
   const out = new Set(list);
   for (const a of list) {
     for (const [x, y] of SWAP) {
@@ -79,7 +116,8 @@ export function checkTyped(it, value, { exam = false } = {}) {
   const bare = loose(typed);
   const gap = it.q.includes("___");
   const answers = it.strict ? asList(it.ans) : variants(asList(it.ans));
-  const same = (list, fold) => list.some((a) => (fold ? loose(a).toLowerCase() === bare.toLowerCase() : loose(a) === bare));
+  const same = (list, fold) =>
+    list.some((a) => (fold ? loose(a).toLowerCase() === bare.toLowerCase() : loose(a) === bare));
   const exact = same(answers, false);
   const folded = same(answers, true);
   const needsMark = !gap && bare === typed && answers.some((a) => loose(a) !== norm(a));

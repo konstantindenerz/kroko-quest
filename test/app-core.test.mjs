@@ -3,7 +3,23 @@ import assert from "node:assert/strict";
 import { checkTyped, givesAway, plainQuotes, tilesOf } from "../src/core/english.js";
 import { STAGE, checkWord, diffLetters, helpMask, nextStage } from "../src/core/vocab.js";
 import { checkMath, columnCalc } from "../src/core/maths.js";
-import { awardStars, bossRound, currentWorld, dueIds, finaleRound, levelState, markRecord, mixRound, nextStation, packRun, retryOf, starsFor, stationRound, unpackRun, worldState } from "../src/core/progress.js";
+import {
+  awardStars,
+  bossRound,
+  currentWorld,
+  dueIds,
+  finaleRound,
+  levelState,
+  markRecord,
+  mixRound,
+  nextStation,
+  packRun,
+  retryOf,
+  starsFor,
+  stationRound,
+  unpackRun,
+  worldState,
+} from "../src/core/progress.js";
 import { reportModel } from "../src/core/report.js";
 import { buildCatalog } from "../src/core/catalog.js";
 import { extras, subjects } from "../src/content/index.js";
@@ -12,7 +28,10 @@ import { DAY0, catalog } from "./app-fixture.mjs";
 const word = (...ans) => ({ t: "v", ans });
 const real = () => buildCatalog(subjects, extras);
 const MARKS = { ok: "", case: "^", bad: "!", extra: "+", gap: "_" };
-const states = (typed, target) => diffLetters(typed, target).map((c) => c.ch + MARKS[c.s]).join("");
+const states = (typed, target) =>
+  diffLetters(typed, target)
+    .map((c) => c.ch + MARKS[c.s])
+    .join("");
 
 test("vocabulary: exact, trimmed and alternative answers count", () => {
   assert.ok(checkWord(word("write"), " write ").ok);
@@ -78,7 +97,10 @@ test("rounds: station, finale and mix", () => {
   assert.equal(finaleRound(cat, cat.worlds.e1).length, 2);
   p.it["e1s0-1"] = { c: 0, w: 1, d: DAY0 - 2, lw: DAY0 - 2 };
   const mix = mixRound(cat, p, cat.worlds.e1, DAY0);
-  assert.ok(mix.some((it) => it.id === "e1s0-1"), "an old mistake returns in the mix");
+  assert.ok(
+    mix.some((it) => it.id === "e1s0-1"),
+    "an old mistake returns in the mix",
+  );
   assert.equal(new Set(mix.map((it) => it.id)).size, mix.length);
 });
 
@@ -90,7 +112,17 @@ test("rounds: every island of the real content can be played and resumed", () =>
     for (const round of [stationRound(st, p, DAY0), bossRound(st)]) {
       if (!round.length) continue;
       for (const it of round) assert.ok(it.t && it.hint !== undefined, st.id);
-      const G = { st, world: cat.worlds[st.world], mode: "isl", queue: round, total: round.length, miss: 0, wrong: [], byTopic: {}, gain: [] };
+      const G = {
+        st,
+        world: cat.worlds[st.world],
+        mode: "isl",
+        queue: round,
+        total: round.length,
+        miss: 0,
+        wrong: [],
+        byTopic: {},
+        gain: [],
+      };
       const run = unpackRun(JSON.parse(JSON.stringify(packRun(G, 1))), (id) => cat.items[id]);
       assert.equal(run.queue.length, round.length, st.id);
       assert.equal(run.i, 1);

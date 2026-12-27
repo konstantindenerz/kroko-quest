@@ -20,7 +20,20 @@ import { gear } from "./ui/screens/gear.js";
 import { watchFullscreen } from "./ui/fullscreen.js";
 import { boardGap, loadWorld, world } from "./ui/world.js";
 
-for (const [name, render] of Object.entries({ welcome, map, worlds, profiles, play, chest, trophy, surf, run, gear, report })) register(name, render);
+for (const [name, render] of Object.entries({
+  welcome,
+  map,
+  worlds,
+  profiles,
+  play,
+  chest,
+  trophy,
+  surf,
+  run,
+  gear,
+  report,
+}))
+  register(name, render);
 
 boot(buildCatalog(subjects, extras));
 watchKeyboard();

@@ -34,7 +34,8 @@ export function buildCatalog(subjects, extras = {}) {
         const islands = level.islands.map((st) => {
           const station = { ...st, world: w.id, subj: subject.id, level: li, no: world.stations.length + 1 };
           station.groups = (st.groups || []).map((g) =>
-            g.items ? { ...g, items: g.items.map((it) => register(it, st.id, st.name, g.rule)) } : g);
+            g.items ? { ...g, items: g.items.map((it) => register(it, st.id, st.name, g.rule)) } : g,
+          );
           for (const skill of station.groups.flatMap((g) => g.skills || []).concat(st.boss || [])) {
             if (!cat.skills[skill.key]) cat.skills[skill.key] = { skill, st: station };
           }

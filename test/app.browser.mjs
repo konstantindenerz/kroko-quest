@@ -30,7 +30,12 @@ async function step(name, fn) {
     console.log(`ok   ${name} (${((Date.now() - start) / 1000).toFixed(1)} s)`);
   } catch (err) {
     failed++;
-    console.log(`FAIL ${name}\n     ${String(err.stack || err).split("\n").slice(0, 40).join("\n     ")}`);
+    console.log(
+      `FAIL ${name}\n     ${String(err.stack || err)
+        .split("\n")
+        .slice(0, 40)
+        .join("\n     ")}`,
+    );
   }
 }
 
@@ -40,20 +45,30 @@ const K = "window.__kroko";
 const DAY0 = Math.floor(Date.now() / 864e5);
 
 /** A saved state with one profile. */
-const seed = (more = {}) => ({ app: "kroko-quest", v: 1, ts: 1, cur: "a", profiles: { a: { name: "Robin", mute: true, ...more } } });
+const seed = (more = {}) => ({
+  app: "kroko-quest",
+  v: 1,
+  ts: 1,
+  cur: "a",
+  profiles: { a: { name: "Robin", mute: true, ...more } },
+});
 const stars = (ids, perfect = false) => Object.fromEntries(ids.map((id) => [id, { stars: perfect ? 3 : 2, perfect }]));
 
 async function open(browser, { state, size = [390, 844], reduced = true, voice = false } = {}) {
   const page = await browser.page(...size, { reduced });
   // The machine may or may not have voices; the test decides.
-  await page.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `
+  await page.cmd("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
     window.spoken = [];
     window.SpeechSynthesisUtterance = function (text) { this.text = text; };
     speechSynthesis.getVoices = () => ${voice ? '[{ lang: "en-GB", localService: true, name: "Test" }]' : "[]"};
-    speechSynthesis.speak = (u) => spoken.push(u.text);` });
+    speechSynthesis.speak = (u) => spoken.push(u.text);`,
+  });
   await page.goto(url);
   if (state) {
-    await page.ev(`localStorage.setItem("kroko-quest-v1", ${JSON.stringify(typeof state === "string" ? state : JSON.stringify(state))})`);
+    await page.ev(
+      `localStorage.setItem("kroko-quest-v1", ${JSON.stringify(typeof state === "string" ? state : JSON.stringify(state))})`,
+    );
     await page.reload();
   }
   return page;
@@ -72,7 +87,14 @@ const view = (page) => page.ev(`${K}.view`);
 /** Opens an island from the map. */
 async function island(page, id, { fresh = true, choice = "#normal" } = {}) {
   if (fresh) await page.goto(url);
-  await page.ev(`(() => { const st = ${K}.cat.stations.${id}; document.querySelector('.level[data-level="' + (st.level ?? 2) + '"]').click(); })()`);
+  await page.ev(
+    `
+      (() => {
+        const st = ${K}.cat.stations.${id};
+        document.querySelector('.level[data-level="' + (st.level ?? 2) + '"]').click();
+      })()
+    `,
+  );
   await press(page, `.island[data-id="${id}"]`);
   await page.sleep(50);
   if (await page.ev(`!!document.querySelector("${choice}")`)) await press(page, choice);
@@ -83,8 +105,22 @@ async function island(page, id, { fresh = true, choice = "#normal" } = {}) {
 async function playRound(page, { wrong = [], stop = () => false } = {}) {
   const seen = [];
   for (let i = 0; i < 260; i++) {
-    const s = await page.ev(`(() => { const G = ${K}.G, has = (q) => !!document.querySelector(q); return { view: ${K}.view, mode: G?.mode, i: G?.i, busy: G?.busy,
-      sheet: has("#sheet:not([hidden]) #next"), begin: has("#card #begin"), over: has("#home, #text"), solved: has(".solved") }; })()`);
+    const s = await page.ev(`
+        (() => {
+          const G = ${K}.G,
+            has = (q) => !!document.querySelector(q);
+          return {
+            view: ${K}.view,
+            mode: G?.mode,
+            i: G?.i,
+            busy: G?.busy,
+            sheet: has("#sheet:not([hidden]) #next"),
+            begin: has("#card #begin"),
+            over: has("#home, #text"),
+            solved: has(".solved"),
+          };
+        })()
+      `);
     if (s.view !== "play" || s.over) return seen;
     if (s.sheet) await press(page, "#next");
     else if (s.begin) await press(page, "#begin");
@@ -95,19 +131,33 @@ async function playRound(page, { wrong = [], stop = () => false } = {}) {
     }
     await page.sleep(s.mode === "exam" ? 60 : 20);
   }
-  throw new Error(`The round does not end: ${await page.ev(`JSON.stringify({ i: ${K}.G.i, n: ${K}.G.queue.length, busy: ${K}.G.busy, t: ${K}.G.cur?.t, mode: ${K}.G.mode })`)}`);
+  throw new Error(
+    `The round does not end: ${await page.ev(`JSON.stringify({ i: ${K}.G.i, n: ${K}.G.queue.length, busy: ${K}.G.busy, t: ${K}.G.cur?.t, mode: ${K}.G.mode })`)}`,
+  );
 }
 
-const inside = (page, selector) => page.ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; })()`);
+const inside = (page, selector) =>
+  page.ev(
+    `
+      (() => {
+        const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+        return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth;
+      })()
+    `,
+  );
 
-/* ---------- Without WebGL ---------- */
+/* Without WebGL */
 
 const flat = await launch();
 
 await step("first start: choose a name, no preset profiles", async () => {
   const page = await open(flat, { reduced: false });
   assert.equal(await view(page), "welcome");
-  assert.equal(await page.ev(`document.querySelectorAll(".legal a").length`), 2, "imprint and privacy are linked on the first screen");
+  assert.equal(
+    await page.ev(`document.querySelectorAll(".legal a").length`),
+    2,
+    "imprint and privacy are linked on the first screen",
+  );
   await page.sleep(1300);
   await shot(page, "390-welcome");
   await page.click("#begin");
@@ -122,10 +172,22 @@ await step("first start: choose a name, no preset profiles", async () => {
   assert.equal(await page.ev(`document.querySelectorAll(".island").length`), 4);
   assert.ok(await page.ev("document.documentElement.scrollHeight <= innerHeight + 1"), "the map needs no scrolling");
   await page.click("#who");
-  await page.click("#more");
-  await page.until(`document.querySelector(".legal a")`);
-  assert.deepEqual(await page.ev(`[...document.querySelectorAll(".legal a")].map((a) => a.getAttribute("href"))`), ["../legal-disclosure/", "../privacy-policy/"]);
-  await page.reload();
+  // Imprint and privacy are two taps away from the map, and so is the way back
+  assert.deepEqual(await page.ev(`[...document.querySelectorAll(".legal a")].map((a) => a.getAttribute("href"))`), [
+    "./impressum.html",
+    "./datenschutz.html",
+  ]);
+  for (const file of ["impressum", "datenschutz"]) {
+    await page.click(`.legal a[href="./${file}.html"]`);
+    await page.until(`document.readyState === "complete" && location.pathname.endsWith("/${file}.html")`);
+    assert.ok(await page.ev("document.documentElement.scrollWidth <= innerWidth"), `${file} fits the width`);
+    await page.click('nav a[href="./"]');
+    await page.until(`document.querySelector(".island")`);
+    const saved = `JSON.parse(localStorage.getItem("kroko-quest-v1"))`;
+    assert.equal(await page.ev(`Object.values(${saved}.profiles)[0].name`), "Robin", "the state survives the way back");
+    await page.click("#who");
+  }
+  await page.goto(url);
   assert.equal(await view(page), "map");
   await finish(page);
 });
@@ -141,7 +203,16 @@ await step("vocabulary: typed on the keyboard, help letter by letter, solution t
   assert.equal(it.t, "v");
   const word = [].concat(it.ans)[0];
   assert.equal(await page.ev("document.activeElement.id"), "word", "ready to type at once");
-  assert.deepEqual(await page.ev(`["autocomplete", "autocorrect", "autocapitalize", "spellcheck"].map((a) => document.querySelector("#word").getAttribute(a))`), ["off", "off", "none", "false"]);
+  assert.deepEqual(
+    await page.ev(
+      `
+        ["autocomplete", "autocorrect", "autocapitalize", "spellcheck"].map((a) =>
+          document.querySelector("#word").getAttribute(a),
+        )
+      `,
+    ),
+    ["off", "off", "none", "false"],
+  );
   assert.equal(await page.ev(`document.querySelectorAll(".tile").length`), 0, "no tiles");
   await shot(page, "390-vocab");
 
@@ -149,7 +220,12 @@ await step("vocabulary: typed on the keyboard, help letter by letter, solution t
   await page.key("Enter");
   await page.until(`document.querySelector(".letter.ok")`);
   assert.ok(await page.ev(`document.querySelectorAll(".letter:not(.ok)").length > 0`));
-  assert.ok(!(await page.ev(`document.querySelector("#card").innerText.replace(/\\s/g, "").includes(${JSON.stringify(word.replace(/\s/g, ""))})`)), `the solution stays hidden: ${word}, ${await page.ev(`document.querySelector("#card").innerText`)}`);
+  assert.ok(
+    !(await page.ev(
+      `document.querySelector("#card").innerText.replace(/\\s/g, "").includes(${JSON.stringify(word.replace(/\s/g, ""))})`,
+    )),
+    `the solution stays hidden: ${word}, ${await page.ev(`document.querySelector("#card").innerText`)}`,
+  );
   assert.equal(await page.ev(`${K}.p.it[${JSON.stringify(it.id)}].w`), 1);
   await shot(page, "390-vocab-compare");
   await page.type("qq");
@@ -187,7 +263,8 @@ await step("vocabulary: typed on the keyboard, help letter by letter, solution t
   await page.sleep(300);
   assert.ok(await page.ev(`document.querySelector(".view-play").classList.contains("keyboard")`));
   await shot(page, "390-vocab-keyboard");
-  for (const sel of ["#card .hint", "#card .question", "#word", "#check"]) assert.ok(await inside(page, sel), `${sel} stays visible above the on-screen keyboard`);
+  for (const sel of ["#card .hint", "#card .question", "#word", "#check"])
+    assert.ok(await inside(page, sel), `${sel} stays visible above the on-screen keyboard`);
   await page.size(390, 844);
 
   const at = await page.ev(`${K}.G.queue[${K}.G.i].id`);
@@ -219,7 +296,10 @@ await step("english: every island, second try after the rule, no revealing trans
     if (id === "s11") assert.ok(!seen.some(givesAway), "no solution shown as a transcript");
     assert.ok(await page.ev(`${K}.p.st.${id}?.stars >= 1`), id);
   }
-  assert.ok(["c", "b", "k", "v"].every((t) => types.has(t)), [...types].join());
+  assert.ok(
+    ["c", "b", "k", "v"].every((t) => types.has(t)),
+    [...types].join(),
+  );
   await finish(page);
 });
 
@@ -251,7 +331,10 @@ await step("maths: every island, boss won and lost", async () => {
 });
 
 await step("maths: every task type fits the screen", async () => {
-  for (const size of [[390, 844], [820, 1180]]) {
+  for (const size of [
+    [390, 844],
+    [820, 1180],
+  ]) {
     const page = await open(flat, { size, state: seed({ subj: "ma" }) });
     const done = new Set();
     for (let n = 1; n <= 12 && done.size < 7; n++) {
@@ -289,10 +372,28 @@ await step("rewards: chest, gear, surf by keys, swipe and buttons, high score", 
   await page.sleep(400);
   await shot(page, "390-surf-start");
   await page.click("#to-gear");
-  assert.equal(await page.ev(`document.querySelectorAll(".gear-item:not(:disabled)").length`), 1);
-  await page.click(".gear-item:not(:disabled)");
+  assert.equal(await page.ev(`document.querySelectorAll(".gear-item.free").length`), 1);
+  assert.equal(
+    await page.ev(`[...document.querySelectorAll(".gear-pic")].every((i) => i.complete && i.naturalWidth > 0)`),
+    true,
+    "every part is a picture",
+  );
+  // Trying on a locked part shows it, but never keeps it
+  await page.click('[data-gear="crown"]');
+  assert.match(await page.ev(`document.querySelector("#gear-status").textContent`), /Anprobe: Krone/);
+  assert.equal(await page.ev(`document.querySelectorAll(".gear-item.on").length`), 1);
+  assert.equal(await page.ev(`${K}.p.gear`), "headphones", "his own part stays saved");
+  await page.key("ArrowLeft");
+  assert.equal(await page.ev("document.activeElement.dataset.gear"), "jacket2", "arrow keys lead through the parts");
+  await page.click('[data-gear="crown"]');
+  assert.match(
+    await page.ev(`document.querySelector("#gear-status").textContent`),
+    /trägt: Kopfhörer/,
+    "a second tap ends it",
+  );
+  await page.click(".gear-item.free");
   assert.equal(await page.ev(`${K}.p.gear`), null, "gear can be taken off");
-  await page.click(".gear-item:not(:disabled)");
+  await page.click(".gear-item.free");
   assert.equal(await page.ev(`${K}.p.gear`), "headphones");
   await page.click("#back");
   await page.click("#start");
@@ -328,7 +429,10 @@ await step("surf: a full run ends by itself", async () => {
   await page.click("#surf");
   await page.click("#start");
   await page.until(`document.querySelector("#result")`, 90000);
-  assert.ok(await page.ev(`!document.querySelector("#start") && !document.querySelector("#get-play").disabled`), "no play is left, but a button leads to the next one");
+  assert.ok(
+    await page.ev(`!document.querySelector("#start") && !document.querySelector("#get-play").disabled`),
+    "no play is left, but a button leads to the next one",
+  );
   await page.click("#get-play");
   assert.equal(await view(page), "play");
   await finish(page);
@@ -336,8 +440,19 @@ await step("surf: a full run ends by itself", async () => {
 
 await step("daily mix, writing island, finale, trophy", async () => {
   const islands = Array.from({ length: 11 }, (_, i) => `s${i + 1}`);
-  const page = await open(flat, { state: seed({ st: stars(islands), rw: { chests: { "en-w1.1": 1, "en-w1.2": 1 } } }) });
-  const write = (text) => page.ev(`(() => { const t = document.querySelector("#text"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input")); })()`);
+  const page = await open(flat, {
+    state: seed({ st: stars(islands), rw: { chests: { "en-w1.1": 1, "en-w1.2": 1 } } }),
+  });
+  const write = (text) =>
+    page.ev(
+      `
+        (() => {
+          const t = document.querySelector("#text");
+          t.value = ${JSON.stringify(text)};
+          t.dispatchEvent(new Event("input"));
+        })()
+      `,
+    );
   await page.click("#mix");
   await playRound(page);
   assert.equal(await page.ev(`${K}.p.rw.games`), 1);
@@ -350,7 +465,8 @@ await step("daily mix, writing island, finale, trophy", async () => {
   await page.click("#text-check");
   assert.ok(await page.ev(`document.querySelectorAll(".findings li").length > 1`));
   await shot(page, "390-writing");
-  const letter = "My name is Robin. I'm twelve years old. I'm from Germany. I like music and I have a dog. My favourite colour is blue.";
+  const letter =
+    "My name is Robin. I'm twelve years old. I'm from Germany. I like music and I have a dog. My favourite colour is blue.";
   await write(letter);
   await page.click("#text-check");
   await page.until(`${K}.p.st.s12`);
@@ -378,7 +494,11 @@ await step("daily mix, writing island, finale, trophy", async () => {
   await shot(page, "390-finale-result");
   const exam = await page.ev(`${K}.p.exams["en-w1"][0]`);
   assert.ok(exam.parts.length >= 3 && exam.pts < exam.total, JSON.stringify(exam));
-  assert.equal(await page.ev(`${K}.p.it[${JSON.stringify(start[1].id)}].w`), 1, "a mistake from the finale is remembered");
+  assert.equal(
+    await page.ev(`${K}.p.it[${JSON.stringify(start[1].id)}].w`),
+    1,
+    "a mistake from the finale is remembered",
+  );
   await press(page, "#home");
   await page.until(`${K}.view === "trophy"`);
   await page.sleep(300);
@@ -402,7 +522,15 @@ await step("profiles: create, switch, rename, delete, import", async () => {
   await page.click(".who");
   await shot(page, "390-profiles");
   await page.click(".profile:not(.on) .rename");
-  await page.ev(`(() => { const f = document.querySelector(".profile form"); f.querySelector("input").value = "Robina"; f.requestSubmit(); })()`);
+  await page.ev(
+    `
+      (() => {
+        const f = document.querySelector(".profile form");
+        f.querySelector("input").value = "Robina";
+        f.requestSubmit();
+      })()
+    `,
+  );
   assert.ok(await page.ev(`document.querySelector(".profiles").innerText.includes("Robina")`));
   await page.click(".profile:not(.on) .profile-pick");
   assert.equal(await page.ev(`${K}.p.name`), "Robina");
@@ -414,10 +542,24 @@ await step("profiles: create, switch, rename, delete, import", async () => {
   await page.sleep(100);
   assert.equal(await page.ev(`Object.keys(${K}.db.profiles).length`), 1);
   await page.click("#more");
-  const pick = (content) => page.ev(`(async () => { const f = document.querySelector("#import-file"), d = new DataTransfer(); d.items.add(new File([${JSON.stringify(content)}], "x.json")); f.files = d.files; f.dispatchEvent(new Event("change")); await new Promise((r) => setTimeout(r, 150)); })()`);
+  const pick = (content) =>
+    page.ev(
+      `
+        (async () => {
+          const f = document.querySelector("#import-file"),
+            d = new DataTransfer();
+          d.items.add(new File([${JSON.stringify(content)}], "x.json"));
+          f.files = d.files;
+          f.dispatchEvent(new Event("change"));
+          await new Promise((r) => setTimeout(r, 150));
+        })()
+      `,
+    );
   await pick("nonsense");
   assert.ok((await page.ev(`document.querySelector("#import-note").textContent`)).length > 10);
-  await pick(JSON.stringify({ v: 3, profiles: { z: { name: "Alt", st: { s13: { stars: 3, perfect: true } }, it: {} } } }));
+  await pick(
+    JSON.stringify({ v: 3, profiles: { z: { name: "Alt", st: { s13: { stars: 3, perfect: true } }, it: {} } } }),
+  );
   assert.ok(await page.ev(`Object.values(${K}.db.profiles).some((p) => p.name === "Alt" && p.st.s9.stars === 3)`));
   await page.click("#back");
   await finish(page);
@@ -436,11 +578,22 @@ await step("an unreadable state stays untouched", async () => {
 });
 
 await step("learning report", async () => {
-  const page = await open(flat, { state: seed({
-    st: { ...stars(["s1", "s2"], true), ...stars(["s3"]) },
-    log: [{ t: Date.now() - 1e7, s: "en", id: "s3", k: "isl", ok: 5, n: 7, miss: [] }],
-  }) });
-  await page.ev(`Object.values(${K}.cat.items).filter((i) => i.sid === "s3").slice(0, 2).forEach((i) => { ${K}.p.it[i.id] = { c: 0, w: 2, lw: ${DAY0 - 1}, d: 0 }; })`);
+  const page = await open(flat, {
+    state: seed({
+      st: { ...stars(["s1", "s2"], true), ...stars(["s3"]) },
+      log: [{ t: Date.now() - 1e7, s: "en", id: "s3", k: "isl", ok: 5, n: 7, miss: [] }],
+    }),
+  });
+  await page.ev(
+    `
+      Object.values(${K}.cat.items)
+        .filter((i) => i.sid === "s3")
+        .slice(0, 2)
+        .forEach((i) => {
+          ${K}.p.it[i.id] = { c: 0, w: 2, lw: ${DAY0 - 1}, d: 0 };
+        })
+    `,
+  );
   await page.click(".who");
   await page.click("#report");
   await page.sleep(200);
@@ -452,23 +605,64 @@ await step("learning report", async () => {
 });
 
 await step("layout: no sideways scrolling, targets large enough, labels apart", async () => {
-  for (const [w, h] of [[320, 640], [390, 844], [820, 1180], [1280, 800]]) {
-    const page = await open(flat, { size: [w, h], state: seed({ st: stars(["s1", "s2", "s3", "s4"]), rw: { games: 2 } }) });
+  for (const [w, h] of [
+    [320, 640],
+    [390, 844],
+    [820, 1180],
+    [1280, 800],
+  ]) {
+    const page = await open(flat, {
+      size: [w, h],
+      state: seed({ st: stars(["s1", "s2", "s3", "s4"]), rw: { games: 2 } }),
+    });
     const check = async (where) => {
-      const small = await page.ev(`[...document.querySelectorAll("button, input:not([type=file]):not([type=checkbox])")].filter((e) => e.offsetParent && (e.offsetHeight < 43 || e.offsetWidth < 43)).map((e) => e.className + " " + e.offsetWidth + "x" + e.offsetHeight)`);
+      const small = await page.ev(
+        `
+          [...document.querySelectorAll("button, input:not([type=file]):not([type=checkbox])")]
+            .filter((e) => e.offsetParent && (e.offsetHeight < 43 || e.offsetWidth < 43))
+            .map((e) => e.className + " " + e.offsetWidth + "x" + e.offsetHeight)
+        `,
+      );
       assert.deepEqual(small, [], `${where} at ${w}`);
-      assert.ok(await page.ev("document.documentElement.scrollWidth <= innerWidth"), `${where} at ${w} scrolls sideways`);
+      assert.ok(
+        await page.ev("document.documentElement.scrollWidth <= innerWidth"),
+        `${where} at ${w} scrolls sideways`,
+      );
     };
     for (const level of [0, 2]) {
       await page.click(`.level[data-level="${level}"]`);
       await page.sleep(250);
       await check(`map ${level + 1}`);
       await shot(page, `${w}-map-${level + 1}`);
-      const boxes = await page.ev(`[document.querySelector(".islands"), ...document.querySelectorAll(".island")].map((e, i) => { const b = e.getBoundingClientRect(); return i ? [b.left, b.top, b.right, b.bottom] : [0, document.querySelector(".top").getBoundingClientRect().bottom, innerWidth, document.querySelector(".deck").getBoundingClientRect().top]; })`);
+      const boxes = await page.ev(
+        `
+          [document.querySelector(".islands"), ...document.querySelectorAll(".island")].map((e, i) => {
+            const b = e.getBoundingClientRect();
+            return i
+              ? [b.left, b.top, b.right, b.bottom]
+              : [
+                  0,
+                  document.querySelector(".top").getBoundingClientRect().bottom,
+                  innerWidth,
+                  document.querySelector(".deck").getBoundingClientRect().top,
+                ];
+          })
+        `,
+      );
       const [scene, ...labels] = boxes; // free water between head-up display and controls
       labels.forEach((a, i) => {
-        assert.ok(a[0] >= scene[0] - 1 && a[1] >= scene[1] - 1 && a[2] <= scene[2] + 1 && a[3] <= scene[3] + 1, `label ${i} leaves the scene at ${w}, level ${level + 1}`);
-        labels.slice(i + 1).forEach((b) => assert.ok(a[2] <= b[0] + 1 || b[2] <= a[0] + 1 || a[3] <= b[1] + 1 || b[3] <= a[1] + 1, `labels overlap at ${w}, level ${level + 1}`));
+        assert.ok(
+          a[0] >= scene[0] - 1 && a[1] >= scene[1] - 1 && a[2] <= scene[2] + 1 && a[3] <= scene[3] + 1,
+          `label ${i} leaves the scene at ${w}, level ${level + 1}`,
+        );
+        labels
+          .slice(i + 1)
+          .forEach((b) =>
+            assert.ok(
+              a[2] <= b[0] + 1 || b[2] <= a[0] + 1 || a[3] <= b[1] + 1 || b[3] <= a[1] + 1,
+              `labels overlap at ${w}, level ${level + 1}`,
+            ),
+          );
       });
     }
     await page.click("#surf");
@@ -491,7 +685,16 @@ await step("layout: no sideways scrolling, targets large enough, labels apart", 
     await again.until(`document.querySelector("#go")`);
     await again.sleep(300);
     assert.match(await again.ev(`document.querySelector("#go").innerText`), /von/);
-    const cut = await again.ev(`[...document.querySelectorAll(".deck button")].filter((e) => { const b = e.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth; }).map((e) => e.id || e.className)`);
+    const cut = await again.ev(
+      `
+        [...document.querySelectorAll(".deck button")]
+          .filter((e) => {
+            const b = e.getBoundingClientRect();
+            return b.left < 0 || b.right > innerWidth;
+          })
+          .map((e) => e.id || e.className)
+      `,
+    );
     assert.deepEqual(cut, [], `controls inside the window at ${w}`);
     await finish(again);
   }
@@ -500,7 +703,14 @@ await step("layout: no sideways scrolling, targets large enough, labels apart", 
 await step("no dead end: from every screen the visible exit, Escape and the back button lead to the map", async () => {
   const english = Array.from({ length: 11 }, (_, i) => `s${i + 1}`);
   const cleared = { st: stars(english), rw: { chests: { "en-w1.1": 1, "en-w1.2": 1, "en-w1.3": 1 } } };
-  const click = (...all) => async (page) => { for (const s of all) { await page.ev(`document.querySelector(${JSON.stringify(s)}).click()`); await page.sleep(80); } };
+  const click =
+    (...all) =>
+    async (page) => {
+      for (const s of all) {
+        await page.ev(`document.querySelector(${JSON.stringify(s)}).click()`);
+        await page.sleep(80);
+      }
+    };
   const screens = {
     "surf without plays": [{}, click("#surf")],
     "surf with plays": [{ rw: { games: 3 } }, click("#surf")],
@@ -509,48 +719,101 @@ await step("no dead end: from every screen the visible exit, Escape and the back
     "gear after surf": [{}, click("#surf", "#to-gear")],
     "gear after profiles": [{}, click(".who", "#to-gear")],
     "empty profile": [{}, click(".who")],
-    "more": [{}, click(".who", "#more")],
+    more: [{}, click(".who", "#more")],
     "home screen": [{}, click(".who", "#more", "#homescreen")],
-    "report": [{}, click(".who", "#report")],
-    "introduction": [{}, (page) => island(page, "s2", { fresh: false, choice: "none" })],
-    "task": [{}, (page) => island(page, "s2", { fresh: false })],
-    "feedback": [{}, async (page) => { await island(page, "s2", { fresh: false }); await answer(page); }],
-    "boss": [{ st: stars(["s2"]) }, (page) => island(page, "s2", { fresh: false, choice: "#boss" })],
-    "chest": [{ st: stars(["s1", "s2", "s3", "s4"]) }, click("#go")],
-    "worlds": [{}, click("#worlds")],
+    report: [{}, click(".who", "#report")],
+    introduction: [{}, (page) => island(page, "s2", { fresh: false, choice: "none" })],
+    task: [{}, (page) => island(page, "s2", { fresh: false })],
+    feedback: [
+      {},
+      async (page) => {
+        await island(page, "s2", { fresh: false });
+        await answer(page);
+      },
+    ],
+    boss: [{ st: stars(["s2"]) }, (page) => island(page, "s2", { fresh: false, choice: "#boss" })],
+    chest: [{ st: stars(["s1", "s2", "s3", "s4"]) }, click("#go")],
+    worlds: [{}, click("#worlds")],
     "last island": [cleared, (page) => island(page, "fin", { fresh: false, choice: "none" })],
   };
   const ways = {
     "visible exit": async (page) => {
-      const e = await page.ev(`(() => { const e = ["dialog[open] .danger", "dialog[open] button", ".pause-card:not([hidden]) #stop", "#back", "#pause", "#home", "#to-map"].map((q) => document.querySelector(q)).find((x) => x?.offsetParent); if (!e) return null;
-        const b = e.getBoundingClientRect(); const r = { id: e.id, w: b.width, h: b.height, seen: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, label: e.innerText.trim() || e.ariaLabel, board: !!e.closest(".board") }; e.click(); return r; })()`);
+      const e = await page.ev(`
+          (() => {
+            const e = [
+              "dialog[open] .danger",
+              "dialog[open] button",
+              ".pause-card:not([hidden]) #stop",
+              "#back",
+              "#pause",
+              "#home",
+              "#to-map",
+            ]
+              .map((q) => document.querySelector(q))
+              .find((x) => x?.offsetParent);
+            if (!e) return null;
+            const b = e.getBoundingClientRect();
+            const r = {
+              id: e.id,
+              w: b.width,
+              h: b.height,
+              seen: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight,
+              label: e.innerText.trim() || e.ariaLabel,
+              board: !!e.closest(".board"),
+            };
+            e.click();
+            return r;
+          })()
+        `);
       assert.ok(e, "no exit to be seen");
       assert.ok(e.seen && e.w >= 43 && e.h >= 43 && e.label, JSON.stringify(e));
     },
-    "Escape": (page) => page.key("Escape"),
+    Escape: (page) => page.key("Escape"),
     "back button": (page) => page.ev("history.back()"),
   };
   const trouble = [];
-  for (const size of [[320, 600], [1280, 800]]) for (const [name, [state, go]] of Object.entries(screens)) for (const [way, leave] of Object.entries(ways)) {
-    const page = await open(flat, { size, state: seed(state) });
-    try {
-      await go(page);
-      assert.notEqual(await view(page), "map");
-      let steps = 0;
-      while (await view(page) !== "map" && steps < 5) { await leave(page); steps++; await page.sleep(180); }
-      assert.equal(await view(page), "map", `still on ${await view(page)} after ${steps} steps`);
-      if (["task", "feedback"].includes(name)) assert.ok(await page.ev(`${K}.p.run || document.querySelector("#go").innerText.includes("von")`), "the round is kept");
-    } catch (err) { trouble.push(`${size.join("x")} ${name}, ${way}: ${err.message.split("\n")[0]}`); }
-    await finish(page);
-  }
+  for (const size of [
+    [320, 600],
+    [1280, 800],
+  ])
+    for (const [name, [state, go]] of Object.entries(screens))
+      for (const [way, leave] of Object.entries(ways)) {
+        const page = await open(flat, { size, state: seed(state) });
+        try {
+          await go(page);
+          assert.notEqual(await view(page), "map");
+          let steps = 0;
+          while ((await view(page)) !== "map" && steps < 5) {
+            await leave(page);
+            steps++;
+            await page.sleep(180);
+          }
+          assert.equal(await view(page), "map", `still on ${await view(page)} after ${steps} steps`);
+          if (["task", "feedback"].includes(name))
+            assert.ok(
+              await page.ev(`${K}.p.run || document.querySelector("#go").innerText.includes("von")`),
+              "the round is kept",
+            );
+        } catch (err) {
+          trouble.push(`${size.join("x")} ${name}, ${way}: ${err.message.split("\n")[0]}`);
+        }
+        await finish(page);
+      }
   // A tap beside the board closes a menu, but never a task
-  for (const [name, closes] of [["surf without plays", true], ["empty profile", true], ["report", true], ["task", false], ["introduction", false]]) {
+  for (const [name, closes] of [
+    ["surf without plays", true],
+    ["empty profile", true],
+    ["report", true],
+    ["task", false],
+    ["introduction", false],
+  ]) {
     const page = await open(flat, { size: [1280, 800], state: seed() });
     await screens[name][1](page);
     await page.sleep(300);
-    for (const type of ["mousePressed", "mouseReleased"]) await page.cmd("Input.dispatchMouseEvent", { type, x: 40, y: 600, button: "left", clickCount: 1 });
+    for (const type of ["mousePressed", "mouseReleased"])
+      await page.cmd("Input.dispatchMouseEvent", { type, x: 40, y: 600, button: "left", clickCount: 1 });
     await page.sleep(200);
-    if ((await view(page) === "map") !== closes) trouble.push(`tap beside the board: ${name}`);
+    if (((await view(page)) === "map") !== closes) trouble.push(`tap beside the board: ${name}`);
     await finish(page);
   }
   assert.deepEqual(trouble, []);
@@ -563,8 +826,12 @@ await step("full screen: switched on by the start button, never forced again", a
   await page.click("#go");
   await page.until("!!document.fullscreenElement", 3000);
   await page.sleep(300);
-  assert.equal(await page.ev("document.fullscreenElement === document.documentElement"), true, "the whole page, not only the canvas");
-  assert.ok(await inside(page, "#back") && await inside(page, "#board"), "display and board stay visible");
+  assert.equal(
+    await page.ev("document.fullscreenElement === document.documentElement"),
+    true,
+    "the whole page, not only the canvas",
+  );
+  assert.ok((await inside(page, "#back")) && (await inside(page, "#board")), "display and board stay visible");
   await page.click(".hud .fullscreen");
   await page.until("!document.fullscreenElement", 3000);
   await page.click("#back");
@@ -575,7 +842,16 @@ await step("full screen: switched on by the start button, never forced again", a
   await page.click("#go");
   await page.sleep(400);
   assert.equal(await full(), false, "also after a restart");
-  const key = (target) => page.ev(`(() => { const e = new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true }); (${target}).dispatchEvent(e); return e.defaultPrevented; })()`);
+  const key = (target) =>
+    page.ev(
+      `
+        (() => {
+          const e = new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true });
+          ${target}.dispatchEvent(e);
+          return e.defaultPrevented;
+        })()
+      `,
+    );
   assert.equal(await key("document.body"), true, "F switches");
   await page.ev(`document.body.append(Object.assign(document.createElement("input"), { id: "probe" }))`);
   assert.equal(await key(`document.querySelector("#probe")`), false, "F is a letter while typing");
@@ -583,7 +859,10 @@ await step("full screen: switched on by the start button, never forced again", a
   await finish(page);
 
   // A device without the function, or one that refuses: no button, no error
-  for (const how of ["delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen;", "Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no'));"]) {
+  for (const how of [
+    "delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen;",
+    "Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no'));",
+  ]) {
     const other = await flat.page(390, 844, { reduced: true });
     await other.cmd("Page.addScriptToEvaluateOnNewDocument", { source: how });
     await other.goto(url);
@@ -597,76 +876,154 @@ await step("full screen: switched on by the start button, never forced again", a
 });
 
 await step("focus alone moves nothing; the compact layout needs an open on-screen keyboard", async () => {
-  const PLACE = `[".board", ".figure", ".brand", ".hud", "input:not([type=file]), textarea"].flatMap((q) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b ? [b.x, b.y, b.width, b.height] : [0, 0, 0, 0]; })`;
+  const PLACE = `
+    [".board", ".figure", ".brand", ".hud", "input:not([type=file]), textarea"].flatMap((q) => {
+      const b = document.querySelector(q)?.getBoundingClientRect();
+      return b ? [b.x, b.y, b.width, b.height] : [0, 0, 0, 0];
+    })
+  `;
   const FIELD = `document.querySelector("#app input:not([type=file]), #app textarea")`;
-  const long = longest(1), screens = {
-    welcome: [null, async () => {}],
-    profiles: [seed(), (page) => page.click(".who")],
-    rename: [seed(), async (page) => { await page.click(".who"); await page.click(".rename"); }],
-    vocabulary: [seed({ st: stars(["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"]) }), (page) => island(page, "s9", { fresh: false })],
-    typed: [seed(), async (page) => { await island(page, "s1", { fresh: false }); await page.ev(`${K}.showTask(${JSON.stringify(long.find((x) => !x.it.ma && x.it.t === "t").it)})`); }],
-    writing: [seed({ st: stars(Array.from({ length: 11 }, (_, i) => `s${i + 1}`)) }), (page) => page.ev(`(() => { const st = Object.values(${K}.cat.stations).find((s) => s.write); document.querySelector('.level[data-level="' + st.level + '"]').click(); setTimeout(() => document.querySelector('.island[data-id="' + st.id + '"]').click(), 60); })()`)],
-  };
-  for (const size of [[320, 568], [390, 844], [844, 390], [800, 500], [1280, 800]]) for (const [name, [state, go]] of Object.entries(screens)) {
-    const page = await open(flat, { size, state });
-    if (!state) { await page.ev("localStorage.clear()"); await page.reload(); }
-    await go(page);
-    await page.until(`!!${FIELD}`);
-    await page.sleep(350);
-    await page.ev(`${FIELD}.blur()`);
-    await page.sleep(80);
-    const before = await page.ev(PLACE);
-    await page.ev(`${FIELD}.focus({ preventScroll: true })`);
-    await page.sleep(300);
-    const after = await page.ev(PLACE);
-    before.forEach((v, i) => assert.ok(Math.abs(v - after[i]) <= 1, `${name} ${size.join("x")}: ${JSON.stringify(before)} became ${JSON.stringify(after)}`));
-    if (name === "welcome") {
-      await page.click("#begin");
-      await page.sleep(100);
-      const noted = await page.ev(PLACE);
-      before.forEach((v, i) => assert.ok(Math.abs(v - noted[i]) <= 1, `welcome ${size.join("x")}: the note moves something`));
+  const long = longest(1),
+    screens = {
+      welcome: [null, async () => {}],
+      profiles: [seed(), (page) => page.click(".who")],
+      rename: [
+        seed(),
+        async (page) => {
+          await page.click(".who");
+          await page.click(".rename");
+        },
+      ],
+      vocabulary: [
+        seed({ st: stars(["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"]) }),
+        (page) => island(page, "s9", { fresh: false }),
+      ],
+      typed: [
+        seed(),
+        async (page) => {
+          await island(page, "s1", { fresh: false });
+          await page.ev(`${K}.showTask(${JSON.stringify(long.find((x) => !x.it.ma && x.it.t === "t").it)})`);
+        },
+      ],
+      writing: [
+        seed({ st: stars(Array.from({ length: 11 }, (_, i) => `s${i + 1}`)) }),
+        (page) =>
+          page.ev(
+            `
+              (() => {
+                const st = Object.values(${K}.cat.stations).find((s) => s.write);
+                document.querySelector('.level[data-level="' + st.level + '"]').click();
+                setTimeout(() => document.querySelector('.island[data-id="' + st.id + '"]').click(), 60);
+              })()
+            `,
+          ),
+      ],
+    };
+  for (const size of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+    [800, 500],
+    [1280, 800],
+  ])
+    for (const [name, [state, go]] of Object.entries(screens)) {
+      const page = await open(flat, { size, state });
+      if (!state) {
+        await page.ev("localStorage.clear()");
+        await page.reload();
+      }
+      await go(page);
+      await page.until(`!!${FIELD}`);
+      await page.sleep(350);
+      await page.ev(`${FIELD}.blur()`);
+      await page.sleep(80);
+      const before = await page.ev(PLACE);
+      await page.ev(`${FIELD}.focus({ preventScroll: true })`);
+      await page.sleep(300);
+      const after = await page.ev(PLACE);
+      before.forEach((v, i) =>
+        assert.ok(
+          Math.abs(v - after[i]) <= 1,
+          `${name} ${size.join("x")}: ${JSON.stringify(before)} became ${JSON.stringify(after)}`,
+        ),
+      );
+      if (name === "welcome") {
+        await page.click("#begin");
+        await page.sleep(100);
+        const noted = await page.ev(PLACE);
+        before.forEach((v, i) =>
+          assert.ok(Math.abs(v - noted[i]) <= 1, `welcome ${size.join("x")}: the note moves something`),
+        );
+      }
+      await finish(page);
     }
-    await finish(page);
-  }
 });
 
 await step("nothing to read is skipped: explanations stay until the player moves on", async () => {
   const page = await open(flat, { size: [1280, 800], state: seed({ st: stars(["s1"]) }) });
   await island(page, "s1", { fresh: false });
   const at = () => page.ev(`${K}.G.i`);
-  const put = (it) => page.ev(`clearTimeout(${K}.G.timer); ${K}.G.streak = 0; ${K}.G.i = 0; ${K}.showTask(${JSON.stringify(it)})`);
-  const all = longest(1).map((x) => x.it), kinds = [all.find((x) => !x.ma && x.t === "c" && x.rule), all.find((x) => !x.ma && x.t === "t" && x.rule), all.find((x) => x.ma && x.t === "n" && x.why), all.find((x) => x.ma && x.t === "c" && x.why)].filter(Boolean);
+  const put = (it) =>
+    page.ev(`clearTimeout(${K}.G.timer); ${K}.G.streak = 0; ${K}.G.i = 0; ${K}.showTask(${JSON.stringify(it)})`);
+  const all = longest(1).map((x) => x.it),
+    kinds = [
+      all.find((x) => !x.ma && x.t === "c" && x.rule),
+      all.find((x) => !x.ma && x.t === "t" && x.rule),
+      all.find((x) => x.ma && x.t === "n" && x.why),
+      all.find((x) => x.ma && x.t === "c" && x.why),
+    ].filter(Boolean);
   assert.ok(kinds.length >= 3);
-  for (const it of kinds) for (const key of ["Enter", " ", "ArrowRight"]) {
-    if (key !== "Enter" && it.t === "t") continue; // there the focus stays in the text field
-    await put(it);
-    const i = await at();
-    await answer(page);
-    await page.key(key); // a second press in the same moment
-    await page.key(key);
-    assert.equal(await at(), i, `${it.id}: skipped by a double press`);
-    await page.sleep(key === "Enter" ? 6200 : 500);
-    assert.ok(await page.ev(`!document.querySelector("#sheet").hidden && document.querySelector("#sheet").innerText.length > 20`), `${it.id}: explanation is gone`);
-    assert.equal(await at(), i);
-    await page.ev(`document.activeElement.matches("input") || document.activeElement.blur()`);
-    await page.key(key);
-    await page.key(key);
-    await page.sleep(120);
-    assert.equal(await at(), i + 1, `${it.id}: ${JSON.stringify(key)} moves on by exactly one task`);
-  }
+  for (const it of kinds)
+    for (const key of ["Enter", " ", "ArrowRight"]) {
+      if (key !== "Enter" && it.t === "t") continue; // there the focus stays in the text field
+      await put(it);
+      const i = await at();
+      await answer(page);
+      await page.key(key); // a second press in the same moment
+      await page.key(key);
+      assert.equal(await at(), i, `${it.id}: skipped by a double press`);
+      await page.sleep(key === "Enter" ? 6200 : 500);
+      assert.ok(
+        await page.ev(
+          `!document.querySelector("#sheet").hidden && document.querySelector("#sheet").innerText.length > 20`,
+        ),
+        `${it.id}: explanation is gone`,
+      );
+      assert.equal(await at(), i);
+      await page.ev(`document.activeElement.matches("input") || document.activeElement.blur()`);
+      await page.key(key);
+      await page.key(key);
+      await page.sleep(120);
+      assert.equal(await at(), i + 1, `${it.id}: ${JSON.stringify(key)} moves on by exactly one task`);
+    }
   await finish(page);
 });
 
 /** Answers the open task with keys alone. */
 async function typeAnswer(page) {
-  const it = await current(page), key = (k) => page.key(k);
-  const text = async (t) => { for (const c of String(t)) await key(c); };
+  const it = await current(page),
+    key = (k) => page.key(k);
+  const text = async (t) => {
+    for (const c of String(t)) await key(c);
+  };
   const label = (sel) => page.ev(`document.querySelector(${JSON.stringify(sel)})?.dataset.key`);
   const nth = (pick) => page.ev(`[...document.querySelectorAll(".option")].findIndex((b) => ${pick}) + 1`);
-  const byText = (t) => page.ev(`[...document.querySelectorAll(".tray .tile:not(.used)")].find((b) => b.dataset.v === ${JSON.stringify(t)}).dataset.key`);
-  if (it.t === "v" || it.t === "t") { await page.type([].concat(it.ans)[0]); return key("Enter"); }
-  if (it.t === "c") return key(String(await nth(it.ma ? `b.dataset.i === "${it.right}"` : `b.textContent === ${JSON.stringify(rightOf(it))}`)));
-  if (it.t === "m") { for (const i of [].concat(it.right)) await key(String(i + 1)); return key("Enter"); }
+  const byText = (t) =>
+    page.ev(
+      `[...document.querySelectorAll(".tray .tile:not(.used)")].find((b) => b.dataset.v === ${JSON.stringify(t)}).dataset.key`,
+    );
+  if (it.t === "v" || it.t === "t") {
+    await page.type([].concat(it.ans)[0]);
+    return key("Enter");
+  }
+  if (it.t === "c")
+    return key(
+      String(await nth(it.ma ? `b.dataset.i === "${it.right}"` : `b.textContent === ${JSON.stringify(rightOf(it))}`)),
+    );
+  if (it.t === "m") {
+    for (const i of [].concat(it.right)) await key(String(i + 1));
+    return key("Enter");
+  }
   if (it.t === "f") return key(await label(`.token[data-i="${[].concat(it.right)[0]}"]`));
   if (it.t === "b") {
     const parts = it.ma ? rightAnswer(it) : [].concat(it.ans)[0].split("|");
@@ -676,44 +1033,96 @@ async function typeAnswer(page) {
     for (const t of parts) await key(await byText(t));
     return key("Enter");
   }
-  if (it.t === "n") { await text(it.ans); return key("Enter"); }
-  if (it.t === "k") {
-    const want = (it.h % 12) * 60 + it.m;
-    for (let i = 0; i < 200 && await page.ev(`Number(document.querySelector(".clock-drag").getAttribute("aria-valuenow"))`) !== want; i++) await key("ArrowRight");
+  if (it.t === "n") {
+    await text(it.ans);
     return key("Enter");
   }
-  if (it.t === "r") { for (const node of treeLayout(it.tree).nodes) { await text(node.v); await key("Enter"); } return; }
-  if (it.t === "w") { await text([...String(columnCalc(it.op, it.a, it.b).res)].reverse().join("")); return key("Enter"); }
+  if (it.t === "k") {
+    const want = (it.h % 12) * 60 + it.m;
+    for (
+      let i = 0;
+      i < 200 &&
+      (await page.ev(`Number(document.querySelector(".clock-drag").getAttribute("aria-valuenow"))`)) !== want;
+      i++
+    )
+      await key("ArrowRight");
+    return key("Enter");
+  }
+  if (it.t === "r") {
+    for (const node of treeLayout(it.tree).nodes) {
+      await text(node.v);
+      await key("Enter");
+    }
+    return;
+  }
+  if (it.t === "w") {
+    await text([...String(columnCalc(it.op, it.a, it.b).res)].reverse().join(""));
+    return key("Enter");
+  }
 }
 
 await step("keyboard only: a whole round in both subjects, from the map and back", async () => {
-  for (const [subject, level, ids] of [["en", 0, ["s2", "s3"]], ["en", 2, ["s9"]], ["ma", 0, ["m2"]], ["ma", 1, ["m6"]]]) for (const id of ids) {
-    const page = await open(flat, { size: [1280, 800], state: seed({ st: stars(["s1", "s2", "m1", "m2"]) }) });
-    if (subject === "ma") await page.click('.subject[aria-pressed="false"]');
-    await page.ev("document.activeElement.blur()");
-    for (let i = 0; i < 4 && await page.ev(`Number(document.querySelector(".level[aria-current]").dataset.level)`) !== level; i++) { await page.key(await page.ev(`Number(document.querySelector(".level[aria-current]").dataset.level)`) < level ? "ArrowRight" : "ArrowLeft"); await page.sleep(250); }
-    for (let i = 0; i < 8 && await page.ev("document.activeElement.dataset.id") !== id; i++) await page.key("ArrowDown");
-    assert.equal(await page.ev("document.activeElement.dataset.id"), id, "arrows reach the island");
-    await page.key("Enter");
-    await page.until(`${K}.view === "play"`);
-    await page.sleep(400);
-    if (!(await page.ev(`!!${K}.G.cur`))) await page.key("Enter");
-    let n = 0;
-    for (let i = 0; i < 400; i++) {
-      const s = await page.ev(`(() => { const G = ${K}.G; return { over: !G || !!document.querySelector("#home"), busy: G?.busy, i: G?.i, id: G?.cur?.id }; })()`);
-      if (s.over) break;
-      await page.sleep(380);
-      if (s.busy) await page.key("Enter");
-      else { await typeAnswer(page); n++; }
-      await page.sleep(60);
+  for (const [subject, level, ids] of [
+    ["en", 0, ["s2", "s3"]],
+    ["en", 2, ["s9"]],
+    ["ma", 0, ["m2"]],
+    ["ma", 1, ["m6"]],
+  ])
+    for (const id of ids) {
+      const page = await open(flat, { size: [1280, 800], state: seed({ st: stars(["s1", "s2", "m1", "m2"]) }) });
+      if (subject === "ma") await page.click('.subject[aria-pressed="false"]');
+      await page.ev("document.activeElement.blur()");
+      for (
+        let i = 0;
+        i < 4 && (await page.ev(`Number(document.querySelector(".level[aria-current]").dataset.level)`)) !== level;
+        i++
+      ) {
+        await page.key(
+          (await page.ev(`Number(document.querySelector(".level[aria-current]").dataset.level)`)) < level
+            ? "ArrowRight"
+            : "ArrowLeft",
+        );
+        await page.sleep(250);
+      }
+      for (let i = 0; i < 8 && (await page.ev("document.activeElement.dataset.id")) !== id; i++)
+        await page.key("ArrowDown");
+      assert.equal(await page.ev("document.activeElement.dataset.id"), id, "arrows reach the island");
+      await page.key("Enter");
+      await page.until(`${K}.view === "play"`);
+      await page.sleep(400);
+      if (!(await page.ev(`!!${K}.G.cur`))) await page.key("Enter");
+      let n = 0;
+      for (let i = 0; i < 400; i++) {
+        const s = await page.ev(
+          `
+            (() => {
+              const G = ${K}.G;
+              return { over: !G || !!document.querySelector("#home"), busy: G?.busy, i: G?.i, id: G?.cur?.id };
+            })()
+          `,
+        );
+        if (s.over) break;
+        await page.sleep(380);
+        if (s.busy) await page.key("Enter");
+        else {
+          await typeAnswer(page);
+          n++;
+        }
+        await page.sleep(60);
+      }
+      assert.ok(
+        n >= 5 && (await page.ev(`!!document.querySelector("#home")`)),
+        `${id}: the round ends after ${n} tasks`,
+      );
+      assert.ok(await page.ev(`${K}.p.st.${id}.stars === 3`), `${id}: everything right`);
+      await page.sleep(400);
+      for (let i = 0; i < 4 && (await view(page)) !== "map"; i++) {
+        await page.key("Escape");
+        await page.sleep(250);
+      }
+      assert.equal(await view(page), "map");
+      await finish(page);
     }
-    assert.ok(n >= 5 && await page.ev(`!!document.querySelector("#home")`), `${id}: the round ends after ${n} tasks`);
-    assert.ok(await page.ev(`${K}.p.st.${id}.stars === 3`), `${id}: everything right`);
-    await page.sleep(400);
-    for (let i = 0; i < 4 && await view(page) !== "map"; i++) { await page.key("Escape"); await page.sleep(250); }
-    assert.equal(await view(page), "map");
-    await finish(page);
-  }
 });
 
 await step("keyboard only: visible focus reaches the first island", async () => {
@@ -733,14 +1142,23 @@ await step("keyboard only: visible focus reaches the first island", async () => 
 await flat.close();
 phase = "deep";
 
-/* ---------- With the 3D stage ---------- */
+/* With the 3D stage */
 
-const deep = await launch({ webgl: process.env.KROKO_WEBGL || (process.platform === "darwin" ? "metal" : "swiftshader") });
+const deep = await launch({
+  webgl: process.env.KROKO_WEBGL || (process.platform === "darwin" ? "metal" : "swiftshader"),
+});
 
 await step("3D stage: map, task, chest and surf", async () => {
-  for (const size of [[390, 844], [820, 1180]]) {
+  for (const size of [
+    [390, 844],
+    [820, 1180],
+  ]) {
     const w = size[0];
-    const page = await open(deep, { size, state: seed({ st: stars(["s1", "s2", "s3", "s4"]), gear: "shades" }), reduced: false });
+    const page = await open(deep, {
+      size,
+      state: seed({ st: stars(["s1", "s2", "s3", "s4"]), gear: "shades" }),
+      reduced: false,
+    });
     assert.equal(await page.ev(`${K}.p.gear`), null, "the shades are part of Kroko now");
     await page.until(`document.body.dataset.stage === "ready"`, 60000);
     await page.sleep(2000);
@@ -790,22 +1208,80 @@ await step("3D stage: map, task, chest and surf", async () => {
 });
 
 /** Where Kroko's whole outline, the board and the bubble are on screen. */
-const SEEN = `(() => { const s = ${K}.stage, c = s.debug.core, b = document.querySelector("#board").getBoundingClientRect(), u = document.querySelector("#bubble:not(.nowhere)")?.getBoundingClientRect(), h = document.querySelector(".hud-items, .brand").getBoundingClientRect();
-  let l = 1e4, t = 1e4, r = -1e4, d = -1e4, under = 0, n = 0;
-  for (const p of s.debug.kroko.outline()) { const q = c.project(p.x, p.y, p.z); l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); d = Math.max(d, q.y); n++; if (q.x > b.left - 5 && q.x < b.right + 5 && q.y > b.top - 5 && q.y < b.bottom + 5) under++; }
-  const hit = (a, z) => !!a && !!z && a.left < z.right - 1 && a.right > z.left + 1 && a.top < z.bottom - 1 && a.bottom > z.top + 1, at = (x) => [x.left, x.top, x.width, x.height].map(Math.round);
-  return { box: [l, t, r, d].map(Math.round), under, n, board: at(b), bubble: u ? at(u) : null, talk: hit(u, b) || hit(u, h) || (!!u && (u.left < 0 || u.top < 0 || u.right > innerWidth + 1)), w: innerWidth, h: innerHeight }; })()`;
+const SEEN = `
+  (() => {
+    const s = ${K}.stage,
+      c = s.debug.core,
+      b = document.querySelector("#board").getBoundingClientRect(),
+      u = document.querySelector("#bubble:not(.nowhere)")?.getBoundingClientRect(),
+      h = document.querySelector(".hud-items, .brand").getBoundingClientRect();
+    let l = 1e4,
+      t = 1e4,
+      r = -1e4,
+      d = -1e4,
+      under = 0,
+      n = 0;
+    for (const p of s.debug.kroko.outline()) {
+      const q = c.project(p.x, p.y, p.z);
+      l = Math.min(l, q.x);
+      r = Math.max(r, q.x);
+      t = Math.min(t, q.y);
+      d = Math.max(d, q.y);
+      n++;
+      if (q.x > b.left - 5 && q.x < b.right + 5 && q.y > b.top - 5 && q.y < b.bottom + 5) under++;
+    }
+    const hit = (a, z) =>
+        !!a &&
+        !!z &&
+        a.left < z.right - 1 &&
+        a.right > z.left + 1 &&
+        a.top < z.bottom - 1 &&
+        a.bottom > z.top + 1,
+      at = (x) => [x.left, x.top, x.width, x.height].map(Math.round);
+    return {
+      box: [l, t, r, d].map(Math.round),
+      under,
+      n,
+      board: at(b),
+      bubble: u ? at(u) : null,
+      talk: hit(u, b) || hit(u, h) || (!!u && (u.left < 0 || u.top < 0 || u.right > innerWidth + 1)),
+      w: innerWidth,
+      h: innerHeight,
+    };
+  })()
+`;
 
 function assertSeen(s, where) {
   assert.equal(s.under, 0, `${where}: the board covers Kroko ${JSON.stringify(s)}`);
-  assert.ok(s.box[0] >= -1 && s.box[1] >= -1 && s.box[2] <= s.w + 1 && s.box[3] <= s.h + 1, `${where}: Kroko leaves the window ${JSON.stringify(s)}`);
+  assert.ok(
+    s.box[0] >= -1 && s.box[1] >= -1 && s.box[2] <= s.w + 1 && s.box[3] <= s.h + 1,
+    `${where}: Kroko leaves the window ${JSON.stringify(s)}`,
+  );
   assert.ok(s.box[3] - s.box[1] > 70, `${where}: Kroko is too small ${JSON.stringify(s)}`);
   assert.ok(!s.talk, `${where}: the bubble covers something ${JSON.stringify(s)}`);
 }
 
 await step("3D room: Kroko is seen from snout to board in every window", async () => {
-  const sizes = [[320, 568], [320, 600], [360, 640], [375, 667], [390, 844], [393, 720], [568, 320], [844, 390], [768, 1024], [1280, 800], [970, 550], [800, 500], [700, 600], [900, 600], [1024, 768], [1440, 900]];
-  const tasks = longest(), state = seed({ st: stars(["s1"]) });
+  const sizes = [
+    [320, 568],
+    [320, 600],
+    [360, 640],
+    [375, 667],
+    [390, 844],
+    [393, 720],
+    [568, 320],
+    [844, 390],
+    [768, 1024],
+    [1280, 800],
+    [970, 550],
+    [800, 500],
+    [700, 600],
+    [900, 600],
+    [1024, 768],
+    [1440, 900],
+  ];
+  const tasks = longest(),
+    state = seed({ st: stars(["s1"]) });
   const views = {
     intro: (page) => page.ev(`${K}.G || document.querySelector('.island[data-id="s2"]').click()`),
     surf: (page) => page.ev(`document.querySelector("#surf").click()`),
@@ -816,43 +1292,97 @@ await step("3D room: Kroko is seen from snout to board in every window", async (
   await first.ev(`localStorage.clear()`);
   const early = [];
   for (const size of sizes) {
-    await first.size(...size); await first.reload(); await first.until(`document.body.dataset.stage === "ready"`, 60000); await first.sleep(500);
-    const s = await first.ev(SEEN); if (process.env.KROKO_SHOTS) await shot(first, `room-${size.join("x")}-welcome`);
-    try { assertSeen(s, `welcome ${size.join("x")}`); } catch (err) { early.push(err.message.split("\n")[0]); }
+    await first.size(...size);
+    await first.reload();
+    await first.until(`document.body.dataset.stage === "ready"`, 60000);
+    await first.sleep(500);
+    const s = await first.ev(SEEN);
+    if (process.env.KROKO_SHOTS) await shot(first, `room-${size.join("x")}-welcome`);
+    try {
+      assertSeen(s, `welcome ${size.join("x")}`);
+    } catch (err) {
+      early.push(err.message.split("\n")[0]);
+    }
   }
   assert.deepEqual(early, []);
   await finish(first);
   // Every window is checked, then all trouble is reported together
-  const all = {}, trouble = [];
-  const check = (fn) => { try { fn(); } catch (err) { trouble.push(err.message.split("\n")[0]); } };
+  const all = {},
+    trouble = [];
+  const check = (fn) => {
+    try {
+      fn();
+    } catch (err) {
+      trouble.push(err.message.split("\n")[0]);
+    }
+  };
   const walk = async (page, size, key) => {
     for (const [name, go] of Object.entries(views)) {
-      if (name !== "gear") { await page.ev(`document.querySelector("#back")?.click()`); await page.sleep(120); }
-      await go(page); await page.sleep(260);
-      const s = await page.ev(SEEN); if (process.env.KROKO_SHOTS) await shot(page, `room-${size.join("x")}-${key}-${name}`);
-      check(() => assertSeen(s, `${name} ${size.join("x")} ${key}`)); (all[`${size} ${name}`] ??= {})[key] = s;
+      if (name !== "gear") {
+        await page.ev(`document.querySelector("#back")?.click()`);
+        await page.sleep(120);
+      }
+      await go(page);
+      await page.sleep(260);
+      const s = await page.ev(SEEN);
+      if (process.env.KROKO_SHOTS) await shot(page, `room-${size.join("x")}-${key}-${name}`);
+      check(() => assertSeen(s, `${name} ${size.join("x")} ${key}`));
+      (all[`${size} ${name}`] ??= {})[key] = s;
     }
   };
   const page = await open(deep, { size: sizes[0], state });
   await page.until(`document.body.dataset.stage === "ready"`, 60000);
   for (const size of sizes) {
     // Opened in this size, then reached from another one while the view is open
-    await page.size(...size); await page.reload(); await page.until(`document.body.dataset.stage === "ready"`, 60000); await page.sleep(500);
+    await page.size(...size);
+    await page.reload();
+    await page.until(`document.body.dataset.stage === "ready"`, 60000);
+    await page.sleep(500);
     await walk(page, size, "loaded");
-    await page.ev(`document.querySelector("#back").click(); document.querySelector("#back")?.click()`); await page.sleep(150);
-    await page.ev(`document.querySelector('.island[data-id="s2"]').click()`); await page.sleep(200);
-    await page.size(...(size[0] > 600 ? [390, 844] : [1280, 800])); await page.sleep(350);
-    await page.size(...size); await page.sleep(400);
+    await page.ev(`document.querySelector("#back").click(); document.querySelector("#back")?.click()`);
+    await page.sleep(150);
+    await page.ev(`document.querySelector('.island[data-id="s2"]').click()`);
+    await page.sleep(200);
+    await page.size(...(size[0] > 600 ? [390, 844] : [1280, 800]));
+    await page.sleep(350);
+    await page.size(...size);
+    await page.sleep(400);
     const gap = await page.ev(`${K}.boardGap()`);
-    check(() => assert.ok(!gap?.title || (gap.title.y >= gap.y - 4 && gap.title.x >= gap.x - 4 && gap.title.right <= gap.x + gap.width + 4), `${size}: the frame opens beside its title ${JSON.stringify(gap)}`));
-    const s = await page.ev(SEEN), first = all[`${size} intro`].loaded; if (process.env.KROKO_SHOTS) await shot(page, `room-${size.join("x")}-resized-intro`);
+    check(() =>
+      assert.ok(
+        !gap?.title ||
+          (gap.title.y >= gap.y - 4 && gap.title.x >= gap.x - 4 && gap.title.right <= gap.x + gap.width + 4),
+        `${size}: the frame opens beside its title ${JSON.stringify(gap)}`,
+      ),
+    );
+    const s = await page.ev(SEEN),
+      first = all[`${size} intro`].loaded;
+    if (process.env.KROKO_SHOTS) await shot(page, `room-${size.join("x")}-resized-intro`);
     check(() => assertSeen(s, `after a resize to ${size}`));
-    check(() => s.box.concat(s.board).forEach((v, i) => assert.ok(Math.abs(v - first.box.concat(first.board)[i]) <= (i < 4 ? 9 : 2), `${size}: the same layout after a resize ${JSON.stringify([first, s])}`)));
+    check(() =>
+      s.box
+        .concat(s.board)
+        .forEach((v, i) =>
+          assert.ok(
+            Math.abs(v - first.box.concat(first.board)[i]) <= (i < 4 ? 9 : 2),
+            `${size}: the same layout after a resize ${JSON.stringify([first, s])}`,
+          ),
+        ),
+    );
     for (const { kind, it } of tasks) {
-      await page.ev(`${K}.showTask(${JSON.stringify(it)})`); await page.sleep(90);
-      const seen = await page.ev(SEEN); if (process.env.KROKO_SHOTS === "all") await shot(page, `room-${size.join("x")}-${kind}`);
+      await page.ev(`${K}.showTask(${JSON.stringify(it)})`);
+      await page.sleep(90);
+      const seen = await page.ev(SEEN);
+      if (process.env.KROKO_SHOTS === "all") await shot(page, `room-${size.join("x")}-${kind}`);
       check(() => assertSeen(seen, `${kind} ${size.join("x")}`));
-      const whole = await page.ev(`(() => { const b = document.querySelector("#board").getBoundingClientRect(); return b.width <= innerWidth && b.bottom <= innerHeight + 1; })()`);
+      const whole = await page.ev(
+        `
+          (() => {
+            const b = document.querySelector("#board").getBoundingClientRect();
+            return b.width <= innerWidth && b.bottom <= innerHeight + 1;
+          })()
+        `,
+      );
       check(() => assert.ok(whole, `${kind} ${size}: the board stays inside`));
     }
   }
@@ -861,11 +1391,41 @@ await step("3D room: Kroko is seen from snout to board in every window", async (
 });
 
 await step("3D first ride: Kroko is whole in every frame, the islands stay, the controls come last", async () => {
-  const LOOK = `(() => { const d = ${K}.stage.debug, c = d.core; let l = 1e9, t = 1e9, r = -1e9, b = -1e9; for (const q of d.kroko.outline()) { const s = c.project(q.x, q.y, q.z); l = Math.min(l, s.x); r = Math.max(r, s.x); t = Math.min(t, s.y); b = Math.max(b, s.y); }
-    return { box: [l, t, r, b].map(Math.round), w: innerWidth, h: innerHeight, isles: d.S.isles.map((x) => x.name).join(), at: d.S.isles.map((x) => [x.x, x.z]), hud: +getComputedStyle(document.querySelector(".view-map .top") || document.body).opacity, riding: !!d.trip }; })()`;
-  for (const size of [[390, 844], [320, 568], [1280, 720], [844, 390]]) {
+  const LOOK = `
+    (() => {
+      const d = ${K}.stage.debug,
+        c = d.core;
+      let l = 1e9,
+        t = 1e9,
+        r = -1e9,
+        b = -1e9;
+      for (const q of d.kroko.outline()) {
+        const s = c.project(q.x, q.y, q.z);
+        l = Math.min(l, s.x);
+        r = Math.max(r, s.x);
+        t = Math.min(t, s.y);
+        b = Math.max(b, s.y);
+      }
+      return {
+        box: [l, t, r, b].map(Math.round),
+        w: innerWidth,
+        h: innerHeight,
+        isles: d.S.isles.map((x) => x.name).join(),
+        at: d.S.isles.map((x) => [x.x, x.z]),
+        hud: +getComputedStyle(document.querySelector(".view-map .top") || document.body).opacity,
+        riding: !!d.trip,
+      };
+    })()
+  `;
+  for (const size of [
+    [390, 844],
+    [320, 568],
+    [1280, 720],
+    [844, 390],
+  ]) {
     const page = await open(deep, { size, reduced: false });
-    await page.ev("localStorage.clear()"); await page.reload();
+    await page.ev("localStorage.clear()");
+    await page.reload();
     await page.until(`document.body.dataset.stage === "ready"`, 60000);
     await page.sleep(3600);
     const before = await page.ev(LOOK);
@@ -874,32 +1434,54 @@ await step("3D first ride: Kroko is whole in every frame, the islands stay, the 
     // Stepped by hand: the same frames on every machine
     let frames = 0;
     for (; frames < 60; frames++) {
-      const s = await page.ev(`(() => { ${K}.stage.debug.step(0.05); return ${LOOK}; })()`), where = `${size.join("x")} frame ${frames}`;
+      const s = await page.ev(`(() => { ${K}.stage.debug.step(0.05); return (${LOOK}); })()`),
+        where = `${size.join("x")} frame ${frames}`;
       if (!s.riding) break;
-      assert.ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.w && s.box[3] <= s.h, `${where}: Kroko leaves the picture ${JSON.stringify(s.box)}`);
+      assert.ok(
+        s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.w && s.box[3] <= s.h,
+        `${where}: Kroko leaves the picture ${JSON.stringify(s.box)}`,
+      );
       assert.equal(s.isles, before.isles, `${where}: other islands`);
       assert.equal(s.hud, 0, `${where}: the controls lie over the ride`);
-      if (process.env.KROKO_SHOTS && frames % 5 === 0) await shot(page, `ride-${size.join("x")}-${String(frames).padStart(2, "0")}`);
+      if (process.env.KROKO_SHOTS && frames % 5 === 0)
+        await shot(page, `ride-${size.join("x")}-${String(frames).padStart(2, "0")}`);
     }
     assert.ok(frames > 8, `${size}: he rides (${frames} frames)`);
-    await page.until(`!document.querySelector(".sailing") && getComputedStyle(document.querySelector(".top")).opacity === "1"`, 8000);
+    await page.until(
+      `!document.querySelector(".sailing") && getComputedStyle(document.querySelector(".top")).opacity === "1"`,
+      8000,
+    );
     await finish(page);
   }
 });
 
 await step("greeting: stays until the player chooses, other lines wait for the reader", async () => {
-  const seen = `(() => { const b = document.querySelector("#bubble"); return b.className.includes("on") && +getComputedStyle(b).opacity > 0.9 && getComputedStyle(b).visibility !== "hidden" ? b.textContent : ""; })()`;
+  const seen = `
+    (() => {
+      const b = document.querySelector("#bubble");
+      return b.className.includes("on") &&
+        +getComputedStyle(b).opacity > 0.9 &&
+        getComputedStyle(b).visibility !== "hidden"
+        ? b.textContent
+        : "";
+    })()
+  `;
   const plain = await launch();
   for (const browser of [plain, deep]) {
     const page = await open(browser, { size: [390, 844], reduced: false });
-    await page.ev("localStorage.clear()"); await page.reload();
+    await page.ev("localStorage.clear()");
+    await page.reload();
     await page.until(`document.body.dataset.stage`, 60000);
     await page.sleep(browser === deep ? 3600 : 500);
     await page.ev(`document.querySelector("#name").value = "Robin"; document.querySelector("#begin").click()`);
     await page.until(`!!${seen}`, 12000);
     // Looked at again and again: it must not flicker while he bobs on the waves
-    for (let i = 0; i < 60; i++) { assert.match(await page.ev(seen), /ich bin Kroko/, `the greeting stays (${(i / 4).toFixed(1)} s)`); await page.sleep(250); }
-    await page.reload(); await page.until(`!!${seen}`, 12000);
+    for (let i = 0; i < 60; i++) {
+      assert.match(await page.ev(seen), /ich bin Kroko/, `the greeting stays (${(i / 4).toFixed(1)} s)`);
+      await page.sleep(250);
+    }
+    await page.reload();
+    await page.until(`!!${seen}`, 12000);
     assert.match(await page.ev(seen), /ich bin Kroko/, "not yet answered: it comes again");
     await page.ev(`document.querySelector("#following").click()`);
     await page.until(`!!${seen}`, 12000);
@@ -909,8 +1491,18 @@ await step("greeting: stays until the player chooses, other lines wait for the r
     await page.until(`document.querySelector("#bubble.faded")`, 12000);
     await page.sleep(1300);
     if (browser === deep) {
-      const at = await page.ev(`(() => { const d = ${K}.stage.debug, k = d.kroko, q = d.core.project(k.x, k.y + k.s, k.z); return [q.x, q.y]; })()`);
-      for (const type of ["mousePressed", "mouseReleased"]) await page.cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+      const at = await page.ev(
+        `
+          (() => {
+            const d = ${K}.stage.debug,
+              k = d.kroko,
+              q = d.core.project(k.x, k.y + k.s, k.z);
+            return [q.x, q.y];
+          })()
+        `,
+      );
+      for (const type of ["mousePressed", "mouseReleased"])
+        await page.cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
       await page.sleep(500);
       assert.ok(await page.ev(seen), "a tap on Kroko shows the line once more");
     }
@@ -919,47 +1511,150 @@ await step("greeting: stays until the player chooses, other lines wait for the r
   await plain.close();
 });
 
-await step("3D ride to an island: Kroko stays whole in the picture", async () => {
-  for (const size of [[390, 844], [1280, 720]]) for (const id of ["s2", "s4"]) {
-    const page = await open(deep, { size, reduced: false, state: seed({ st: stars(["s1", "s2", "s3"]) }) });
-    await page.until(`document.body.dataset.stage === "ready"`, 60000);
-    await page.sleep(2500);
-    await page.ev(`document.querySelector('.island[data-id="${id}"]').click()`);
-    const out = [];
-    for (let i = 0; i < 40; i++) {
-      const s = await page.ev(`(() => { const d = ${K}.stage.debug, c = d.core; d.step(0.05); let l = 1e9, t = 1e9, r = -1e9, b = -1e9; for (const q of d.kroko.outline()) { const p = c.project(q.x, q.y, q.z); l = Math.min(l, p.x); r = Math.max(r, p.x); t = Math.min(t, p.y); b = Math.max(b, p.y); } return { box: [l, t, r, b].map(Math.round), w: innerWidth, h: innerHeight, riding: !!d.trip }; })()`);
-      if (!s.riding) break;
-      if (s.box[0] < -1 || s.box[1] < -1 || s.box[2] > s.w + 1 || s.box[3] > s.h + 1) out.push([i, s.box]);
+await step("3D gear: parts are worn at once, a locked one only until he leaves", async () => {
+  const page = await open(deep, {
+    size: [1280, 720],
+    reduced: false,
+    state: seed({ st: stars(["s1", "s2", "s3", "s4"]), gear: "cap", rw: { chests: { "en-w1.1": 1, "en-w1.2": 1 } } }),
+  });
+  await page.until(`document.body.dataset.stage === "ready"`, 60000);
+  const wears = () =>
+    page.ev(
+      `["shades", "headphones", "cap", "chain", "crown", "jacket2"].filter((g) => ${K}.stage.debug.kroko.wears(g))`,
+    );
+  await page.ev(`document.querySelector("#surf").click()`);
+  await page.sleep(300);
+  await page.ev(`document.querySelector("#to-gear").click()`);
+  await page.sleep(1500);
+  assert.deepEqual(await wears(), ["shades", "cap"]);
+  for (const g of ["headphones", "crown", "chain", "jacket2"]) {
+    await page.ev(`document.querySelector('[data-gear="${g}"]').click()`);
+    assert.deepEqual((await wears()).sort(), ["shades", g].sort());
+    for (let i = 0; i < 8; i++) {
+      await page.sleep(180);
+      assertSeen(await page.ev(SEEN), `pose with ${g}`);
     }
-    assert.deepEqual(out, [], `${size.join("x")} to ${id}`);
-    await finish(page);
   }
+  await page.ev(`document.querySelector("#exit, .exit").click()`);
+  await page.sleep(400);
+  assert.deepEqual((await wears()).sort(), ["headphones", "shades"], "outside he wears his own part again");
+  assert.equal(await page.ev(`${K}.p.gear`), "headphones");
+  await finish(page);
+});
+
+await step("3D ride to an island: Kroko stays whole in the picture", async () => {
+  for (const size of [
+    [390, 844],
+    [1280, 720],
+  ])
+    for (const id of ["s2", "s4"]) {
+      const page = await open(deep, { size, reduced: false, state: seed({ st: stars(["s1", "s2", "s3"]) }) });
+      await page.until(`document.body.dataset.stage === "ready"`, 60000);
+      await page.sleep(2500);
+      await page.ev(`document.querySelector('.island[data-id="${id}"]').click()`);
+      const out = [];
+      for (let i = 0; i < 40; i++) {
+        const s = await page.ev(
+          `
+            (() => {
+              const d = ${K}.stage.debug,
+                c = d.core;
+              d.step(0.05);
+              let l = 1e9,
+                t = 1e9,
+                r = -1e9,
+                b = -1e9;
+              for (const q of d.kroko.outline()) {
+                const p = c.project(q.x, q.y, q.z);
+                l = Math.min(l, p.x);
+                r = Math.max(r, p.x);
+                t = Math.min(t, p.y);
+                b = Math.max(b, p.y);
+              }
+              return { box: [l, t, r, b].map(Math.round), w: innerWidth, h: innerHeight, riding: !!d.trip };
+            })()
+          `,
+        );
+        if (!s.riding) break;
+        if (s.box[0] < -1 || s.box[1] < -1 || s.box[2] > s.w + 1 || s.box[3] > s.h + 1) out.push([i, s.box]);
+      }
+      assert.deepEqual(out, [], `${size.join("x")} to ${id}`);
+      await finish(page);
+    }
 });
 
 await step("first ride: Enter starts it without ending it, a second key ends it", async () => {
   const page = await open(deep, { size: [1280, 720], reduced: false });
-  await page.ev("localStorage.clear()"); await page.reload();
+  await page.ev("localStorage.clear()");
+  await page.reload();
   await page.until(`document.body.dataset.stage === "ready"`, 60000);
   await page.sleep(3600);
-  await page.click("#name"); await page.type("Robin"); await page.key("Enter");
+  await page.click("#name");
+  await page.type("Robin");
+  await page.key("Enter");
   await page.sleep(500);
-  assert.ok(await page.ev(`!!document.querySelector(".sailing") && !!${K}.stage.debug.trip`), "the ride goes on after the Enter that started it");
+  assert.ok(
+    await page.ev(`!!document.querySelector(".sailing") && !!${K}.stage.debug.trip`),
+    "the ride goes on after the Enter that started it",
+  );
   await page.sleep(200);
   await page.key("Enter");
   await page.sleep(100);
-  assert.ok(await page.ev(`!document.querySelector(".sailing") && !${K}.stage.debug.trip && document.body.dataset.view === "map"`), "the second one ends it and starts nothing");
+  assert.ok(
+    await page.ev(
+      `!document.querySelector(".sailing") && !${K}.stage.debug.trip && document.body.dataset.view === "map"`,
+    ),
+    "the second one ends it and starts nothing",
+  );
   await finish(page);
 });
 
 await step("3D map: clean from 260 px width up, also after a resize", async () => {
-  const CLEAN = `(() => { const out = [], W = innerWidth, box = (e) => e.getBoundingClientRect(), seen = [...document.querySelectorAll(".top button, .deck button, .island")].filter((e) => box(e).width && getComputedStyle(e).visibility !== "hidden");
-    for (const e of seen) { const b = box(e); if (b.left < -0.5 || b.right > W + 0.5) out.push("outside: " + (e.id || e.className)); for (const x of e.querySelectorAll("span, b, small")) { const q = box(x); if (q.width && (q.left < -0.5 || q.right > W + 0.5)) out.push("text outside: " + (e.id || e.className)); } }
-    for (const e of document.querySelectorAll(".island-name")) { const r = document.createRange(), t = e.firstChild; for (const m of t.data.matchAll(/[^\\s-]+-?/g)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) out.push("word broken: " + m[0]); } }
-    const top = Math.max(...[...document.querySelectorAll(".top button, .bay-name")].map((e) => box(e).bottom).filter(Boolean)), deck = box(document.querySelector("#go")).top;
-    for (const e of document.querySelectorAll(".island.lit")) { const b = box(e); if (b.top < top - 1 || b.bottom > deck + 1) out.push("sign under the controls: " + e.dataset.id); }
-    const small = document.querySelector("#go small"); if (small && small.scrollWidth > small.clientWidth + 1) out.push("target cut off");
-    if (document.documentElement.scrollWidth > W) out.push("scrolls sideways");
-    return [out, box(document.querySelector("canvas.stage")).width === W ? "" : "scene is not as wide as the window"].flat().filter(Boolean); })()`;
+  const CLEAN = `
+    (() => {
+      const out = [],
+        W = innerWidth,
+        box = (e) => e.getBoundingClientRect(),
+        seen = [...document.querySelectorAll(".top button, .deck button, .island")].filter(
+          (e) => box(e).width && getComputedStyle(e).visibility !== "hidden",
+        );
+      for (const e of seen) {
+        const b = box(e);
+        if (b.left < -0.5 || b.right > W + 0.5) out.push("outside: " + (e.id || e.className));
+        for (const x of e.querySelectorAll("span, b, small")) {
+          const q = box(x);
+          if (q.width && (q.left < -0.5 || q.right > W + 0.5)) out.push("text outside: " + (e.id || e.className));
+        }
+      }
+      for (const e of document.querySelectorAll(".island-name")) {
+        const r = document.createRange(),
+          t = e.firstChild;
+        for (const m of t.data.matchAll(/[^\\s-]+-?/g)) {
+          r.setStart(t, m.index);
+          r.setEnd(t, m.index + m[0].length);
+          if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1)
+            out.push("word broken: " + m[0]);
+        }
+      }
+      const top = Math.max(
+          ...[...document.querySelectorAll(".top button, .bay-name")].map((e) => box(e).bottom).filter(Boolean),
+        ),
+        deck = box(document.querySelector("#go")).top;
+      for (const e of document.querySelectorAll(".island.lit")) {
+        const b = box(e);
+        if (b.top < top - 1 || b.bottom > deck + 1) out.push("sign under the controls: " + e.dataset.id);
+      }
+      const small = document.querySelector("#go small");
+      if (small && small.scrollWidth > small.clientWidth + 1) out.push("target cut off");
+      if (document.documentElement.scrollWidth > W) out.push("scrolls sideways");
+      return [
+        out,
+        box(document.querySelector("canvas.stage")).width === W ? "" : "scene is not as wide as the window",
+      ]
+        .flat()
+        .filter(Boolean);
+    })()
+  `;
   const state = seed({ st: stars(["s1", "m1"]) });
   const page = await open(deep, { size: [1280, 800], state });
   await page.until(`document.body.dataset.stage === "ready"`, 60000);
@@ -968,8 +1663,18 @@ await step("3D map: clean from 260 px width up, also after a resize", async () =
     await page.ev(`document.querySelectorAll(".subject")[${subject}].click()`);
     for (const level of [0, 1, 2]) {
       await page.ev(`document.querySelector('.level[data-level="${level}"]').click()`);
-      for (const [w, h] of [[260, 534], [320, 568], [393, 720], [261, 600], [844, 390], [800, 500], [1280, 800], [300, 620]]) {
-        await page.size(w, h); await page.sleep(260);
+      for (const [w, h] of [
+        [260, 534],
+        [320, 568],
+        [393, 720],
+        [261, 600],
+        [844, 390],
+        [800, 500],
+        [1280, 800],
+        [300, 620],
+      ]) {
+        await page.size(w, h);
+        await page.sleep(260);
         trouble.push(...(await page.ev(CLEAN)).map((x) => `${w}x${h}, subject ${subject}, level ${level}: ${x}`));
         if (process.env.KROKO_SHOTS) await shot(page, `map-${w}x${h}-${subject}${level}`);
       }
@@ -981,20 +1686,50 @@ await step("3D map: clean from 260 px width up, also after a resize", async () =
 
 await step("3D surfing: inside a level Kroko never leaves his board", async () => {
   const islands = Array.from({ length: 11 }, (_, i) => `s${i + 1}`);
-  const page = await open(deep, { state: seed({ st: stars(islands), rw: { chests: { "en-w1.1": 1, "en-w1.2": 1, "en-w1.3": 1 } } }), reduced: false });
+  const page = await open(deep, {
+    state: seed({ st: stars(islands), rw: { chests: { "en-w1.1": 1, "en-w1.2": 1, "en-w1.3": 1 } } }),
+    reduced: false,
+  });
   // Looks ten times a second; two looks in a row on land inside a level count as a mistake
-  await page.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `window.dry = []; window.wet = 0; { let last = false; setInterval(() => {
-    const where = window.__kroko?.view, at = document.querySelector("canvas.stage")?.dataset.kroko;
-    if (!at || !["map", "play"].includes(where)) { last = false; return; }
-    if (at === "surf") { wet++; last = false; } else { if (last) dry.push(where + " " + (window.__kroko.G?.mode || "")); last = true; } }, 100); }` });
+  await page.cmd("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
+      window.dry = [];
+      window.wet = 0;
+      {
+        let last = false;
+        setInterval(() => {
+          const where = window.__kroko?.view,
+            at = document.querySelector("canvas.stage")?.dataset.kroko;
+          if (!at || !["map", "play"].includes(where)) {
+            last = false;
+            return;
+          }
+          if (at === "surf") {
+            wet++;
+            last = false;
+          } else {
+            if (last) dry.push(where + " " + (window.__kroko.G?.mode || ""));
+            last = true;
+          }
+        }, 100);
+      }
+    `,
+  });
   const check = async (what, least = 8) => {
     const [dry, wet] = await page.ev("[dry, wet]");
     assert.deepEqual([...new Set(dry)], [], `${what}: Kroko stands on land`);
     assert.ok(wet >= least, `${what}: watched for long enough (${wet})`);
     await page.ev("void (wet = 0)");
   };
-  const arrived = async () => { await page.until(`!document.querySelector(".board.arriving")`, 6000); await page.sleep(500); };
-  const fresh = async () => { await page.goto(url); await page.until(`document.body.dataset.stage === "ready"`, 60000); await page.sleep(600); };
+  const arrived = async () => {
+    await page.until(`!document.querySelector(".board.arriving")`, 6000);
+    await page.sleep(500);
+  };
+  const fresh = async () => {
+    await page.goto(url);
+    await page.until(`document.body.dataset.stage === "ready"`, 60000);
+    await page.sleep(600);
+  };
 
   await fresh();
   await page.sleep(1200);

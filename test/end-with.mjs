@@ -7,13 +7,26 @@ import { rmSync } from "node:fs";
 const open = new Set();
 const endAll = () => {
   for (const { proc, dir } of open) {
-    try { proc.kill("SIGKILL"); } catch { /* already gone */ }
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* a leftover in the temporary folder is harmless */ }
+    try {
+      proc.kill("SIGKILL");
+    } catch {
+      /* already gone */
+    }
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      /* a leftover in the temporary folder is harmless */
+    }
   }
   open.clear();
 };
 process.on("exit", endAll);
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) process.on(signal, () => process.exit(code));
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+  ["SIGHUP", 129],
+])
+  process.on(signal, () => process.exit(code));
 
 export function endWith(proc, dir) {
   const entry = { proc, dir };

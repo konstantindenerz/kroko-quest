@@ -8,8 +8,16 @@ import { endWith } from "./end-with.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json",
-  ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".webp": "image/webp", ".glb": "model/gltf-binary", ".wasm": "application/wasm",
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".woff2": "font/woff2",
+  ".webp": "image/webp",
+  ".glb": "model/gltf-binary",
+  ".wasm": "application/wasm",
 };
 
 /** Static server for the build, mounted under base like on GitHub Pages. */
@@ -23,13 +31,25 @@ export async function serve(root, base) {
     createReadStream(target).pipe(res);
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  return { url: `http://127.0.0.1:${server.address().port}${base}`, close: () => new Promise((r) => { server.closeAllConnections(); server.close(r); }) };
+  return {
+    url: `http://127.0.0.1:${server.address().port}${base}`,
+    close: () =>
+      new Promise((r) => {
+        server.closeAllConnections();
+        server.close(r);
+      }),
+  };
 }
 
 function findChrome() {
   if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
   for (const base of [join(homedir(), "Library/Caches/ms-playwright"), join(homedir(), ".cache/ms-playwright")]) {
-    const dirs = existsSync(base) ? readdirSync(base).filter((d) => d.startsWith("chromium_headless_shell-")).sort().reverse() : [];
+    const dirs = existsSync(base)
+      ? readdirSync(base)
+          .filter((d) => d.startsWith("chromium_headless_shell-"))
+          .sort()
+          .reverse()
+      : [];
     for (const dir of dirs) {
       for (const sub of readdirSync(join(base, dir))) {
         const bin = join(base, dir, sub, "chrome-headless-shell");
@@ -48,7 +68,11 @@ export async function launch({ webgl = "off" } = {}) {
     swiftshader: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     metal: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"],
   }[webgl];
-  const proc = spawn(findChrome(), ["--remote-debugging-port=0", `--user-data-dir=${dir}`, "--hide-scrollbars", "--mute-audio", ...gl, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const proc = spawn(
+    findChrome(),
+    ["--remote-debugging-port=0", `--user-data-dir=${dir}`, "--hide-scrollbars", "--mute-audio", ...gl, "about:blank"],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
   endWith(proc, dir);
   const wsUrl = await new Promise((resolve, reject) => {
     let log = "";
@@ -61,7 +85,10 @@ export async function launch({ webgl = "off" } = {}) {
     setTimeout(() => reject(new Error(`Chromium does not start\n${log}`)), 15000).unref();
   });
   const ws = new WebSocket(wsUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = reject;
+  });
   let seq = 0;
   const waiting = new Map();
   const listeners = new Set();
@@ -73,11 +100,12 @@ export async function launch({ webgl = "off" } = {}) {
     if (m.error) w?.reject(new Error(m.error.message));
     else w?.resolve(m.result);
   };
-  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-    const id = ++seq;
-    waiting.set(id, { resolve, reject });
-    ws.send(JSON.stringify({ id, method, params, sessionId }));
-  });
+  const send = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      const id = ++seq;
+      waiting.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params, sessionId }));
+    });
 
   async function page(width, height, { reduced = false } = {}) {
     const { browserContextId } = await send("Target.createBrowserContext");
@@ -88,20 +116,28 @@ export async function launch({ webgl = "off" } = {}) {
     const requests = [];
     listeners.add(({ sessionId: from, method, params: p }) => {
       if (from !== sessionId) return;
-      if (method === "Runtime.exceptionThrown") errors.push(`exception: ${p.exceptionDetails.exception?.description || p.exceptionDetails.text}`);
-      if (method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(p.type)) errors.push(`console.${p.type}: ${p.args.map((a) => a.value || a.description).join(" ")}`);
-      if (method === "Log.entryAdded" && p.entry.level === "error") errors.push(`log: ${p.entry.text} ${p.entry.url || ""}`);
+      if (method === "Runtime.exceptionThrown")
+        errors.push(`exception: ${p.exceptionDetails.exception?.description || p.exceptionDetails.text}`);
+      if (method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(p.type))
+        errors.push(`console.${p.type}: ${p.args.map((a) => a.value || a.description).join(" ")}`);
+      if (method === "Log.entryAdded" && p.entry.level === "error")
+        errors.push(`log: ${p.entry.text} ${p.entry.url || ""}`);
       if (method === "Network.requestWillBeSent") requests.push(p.request.url);
     });
     for (const domain of ["Page", "Runtime", "Network", "Log"]) await cmd(`${domain}.enable`);
-    const size = (w, h) => cmd("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    const size = (w, h) =>
+      cmd("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await size(width, height);
     await cmd("Emulation.setTouchEmulationEnabled", { enabled: true });
-    if (reduced) await cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    if (reduced)
+      await cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 
     const ev = async (expression) => {
       const r = await cmd("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-      if (r.exceptionDetails) throw new Error(`In the page: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}\n  at: ${expression.slice(0, 200)}`);
+      if (r.exceptionDetails)
+        throw new Error(
+          `In the page: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}\n  at: ${expression.slice(0, 200)}`,
+        );
       return r.result.value;
     };
     const until = async (expr, ms = 8000) => {
@@ -133,19 +169,29 @@ export async function launch({ webgl = "off" } = {}) {
       await cmd("Input.dispatchKeyEvent", { key: name, windowsVirtualKeyCode, type: "keyUp" });
     };
     return {
-      errors, requests, cmd, size, ev, until, sleep, key,
+      errors,
+      requests,
+      cmd,
+      size,
+      ev,
+      until,
+      sleep,
+      key,
       goto: (url) => load(() => cmd("Page.navigate", { url })),
       reload: () => load(() => cmd("Page.reload")),
-      /** A real click in the middle of the element; fails when something covers it. */
+      /** A real click in the middle of the element as soon as it stands still; fails when something covers it. */
       async click(selector) {
-        let r = null;
+        let r = null,
+          last = null;
         for (let i = 0; i < 15; i++) {
+          last = r;
           r = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}); if(!e)return null;
             const v=e.getBoundingClientRect(); if(v.top<0||v.bottom>innerHeight) e.scrollIntoView({block:"center"});
             const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2,t=document.elementFromPoint(x,y);
             return {x,y,hit:!!t&&(t===e||e.contains(t)),over:t&&t.outerHTML.slice(0,90)}})()`);
-          if (r?.hit) break;
-          await sleep(80);
+          // A board that is still rising would be somewhere else by the time of the click
+          if (r?.hit && last && Math.hypot(r.x - last.x, r.y - last.y) < 1) break;
+          await sleep(last ? 80 : 30);
         }
         if (!r) throw new Error(`Missing: ${selector}`);
         if (!r.hit) throw new Error(`Covered: ${selector} by ${r.over}`);
@@ -154,7 +200,9 @@ export async function launch({ webgl = "off" } = {}) {
         await cmd("Input.dispatchMouseEvent", { ...mouse, type: "mouseReleased" });
         await sleep(30);
       },
-      async type(text) { for (const ch of text) await key(ch); },
+      async type(text) {
+        for (const ch of text) await key(ch);
+      },
       async shot(file) {
         const { data } = await cmd("Page.captureScreenshot", { format: "png" });
         writeFileSync(file, Buffer.from(data, "base64"));

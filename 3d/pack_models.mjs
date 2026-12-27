@@ -4,7 +4,8 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const from = new URL("./models/", import.meta.url), to = new URL("../public/models/", import.meta.url);
+const from = new URL("./models/", import.meta.url),
+  to = new URL("../public/models/", import.meta.url);
 mkdirSync(to, { recursive: true });
 let sum = 0;
 for (const name of readdirSync(from).filter((f) => f.endsWith(".glb"))) {

@@ -2,7 +2,7 @@
 import { levelState, worldState } from "./progress.js";
 
 export const LEVEL_GIFT = 5;
-export const STOCK_MAX = 5;
+const STOCK_MAX = 5;
 
 export const freshRewards = () => ({ games: 0, chests: {}, mixDay: 0, best: 0, plays: 0, coins: 0 });
 
@@ -48,7 +48,7 @@ export function finishGame(p, { score = 0, coins = 0 }) {
   return { score: points, coins, before, record: points > before };
 }
 
-/* ---------- Gear ---------- */
+/* Gear */
 
 /**
  * In unlock order. The sunglasses are not listed: Kroko always wears them. "mirror" gives them golden lenses.

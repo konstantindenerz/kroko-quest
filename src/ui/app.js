@@ -30,10 +30,18 @@ export const app = {
 
 export const today = () => (Number.isInteger(globalThis.__krokoDay) ? globalThis.__krokoDay : dayOf(Date.now()));
 
-/* ---------- State ---------- */
+/* State */
 
 const store = () => {
-  try { return localStorage; } catch { return { getItem() { throw new Error("no storage"); } }; }
+  try {
+    return localStorage;
+  } catch {
+    return {
+      getItem() {
+        throw new Error("no storage");
+      },
+    };
+  }
 };
 
 export function boot(cat) {
@@ -51,7 +59,11 @@ export function save() {
 
 /** The player explicitly gives up an unreadable state. */
 export function discardBroken() {
-  try { localStorage.removeItem("kroko-quest-v1"); } catch { /* stays blocked below */ }
+  try {
+    localStorage.removeItem("kroko-quest-v1");
+  } catch {
+    /* stays blocked below */
+  }
   boot(app.cat);
 }
 
@@ -93,7 +105,6 @@ export function watchOtherTabs(redraw) {
   });
 }
 
-
 export function endRun() {
   if (app.p.run && !app.p.run.off) app.p.run = closedRun();
 }
@@ -101,17 +112,23 @@ export function endRun() {
 export const logRound = (G, k, ok, n) =>
   addLog(app.p, { s: G.world.subj, id: G.st.id, k, ok, n, miss: G.wrong.map((w) => w.id) });
 
-/* ---------- Screens ---------- */
+/* Screens */
 
 const screens = {};
 let cleanup = null;
 let unwatch = null;
 
-export const register = (name, render) => { screens[name] = render; };
+export const register = (name, render) => {
+  screens[name] = render;
+};
 
 /** An embedded page may not be allowed to write the history. */
 const pushPlace = () => {
-  try { history.pushState({ kroko: true }, ""); } catch { /* the back button of the game still works */ }
+  try {
+    history.pushState({ kroko: true }, "");
+  } catch {
+    /* the back button of the game still works */
+  }
 };
 
 /** The head-up display of the old screen glides off the edges while the new one comes in. */
@@ -120,13 +137,17 @@ function slideOut() {
   document.querySelector("#ghost")?.remove();
   const parts = [...document.querySelectorAll("#app .hud, #app .bay, #app .top-row, #app .deck")];
   if (!parts.length) return;
-  const ghost = h("div", { id: "ghost", "aria-hidden": "true", inert: true }, parts.map((el) => {
-    const r = el.getBoundingClientRect();
-    const copy = el.cloneNode(true);
-    for (const x of [copy, ...copy.querySelectorAll("[id]")]) x.removeAttribute("id");
-    copy.style.cssText = `position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;margin:0`;
-    return copy;
-  }));
+  const ghost = h(
+    "div",
+    { id: "ghost", "aria-hidden": "true", inert: true },
+    parts.map((el) => {
+      const r = el.getBoundingClientRect();
+      const copy = el.cloneNode(true);
+      for (const x of [copy, ...copy.querySelectorAll("[id]")]) x.removeAttribute("id");
+      copy.style.cssText = `position:fixed;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;margin:0`;
+      return copy;
+    }),
+  );
   document.body.append(ghost);
   setTimeout(() => ghost.remove(), 320);
 }
@@ -186,11 +207,14 @@ export function watchExit() {
   });
   let from = null;
   const beside = (e) => MENUS.includes(app.view) && !e.target.closest?.(".board, .hud, dialog, button, a, input");
-  addEventListener("pointerdown", (e) => { from = beside(e) ? { x: e.clientX, y: e.clientY } : null; });
+  addEventListener("pointerdown", (e) => {
+    from = beside(e) ? { x: e.clientX, y: e.clientY } : null;
+  });
   addEventListener("click", (e) => {
     const tap = from && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 10;
     from = null;
     // A name that is being typed is not thrown away
-    if (tap && beside(e) && ![...document.querySelectorAll("#app input:not([type=file])")].some((x) => x.value.trim())) app.exit?.();
+    if (tap && beside(e) && ![...document.querySelectorAll("#app input:not([type=file])")].some((x) => x.value.trim()))
+      app.exit?.();
   });
 }

@@ -1,10 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GEAR, finishGame, freshRewards, openChest, refundGame, rewardMix, takeGame, unlockedGear, waitingChests } from "../src/core/rewards.js";
+import {
+  GEAR,
+  finishGame,
+  freshRewards,
+  openChest,
+  refundGame,
+  rewardMix,
+  takeGame,
+  unlockedGear,
+  waitingChests,
+} from "../src/core/rewards.js";
 import { DAY0, catalog } from "./app-fixture.mjs";
 
 const player = () => ({ st: {}, it: {}, rw: freshRewards() });
-const clear = (p, level, perfect = false) => level.islands.forEach((s) => { p.st[s.id] = { stars: perfect ? 3 : 1, perfect }; });
+const clear = (p, level, perfect = false) =>
+  level.islands.forEach((s) => {
+    p.st[s.id] = { stars: perfect ? 3 : 1, perfect };
+  });
 
 test("a cleared level opens its chest exactly once and gives five plays", () => {
   const { e1 } = catalog().worlds;

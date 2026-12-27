@@ -18,8 +18,15 @@ export function bayOf(world, level, current) {
   const { p } = app;
   const last = level === world.levels.length - 1;
   return {
-    subject: world.id, bay: level, theme: themeOf(world), current,
-    islands: world.levels[level].islands.map((st) => ({ id: st.id, stars: p?.st[st.id]?.stars | 0, gold: !!p?.st[st.id]?.perfect })),
+    subject: world.id,
+    bay: level,
+    theme: themeOf(world),
+    current,
+    islands: world.levels[level].islands.map((st) => ({
+      id: st.id,
+      stars: p?.st[st.id]?.stars | 0,
+      gold: !!p?.st[st.id]?.perfect,
+    })),
     finale: last ? { id: world.finale.id, done: !!p?.st[world.finale.id]?.stars } : null,
   };
 }
@@ -36,26 +43,67 @@ const short = (name) => name.split(":")[0];
 let opened = false;
 
 function subjectSwitch() {
-  return h("nav", { class: "switch", "aria-label": T.subjects }, app.cat.subjects.map((s) =>
-    h("button", { type: "button", class: "subject", data: { subject: s.id }, "aria-pressed": String(s.id === app.subj), onclick: () => {
-      if (s.id === app.subj) return;
-      useSubject(s.id);
-      save();
-      sound.tap();
-      go("map", { focus: `[data-subject="${s.id}"]` });
-    } }, h("span", null, s.name))));
+  return h(
+    "nav",
+    { class: "switch", "aria-label": T.subjects },
+    app.cat.subjects.map((s) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "subject",
+          data: { subject: s.id },
+          "aria-pressed": String(s.id === app.subj),
+          onclick: () => {
+            if (s.id === app.subj) return;
+            useSubject(s.id);
+            save();
+            sound.tap();
+            go("map", { focus: `[data-subject="${s.id}"]` });
+          },
+        },
+        h("span", null, s.name),
+      ),
+    ),
+  );
 }
 
 function islandSign(st, target) {
   const rec = app.p.st[st.id];
   const stars = rec?.stars | 0;
-  const cls = ["island", st.finale ? "finale" : "", rec?.perfect ? "gold" : stars ? "done" : "", st === target ? "next" : ""].filter(Boolean).join(" ");
+  const cls = [
+    "island",
+    st.finale ? "finale" : "",
+    rec?.perfect ? "gold" : stars ? "done" : "",
+    st === target ? "next" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const status = rec?.perfect ? T.islandGold : stars ? T.islandDone : T.islandNew;
-  return h("button", { type: "button", class: cls, data: { id: st.id }, "aria-label": T.islandLabel(st.name, st.sub, status, stars), onclick: () => { sound.tap(); startStation(st); } },
-    h("span", { class: "island-top" },
-      h("span", { class: "island-no", "aria-hidden": "true" }, st.finale ? h("span", { html: icon("trophy") }) : String(st.no)),
-      starRow(stars, { gold: rec?.perfect })),
-    h("span", { class: "island-name" }, st.name));
+  return h(
+    "button",
+    {
+      type: "button",
+      class: cls,
+      data: { id: st.id },
+      "aria-label": T.islandLabel(st.name, st.sub, status, stars),
+      onclick: () => {
+        sound.tap();
+        startStation(st);
+      },
+    },
+    h(
+      "span",
+      { class: "island-top" },
+      h(
+        "span",
+        { class: "island-no", "aria-hidden": "true" },
+        st.finale ? h("span", { html: icon("trophy") }) : String(st.no),
+      ),
+      starRow(stars, { gold: rec?.perfect }),
+    ),
+    h("span", { class: "island-name" }, st.name),
+  );
 }
 
 /** Moves to a neighbouring bay. focus: control that keeps the focus. */
@@ -71,17 +119,45 @@ function bayPicker(world, state) {
   const arrow = (d, label) => {
     const to = app.level + d;
     const id = d < 0 ? "prev" : "following";
-    return h("button", { type: "button", class: "arrow", id, "aria-label": label, disabled: to < 0 || to >= n,
-      onclick: () => sail(to, (d < 0 ? to > 0 : to < n - 1) ? `#${id}` : ".level[aria-current]"), html: icon(d < 0 ? "left" : "right") });
+    return h("button", {
+      type: "button",
+      class: "arrow",
+      id,
+      "aria-label": label,
+      disabled: to < 0 || to >= n,
+      onclick: () => sail(to, (d < 0 ? to > 0 : to < n - 1) ? `#${id}` : ".level[aria-current]"),
+      html: icon(d < 0 ? "left" : "right"),
+    });
   };
-  return h("div", { class: "bay" },
-    h("div", { class: "bay-mid" },
+  return h(
+    "div",
+    { class: "bay" },
+    h(
+      "div",
+      { class: "bay-mid" },
       h("p", { class: "bay-name" }, T.bayOf(world.levels[app.level].no, short(world.levels[app.level].name))),
-      h("ol", { class: "levels", "aria-label": T.levels }, world.levels.map((level, i) => h("li", null, h("button", {
-        type: "button", class: `level${state.levels[i].done ? " done" : ""}`, data: { level: i }, "aria-current": i === app.level ? "step" : null,
-        "aria-label": `${T.level(level.no)}, ${level.name}${state.levels[i].done ? `, ${T.islandDone}` : ""}`, onclick: () => sail(i, ".level[aria-current]"),
-      }))))),
-    arrow(-1, T.prevLevel), arrow(1, T.followingLevel));
+      h(
+        "ol",
+        { class: "levels", "aria-label": T.levels },
+        world.levels.map((level, i) =>
+          h(
+            "li",
+            null,
+            h("button", {
+              type: "button",
+              class: `level${state.levels[i].done ? " done" : ""}`,
+              data: { level: i },
+              "aria-current": i === app.level ? "step" : null,
+              "aria-label": `${T.level(level.no)}, ${level.name}${state.levels[i].done ? `, ${T.islandDone}` : ""}`,
+              onclick: () => sail(i, ".level[aria-current]"),
+            }),
+          ),
+        ),
+      ),
+    ),
+    arrow(-1, T.prevLevel),
+    arrow(1, T.followingLevel),
+  );
 }
 
 /** His greeting counts as read as soon as the player has chosen something. */
@@ -108,13 +184,36 @@ function moment(world, state, target) {
 
   const two = (a, b) => [h("b", null, a), h("small", null, b)];
   let main;
-  if (chest) main = button("primary big gold", withIcon("chest", T.openChest), () => go("chest", { level: chest }), { id: "go", "data-start": true });
+  if (chest)
+    main = button("primary big gold", withIcon("chest", T.openChest), () => go("chest", { level: chest }), {
+      id: "go",
+      "data-start": true,
+    });
   else if (run) {
     const st = run.sid === MIX_ID ? { name: T.mix } : app.cat.stations[run.sid];
-    main = button("primary big two", two(T.goOnWith, T.resumeAt(st.name, Math.min(run.i + 1, run.queue.length), run.queue.length)), resume, { id: "go", "data-start": true });
+    main = button(
+      "primary big two",
+      two(T.goOnWith, T.resumeAt(st.name, Math.min(run.i + 1, run.queue.length), run.queue.length)),
+      resume,
+      { id: "go", "data-start": true },
+    );
   } else if (started && state.levels[app.level].done && !isLast && p.st[target.id]) {
-    main = button("primary big two", two(T.goOnWith, T.bayOf(app.level + 2, short(world.levels[app.level + 1].name))), () => sail(app.level + 1, "#go"), { id: "go", "data-start": true });
-  } else main = button("primary big two", two(started ? T.goOnWith : T.letsGo, target.name), () => { sound.tap(); startStation(target); }, { id: "go", "data-start": true });
+    main = button(
+      "primary big two",
+      two(T.goOnWith, T.bayOf(app.level + 2, short(world.levels[app.level + 1].name))),
+      () => sail(app.level + 1, "#go"),
+      { id: "go", "data-start": true },
+    );
+  } else
+    main = button(
+      "primary big two",
+      two(started ? T.goOnWith : T.letsGo, target.name),
+      () => {
+        sound.tap();
+        startStation(target);
+      },
+      { id: "go", "data-start": true },
+    );
   return { line, main, started, hello };
 }
 
@@ -131,30 +230,78 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
 
   const mixState = mixDone ? T.mixDone : due ? T.mixDue(due) : T.mixNew;
   const signs = places.map((st) => islandSign(st, target));
-  const top = h("div", { class: "top" }, hud({ flicker: opening || !opened }), bayPicker(world, state),
-    h("div", { class: "top-row" }, subjectSwitch(),
-      h("button", { type: "button", class: "chip world-pick", id: "worlds", onclick: () => go("worlds"), "aria-label": T.changeWorld(world.no, world.name) },
-        h("span", { html: icon("world") }), h("span", null, T.world(world.no)))));
-  const deck = h("div", { class: "deck" }, storageNotice(() => go("profiles")),
-    h("div", { class: "deck-row" },
-      started ? round(mixDone ? "check" : "bolt", T.mixLabel(mixState), startMix, { id: "mix", caption: T.mixShort, badge: !mixDone && due ? due : "", cls: mixDone ? "done" : "" }) : h("span", { class: "round-gap" }),
+  const top = h(
+    "div",
+    { class: "top" },
+    hud({ flicker: opening || !opened }),
+    bayPicker(world, state),
+    h(
+      "div",
+      { class: "top-row" },
+      subjectSwitch(),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "chip world-pick",
+          id: "worlds",
+          onclick: () => go("worlds"),
+          "aria-label": T.changeWorld(world.no, world.name),
+        },
+        h("span", { html: icon("world") }),
+        h("span", null, T.world(world.no)),
+      ),
+    ),
+  );
+  const deck = h(
+    "div",
+    { class: "deck" },
+    storageNotice(() => go("profiles")),
+    h(
+      "div",
+      { class: "deck-row" },
+      started
+        ? round(mixDone ? "check" : "bolt", T.mixLabel(mixState), startMix, {
+            id: "mix",
+            caption: T.mixShort,
+            badge: !mixDone && due ? due : "",
+            cls: mixDone ? "done" : "",
+          })
+        : h("span", { class: "round-gap" }),
       main,
-      round("board", T.surfLabel(T.plays(p.rw.games)), () => go("surf"), { id: "surf", caption: T.surfShort, badge: p.rw.games || "" })));
+      round("board", T.surfLabel(T.plays(p.rw.games)), () => go("surf"), {
+        id: "surf",
+        caption: T.surfShort,
+        badge: p.rw.games || "",
+      }),
+    ),
+  );
   const talk = bubble(kept ? T.say.kept : line);
   const water = h("main", { class: "islands", "aria-label": T.map }, signs);
   root.append(top, water, talk, deck);
   opened = true;
 
-  const inset = () => ({ top: Math.round(top.offsetHeight + 4), bottom: Math.round(root.offsetHeight - deck.offsetTop + 4) });
+  const inset = () => ({
+    top: Math.round(top.offsetHeight + 4),
+    bottom: Math.round(root.offsetHeight - deck.offsetTop + 4),
+  });
   setBoard(null);
-  show("map", { ...bayOf(world, app.level, target.id), inset: inset(), arrive: opening, voyage,
-    onAnchors: (anchors) => { if (!gone) placeLabels(signs, anchors, inset()); } }).then(() => {
+  show("map", {
+    ...bayOf(world, app.level, target.id),
+    inset: inset(),
+    arrive: opening,
+    voyage,
+    onAnchors: (anchors) => {
+      if (!gone) placeLabels(signs, anchors, inset());
+    },
+  }).then(() => {
     root.classList.remove("sailing");
     if (!gone) speakUp();
   });
   if (voyage && sailing()) cutShort(root);
 
-  // Kroko does not talk all the time. The greeting stays until the player chooses something, everything else as long as it takes to read.
+  // Kroko does not talk all the time. The greeting stays until the player chooses something, everything else as long
+  // as it takes to read.
   let quiet = 0;
   function speakUp() {
     clearTimeout(quiet);
@@ -165,7 +312,9 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
 
   /* Swipe over the water, arrow keys */
   let from = null;
-  const down = (e) => { from = e.target.closest(".deck, .top") ? null : { x: e.clientX, y: e.clientY }; };
+  const down = (e) => {
+    from = e.target.closest(".deck, .top") ? null : { x: e.clientX, y: e.clientY };
+  };
   const up = (e) => {
     if (!from) return;
     const dx = e.clientX - from.x;
@@ -174,7 +323,14 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
     // A tap on Kroko: he says it once more
     if (Math.hypot(dx, dy) < 12 && talk.hits(e.clientX, e.clientY)) speakUp();
     if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      root.addEventListener("click", (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true });
+      root.addEventListener(
+        "click",
+        (c) => {
+          c.stopPropagation();
+          c.preventDefault();
+        },
+        { capture: true, once: true },
+      );
       setTimeout(() => sail(app.level - Math.sign(dx)));
     }
   };
@@ -189,14 +345,17 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
       e.preventDefault();
       return all[at < 0 ? (step > 0 ? 0 : all.length - 1) : (at + step + all.length) % all.length]?.focus();
     }
-    if (e.key === "Enter" && !e.repeat && !document.activeElement?.matches("button, a, input")) return root.querySelector("#go")?.click();
+    if (e.key === "Enter" && !e.repeat && !document.activeElement?.matches("button, a, input"))
+      return root.querySelector("#go")?.click();
     if (!d) return;
     e.preventDefault();
     sail(app.level + d, ".level[aria-current]");
   };
   root.addEventListener("pointerdown", down);
   root.addEventListener("pointerup", up);
-  root.addEventListener("pointercancel", () => { from = null; });
+  root.addEventListener("pointercancel", () => {
+    from = null;
+  });
   addEventListener("keydown", keys);
   if (calm()) speakUp();
   return () => {

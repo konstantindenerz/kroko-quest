@@ -8,8 +8,17 @@ const list = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -
 
 export const T = {
   screen: {
-    welcome: "Start", map: "Karte", worlds: "Welten", profiles: "Wer spielt?", play: "Aufgabe", chest: "Truhe",
-    trophy: "Welt geschafft", surf: "Kroko-Surf", run: "Kroko-Surf läuft", gear: "Ausrüstung", report: "Lernbericht",
+    welcome: "Start",
+    map: "Karte",
+    worlds: "Welten",
+    profiles: "Wer spielt?",
+    play: "Aufgabe",
+    chest: "Truhe",
+    trophy: "Welt geschafft",
+    surf: "Kroko-Surf",
+    run: "Kroko-Surf läuft",
+    gear: "Ausrüstung",
+    report: "Lernbericht",
   },
 
   // General
@@ -26,12 +35,12 @@ export const T = {
   fullscreenOn: "Vollbild einschalten",
   fullscreenOff: "Vollbild verlassen",
   homescreenTitle: "Ohne Browser-Leisten spielen",
-  homescreenHint: "Lege Kroko Quest über „Teilen“ oder das Browser-Menü auf deinen Startbildschirm. Dann startet es ohne Leisten.",
+  homescreenHint:
+    "Lege Kroko Quest über „Teilen“ oder das Browser-Menü auf deinen Startbildschirm. Dann startet es ohne Leisten.",
   erase: "Löschen",
   stars: "Sterne",
   boss: "Boss",
   finale: "Finale",
-  mixed: "Gemischt",
   subjects: "Fach",
   levels: "Level",
   progress: "Fortschritt",
@@ -50,7 +59,6 @@ export const T = {
   outOf: (a, b) => `${a} von ${b}`,
 
   // Welcome
-  welcomeLead: "Englisch und Mathe in kurzen Runden. Danach geht’s aufs Brett.",
   askName: "Wie heißt du?",
   nameHint: "Ein Spitzname reicht. Er bleibt auf diesem Gerät.",
   nameMissing: "Gib einen Namen ein, dann geht es los.",
@@ -58,12 +66,14 @@ export const T = {
   // Saving
   storageOff: "Dieser Browser speichert nichts. Dein Stand ist weg, sobald du die Seite schließt.",
   storageFull: "Der letzte Stand ließ sich nicht speichern. Sichere ihn im Profil-Menü als Datei.",
-  storageBroken: "Hier liegt ein Spielstand, den Kroko Quest nicht lesen kann. Er bleibt unverändert, deshalb wird gerade nichts gespeichert.",
+  storageBroken:
+    "Hier liegt ein Spielstand, den Kroko Quest nicht lesen kann. Er bleibt unverändert, deshalb wird gerade nichts gespeichert.",
   storageRescue: "Was kann ich tun?",
   rescueSave: "Alten Stand sichern",
   rescueReset: "Neu anfangen",
   rescueTitle: "Alten Stand löschen?",
-  rescueText: "Der unlesbare Stand wird gelöscht und Kroko Quest beginnt von vorn. Sichere ihn vorher als Datei, wenn du ihn noch brauchst.",
+  rescueText:
+    "Der unlesbare Stand wird gelöscht und Kroko Quest beginnt von vorn. Sichere ihn vorher als Datei, wenn du ihn noch brauchst.",
   rescueYes: "Löschen und neu anfangen",
 
   // Profiles
@@ -83,13 +93,14 @@ export const T = {
   reportHint: "Was sitzt und was noch hakt",
   gearHint: "Zieh Kroko etwas anderes an",
   dataTitle: "Spielstand sichern oder laden",
-  dataHint: "Als Datei sichern oder auf ein anderes Gerät bringen. Beim Laden geht nichts verloren, beide Stände werden zusammengeführt.",
+  dataHint:
+    "Als Datei sichern oder auf ein anderes Gerät bringen. Beim Laden geht nichts verloren, beide Stände werden zusammengeführt.",
   exportFile: "Als Datei sichern",
   importFile: "Spielstand laden",
-  imported: ({ added, merged }) => [
-    added.length ? `Neu dabei: ${list(added)}.` : "",
-    merged.length ? `Zusammengeführt: ${list(merged)}.` : "",
-  ].filter(Boolean).join(" "),
+  imported: ({ added, merged }) =>
+    [added.length ? `Neu dabei: ${list(added)}.` : "", merged.length ? `Zusammengeführt: ${list(merged)}.` : ""]
+      .filter(Boolean)
+      .join(" "),
   importErrors: {
     unreadable: "Diese Datei lässt sich nicht lesen. Wähle eine Datei, die Kroko Quest gesichert hat.",
     foreign: "In dieser Datei steckt kein Spielstand von Kroko Quest.",
@@ -113,7 +124,8 @@ export const T = {
   islandGold: "Gold",
   islandDone: "geschafft",
   islandNew: "neu",
-  islandLabel: (name, sub, status, stars) => `${name}. ${sub ? `${sub}. ` : ""}${status}${stars ? `, ${stars} von 3 Sternen` : ""}`,
+  islandLabel: (name, sub, status, stars) =>
+    `${name}. ${sub ? `${sub}. ` : ""}${status}${stars ? `, ${stars} von 3 Sternen` : ""}`,
   say: {
     kept: "Gespeichert. Mit „Weiter“ geht es hier weiter.",
     firstEnglish: "Hi, ich bin Kroko. Such dir eine Insel aus. Schaffst du alle vier, wartet eine Truhe.",
@@ -126,10 +138,8 @@ export const T = {
   bayOf: (k, name) => `Level ${k} · ${name}`,
   prevLevel: "Voriges Level",
   followingLevel: "Nächstes Level",
-  playStation: (name) => `${name} starten`,
   goOnWith: "Weiter",
   nextLevel: (k) => `Weiter zu Level ${k}`,
-  levelShort: (k) => `Level ${k}`,
   nextWorld: "Zur nächsten Welt",
   resume: "Weiter, wo du warst",
   resumeAt: (name, a, b) => `${name} · ${a} von ${b}`,
@@ -161,7 +171,7 @@ export const T = {
   more: "Mehr",
   back: "Zurück",
   otherPlayers: (a, b) => `Andere Spieler (${a} von ${b})`,
-  moreHint: "Sichern, Startbildschirm, Rechtliches",
+  moreHint: "Sichern, Startbildschirm",
   yourAnswer: "Deine Antwort",
   tapParts: "Tippe die Teile an",
   tapOne: "Tippe eine Antwort an",
@@ -193,9 +203,14 @@ export const T = {
     copy: "So wird es geschrieben. Tippe es einmal ab.",
   },
   helpLabel: (first, k) => `Hilfe: Das Wort beginnt mit ${first} und hat ${k} Zeichen`,
-  letter: (ch, state) => ({
-    ok: `${ch} stimmt`, case: `${ch}: Größe stimmt nicht`, bad: `${ch} ist falsch`, extra: `${ch} ist zu viel`, gap: "hier fehlt ein Buchstabe",
-  })[state],
+  letter: (ch, state) =>
+    ({
+      ok: `${ch} stimmt`,
+      case: `${ch}: Größe stimmt nicht`,
+      bad: `${ch} ist falsch`,
+      extra: `${ch} ist zu viel`,
+      gap: "hier fehlt ein Buchstabe",
+    })[state],
   right: "Richtig!",
   notQuite: "Noch nicht ganz.",
   lookAtRule: "Schau auf die Regel:",
@@ -205,17 +220,39 @@ export const T = {
   wrongLine: (k) => `Der Fehler steckt in Zeile ${k}:`,
   praise: ["Stark!", "Läuft!", "Sauber!", "Genau so.", "Treffer!", "Nice!"],
   play: {
-    start: "Los geht’s!", resume: "Weiter geht’s.", boss: "Boss-Kampf!", dare: "Traust du dich?", alreadyGold: "Hier hast du schon Gold.",
-    fixed: "Jetzt stimmt’s.", streak: (k) => (k === 3 ? "3er-Serie!" : k >= 8 ? `${k} am Stück. Wow.` : `${k} am Stück!`),
-    oneMore: "Noch ein Versuch.", close: "Knapp daneben.", bossLost: "Der Boss war stärker.", bossWon: "Boss besiegt!",
-    nowRight: "Jetzt schaffst du sie.", finished: "Geschafft!", gold: "Gold!", mixDone: "Für heute fertig.",
-    write: "Schreib los.", writeMore: "Schreib erst ein paar Sätze.", checkFirst: "Erst selbst prüfen und abhaken.",
+    start: "Los geht’s!",
+    resume: "Weiter geht’s.",
+    boss: "Boss-Kampf!",
+    dare: "Traust du dich?",
+    alreadyGold: "Hier hast du schon Gold.",
+    fixed: "Jetzt stimmt’s.",
+    streak: (k) => (k === 3 ? "3er-Serie!" : k >= 8 ? `${k} am Stück. Wow.` : `${k} am Stück!`),
+    oneMore: "Noch ein Versuch.",
+    close: "Knapp daneben.",
+    bossLost: "Der Boss war stärker.",
+    bossWon: "Boss besiegt!",
+    nowRight: "Jetzt schaffst du sie.",
+    finished: "Geschafft!",
+    gold: "Gold!",
+    mixDone: "Für heute fertig.",
+    write: "Schreib los.",
+    writeMore: "Schreib erst ein paar Sätze.",
+    checkFirst: "Erst selbst prüfen und abhaken.",
     findings: (k) => (k === 1 ? "Noch eine Sache." : `Noch ${k} Sachen.`),
   },
 
   // Island start, boss, repeat round
   normalRound: "Runde",
-  facts: { tasks: "Aufgaben", parts: "Teile", minutes: "Minuten", stars: "Sterne möglich", hard: "schwere Aufgaben", mistakes: "Fehler erlaubt", gold: "Gold", island: "für die Insel" },
+  facts: {
+    tasks: "Aufgaben",
+    parts: "Teile",
+    minutes: "Minuten",
+    stars: "Sterne möglich",
+    hard: "schwere Aufgaben",
+    mistakes: "Fehler erlaubt",
+    gold: "Gold",
+    island: "für die Insel",
+  },
   bossRound: "Boss",
   bossLostTitle: "Knapp! Der Boss steht noch.",
   bossLostText: "Mach jetzt die normale Runde. Den Boss kannst du danach jederzeit wieder herausfordern.",
@@ -230,7 +267,10 @@ export const T = {
   firstTry: (a, b) => `${a} von ${b} beim ersten Versuch`,
   firstTrySentence: (a, b) => `${a} von ${b} waren beim ersten Versuch richtig.`,
   flawless: "Fehlerfrei! Diese Insel ist jetzt Gold.",
-  mistakesReturn: (k) => (k === 1 ? "Der Fehler kommt im Heute-Mix wieder, bis er sitzt." : `Die ${k} Fehler kommen im Heute-Mix wieder, bis sie sitzen.`),
+  mistakesReturn: (k) =>
+    k === 1
+      ? "Der Fehler kommt im Heute-Mix wieder, bis er sitzt."
+      : `Die ${k} Fehler kommen im Heute-Mix wieder, bis sie sitzen.`,
   solutionsFor: "So ist es richtig",
   details: "Deine Punkte",
   showDetails: "Genauer ansehen",
@@ -241,15 +281,18 @@ export const T = {
   mixAlready: "Den Mix hast du heute schon gemacht. Morgen gibt es einen neuen.",
   mixNothing: "Gerade ist nichts offen. Spiel eine Insel, dann füllt sich der Mix.",
   fixedNow: (k) => (k === 1 ? "Ein alter Fehler sitzt jetzt." : `${k} alte Fehler sitzen jetzt.`),
-  comesBack: (k) => (k === 1 ? "Eine Aufgabe kommt an einem anderen Tag wieder." : `${k} Aufgaben kommen an einem anderen Tag wieder.`),
+  comesBack: (k) =>
+    k === 1 ? "Eine Aufgabe kommt an einem anderen Tag wieder." : `${k} Aufgaben kommen an einem anderen Tag wieder.`,
   nothingOpen: "Kein Fehler ist offen.",
   textClean: "Sauberer Text!",
-  textCleanHint: "Großschreibung, Satzzeichen und typische Fehler sind geprüft. Für die Grammatik liest am besten noch jemand mit.",
+  textCleanHint:
+    "Großschreibung, Satzzeichen und typische Fehler sind geprüft. Für die Grammatik liest am besten noch jemand mit.",
   textOpen: (k) => `${n(k, "Stelle", "Stellen")} noch offen`,
   textOpenHint: "Dein Text ist gespeichert. Du kannst ihn jederzeit weiter verbessern.",
 
   // Finale
-  examIntro: (maths) => `Hilfe gibt es keine. Die Auswertung kommt am Ende.${maths ? " Leg Papier und Stift bereit." : ""}`,
+  examIntro: (maths) =>
+    `Hilfe gibt es keine. Die Auswertung kommt am Ende.${maths ? " Leg Papier und Stift bereit." : ""}`,
   leaveExamTitle: "Finale verlassen?",
   leaveExamText: "Die Zeit läuft weiter. Auf der Karte kannst du dort weitermachen, wo du warst.",
   leaveExamYes: "Zur Karte",
@@ -266,7 +309,8 @@ export const T = {
   checkYourself: "Prüfe zuerst selbst und hake ab:",
   findYourself: (kind) => `${kind}: Such die Stelle selbst.`,
   checkAgain: "Verbessere den Text und prüfe noch einmal. Dann siehst du die Stellen genau.",
-  writingNote: "Geprüft werden Großschreibung, Satzzeichen und typische Fehler. Für die Grammatik liest am besten noch jemand mit.",
+  writingNote:
+    "Geprüft werden Großschreibung, Satzzeichen und typische Fehler. Für die Grammatik liest am besten noch jemand mit.",
   writingExamNote: "Es zählen Großschreibung, Satzzeichen, typische Fehler und ob alles Wichtige vorkommt.",
 
   // Chest and trophy
@@ -278,7 +322,8 @@ export const T = {
   toFinale: "Zum Finale",
   playSurf: "Kroko-Surf spielen",
   worldCleared: (name) => `Welt geschafft: ${name}`,
-  worldClearedText: (a, b) => `Alle Level und das Finale. ${a} von ${b} Sternen. Der Pokal steht jetzt bei deinen Welten, und Kroko hat ein weißes Sakko bekommen.`,
+  worldClearedText: (a, b) =>
+    `Alle Level und das Finale. ${a} von ${b} Sternen. Der Pokal steht jetzt bei deinen Welten, und Kroko hat ein weißes Sakko bekommen.`,
 
   // Kroko-Surf
   surf: "Kroko-Surf",
@@ -304,23 +349,36 @@ export const T = {
   moveRight: "Nach rechts",
   jump: "Springen",
   gearTitle: "Ausrüstung",
-  gearLead: "Die Sonnenbrille bleibt immer auf.",
   changeGear: "Ausrüstung",
-  gearOn: "angelegt",
-  gearOff: "anlegen",
+  gearPick: "Tipp auf ein Teil, Kroko zieht es an.",
+  gearWears: (name) => `Kroko trägt: ${name}`,
+  gearAgain: "Noch mal tippen legt es ab.",
+  gearTrying: (name) => `Nur Anprobe: ${name}`,
+  gearOn: "trägt er",
+  gearOff: "anziehen",
+  gearLocked: "gesperrt",
+  gearHow: {
+    chests: "Jedes geschaffte Level bringt eine Truhe.",
+    world: "Schaff alle Inseln einer Welt.",
+    gold: "Hol Gold auf allen Inseln einer Welt.",
+  },
+  gearCount: ({ have, of, unit }) =>
+    `${have} von ${of} ${{ chests: of === 1 ? "Truhe" : "Truhen", world: "Inseln", gold: "mit Gold" }[unit]}`,
+  gearCountShort: ({ have, of }) => `${have} von ${of}`,
   gear: {
-    headphones: { name: "Kopfhörer", how: "Öffne eine Truhe.", short: "1 Truhe" },
-    cap: { name: "Cap", how: "Öffne zwei Truhen.", short: "2 Truhen" },
-    chain: { name: "Goldkette", how: "Öffne drei Truhen.", short: "3 Truhen" },
-    mirror: { name: "Goldene Gläser", how: "Öffne vier Truhen.", short: "4 Truhen" },
-    jacket2: { name: "Weißes Sakko", how: "Schaffe eine ganze Welt.", short: "1 ganze Welt" },
-    crown: { name: "Krone", how: "Hol Gold auf allen Inseln einer Welt.", short: "Gold überall" },
+    headphones: { name: "Kopfhörer" },
+    cap: { name: "Cap" },
+    chain: { name: "Goldkette" },
+    mirror: { name: "Goldene Gläser", short: "Gläser" },
+    jacket2: { name: "Weißes Sakko", short: "Sakko" },
+    crown: { name: "Krone" },
   },
 
   // Learning report
   report: "Lernbericht",
   reportLead: (name) => `Stand von ${name}, nur aus diesem Browser.`,
-  reportFoot: "Noten im Finale sind geschätzt. Ein Fehler gilt als erledigt, wenn die Aufgabe danach an drei verschiedenen Tagen richtig war.",
+  reportFoot:
+    "Noten im Finale sind geschätzt. Ein Fehler gilt als erledigt, wenn die Aufgabe danach an drei verschiedenen Tagen richtig war.",
   weekdays: ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"],
   ago: (d) => (d <= 0 ? "heute" : d === 1 ? "gestern" : `vor ${d} Tagen`),
   placeOf: (name, level) => `„${name}“ (Level ${level})`,
@@ -346,9 +404,12 @@ export const T = {
   textStars: (k) => `${k} von 3 Sternen`,
   missed: (labels, more) => `Fehler bei: ${labels.join(", ")}${more ? ` und ${more} weitere` : ""}`,
   steps: {
-    repeat: (place, labels) => `${place} noch einmal spielen. Dort hakt es bei: ${labels.join(", ").replace(/[.?!]$/, "")}.`,
-    mix: (labels) => `Den Heute-Mix spielen. Dort kommen diese Themen wieder: ${labels.join(", ").replace(/[.?!]$/, "")}.`,
-    part: (name, ok, all, place) => `Im letzten Finale war „${name}“ am schwächsten (${ok} von ${all}).${place ? ` Dazu passt ${place}.` : ""}`,
+    repeat: (place, labels) =>
+      `${place} noch einmal spielen. Dort hakt es bei: ${labels.join(", ").replace(/[.?!]$/, "")}.`,
+    mix: (labels) =>
+      `Den Heute-Mix spielen. Dort kommen diese Themen wieder: ${labels.join(", ").replace(/[.?!]$/, "")}.`,
+    part: (name, ok, all, place) =>
+      `Im letzten Finale war „${name}“ am schwächsten (${ok} von ${all}).${place ? ` Dazu passt ${place}.` : ""}`,
     fresh: (place) => `${place} ist noch neu. Am besten dort weitermachen.`,
     finale: "Das Finale spielen. Danach zeigt der Bericht, welcher Teil die meisten Punkte kostet.",
     none: "Gerade ist nichts offen. Der Heute-Mix hält das Gelernte frisch.",

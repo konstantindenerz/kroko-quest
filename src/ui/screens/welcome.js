@@ -17,7 +17,13 @@ const MAP_INSET = { top: 118, bottom: 86 };
 export function welcome(root, { opening = false } = {}) {
   const note = h("p", { class: "form-note", role: "alert" });
   const input = h("input", {
-    id: "name", class: "field", maxlength: NAME_MAX, autocomplete: "off", spellcheck: "false", enterkeyhint: "go", "aria-describedby": "name-note",
+    id: "name",
+    class: "field",
+    maxlength: NAME_MAX,
+    autocomplete: "off",
+    spellcheck: "false",
+    enterkeyhint: "go",
+    "aria-describedby": "name-note",
   });
   const start = (e) => {
     e.preventDefault();
@@ -33,18 +39,45 @@ export function welcome(root, { opening = false } = {}) {
     go("map", { voyage: true });
   };
   const figure = h("div", { class: "figure" });
-  const sign = board({ exit: null, card: h("article", { class: "card" },
-    app.blocked === "broken" ? h("div", { class: "notice", role: "alert" }, h("p", null, T.storageBroken), rescueButtons()) : storageNotice(),
-    h("form", { class: "name-form", onsubmit: start },
-      h("label", { for: "name" }, T.askName),
-      input,
-      h("div", { class: "note-place" }, h("small", { id: "name-note" }, T.nameHint), note), // both share one place
-      button("primary big", T.letsGo, null, { type: "submit", id: "begin", "data-start": true })),
-    importButton(() => go("map", { voyage: true })), legal()) });
-  root.append(h("h1", { class: "brand" }, wordmark({ size: "large", flicker: true })), figure, h("main", { class: "desk" }, sign));
+  const sign = board({
+    exit: null,
+    card: h(
+      "article",
+      { class: "card" },
+      app.blocked === "broken"
+        ? h("div", { class: "notice", role: "alert" }, h("p", null, T.storageBroken), rescueButtons())
+        : storageNotice(),
+      h(
+        "form",
+        { class: "name-form", onsubmit: start },
+        h("label", { for: "name" }, T.askName),
+        input,
+        h("div", { class: "note-place" }, h("small", { id: "name-note" }, T.nameHint), note), // both share one place
+        button("primary big", T.letsGo, null, { type: "submit", id: "begin", "data-start": true }),
+      ),
+      importButton(() => go("map", { voyage: true })),
+      legal(),
+    ),
+  });
+  root.append(
+    h("h1", { class: "brand" }, wordmark({ size: "large", flicker: true })),
+    figure,
+    h("main", { class: "desk" }, sign),
+  );
   // The first time the camera takes the long way over the water.
   // The bay in the background is already the one he rides to
-  const world = app.cat.subjects[0].worlds[0], place = bayOf(world, 0, world.levels[0].islands[0].id);
-  arrive(sign, show("title", { figure, face: () => (isWide() ? "right" : "down"), quick: !opening, theme: place.theme, subject: place.subject, map: { ...place, inset: MAP_INSET } }));
+  const world = app.cat.subjects[0].worlds[0],
+    place = bayOf(world, 0, world.levels[0].islands[0].id);
+  arrive(
+    sign,
+    show("title", {
+      figure,
+      face: () => (isWide() ? "right" : "down"),
+      quick: !opening,
+      theme: place.theme,
+      subject: place.subject,
+      map: { ...place, inset: MAP_INSET },
+    }),
+  );
   return () => setBoard(null);
 }

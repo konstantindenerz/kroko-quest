@@ -1,7 +1,7 @@
 /** Maths tasks: calculation tree, column arithmetic, checking and solution texts. */
 import { asList } from "./util.js";
 
-/* ---------- Calculation tree ---------- */
+/* Calculation tree */
 
 const isLeaf = (t) => typeof t === "number";
 
@@ -17,7 +17,7 @@ const treeHeight = (t) => (isLeaf(t) ? 0 : 1 + Math.max(treeHeight(t.l), treeHei
 const PRECEDENCE = { "+": 1, "−": 1, "·": 2, ":": 2 };
 
 /** The term in pieces; numbers stay numbers. Brackets only where they are needed. */
-export function treeTokens(t, outer, right) {
+function treeTokens(t, outer, right) {
   if (isLeaf(t)) return [t];
   const p = PRECEDENCE[t.op] || 1;
   const inner = treeTokens(t.l, p, false).concat([t.op], treeTokens(t.r, p, true));
@@ -59,7 +59,7 @@ export function treeLayout(tree) {
   return { leaves, nodes, toks, w: Math.max(1, leaves.length) * colWidth, rows: treeHeight(tree) };
 }
 
-/* ---------- Column arithmetic ---------- */
+/* Column arithmetic */
 
 /** carry[i] is the carry written below column i (column 0 is the leftmost). */
 export function columnCalc(op, a, b) {
@@ -77,7 +77,7 @@ export function columnCalc(op, a, b) {
   return { res, n, carry };
 }
 
-/* ---------- Tiles ---------- */
+/* Tiles */
 
 export function mathTiles(it) {
   const need = {};
@@ -90,10 +90,14 @@ export function mathTiles(it) {
   return tiles.concat(it.extra ? String(it.extra).split("|") : []);
 }
 
-export const joinTiles = (tiles) =>
-  tiles.join(" ").replace(/([([]) /g, "$1").replace(/ ([)\]])/g, "$1").replace(/ ([²³⁴⁵⁶⁷⁸⁹])/g, "$1");
+const joinTiles = (tiles) =>
+  tiles
+    .join(" ")
+    .replace(/([([]) /g, "$1")
+    .replace(/ ([)\]])/g, "$1")
+    .replace(/ ([²³⁴⁵⁶⁷⁸⁹])/g, "$1");
 
-/* ---------- Checking ---------- */
+/* Checking */
 
 const digitsOnly = (v) => String(v == null ? "" : v).replace(/\s+/g, "");
 const isNumber = (v, want) => /^\d+$/.test(digitsOnly(v)) && Number(digitsOnly(v)) === want;
@@ -127,27 +131,43 @@ export function checkMath(it, given) {
 /** The model answer in the shape checkMath expects. */
 export function rightAnswer(it) {
   switch (it.t) {
-    case "c": return it.right;
-    case "m": return asList(it.right);
-    case "n": return String(it.ans);
-    case "b": return asList(it.ans)[0].split("|");
-    case "f": return asList(it.right)[0];
-    case "r": return treeLayout(it.tree).nodes.map((n) => String(n.v));
-    case "w": return String(columnCalc(it.op, it.a, it.b).res);
-    default: return null;
+    case "c":
+      return it.right;
+    case "m":
+      return asList(it.right);
+    case "n":
+      return String(it.ans);
+    case "b":
+      return asList(it.ans)[0].split("|");
+    case "f":
+      return asList(it.right)[0];
+    case "r":
+      return treeLayout(it.tree).nodes.map((n) => String(n.v));
+    case "w":
+      return String(columnCalc(it.op, it.a, it.b).res);
+    default:
+      return null;
   }
 }
 
 export function solutionText(it) {
   const right = asList(it.right);
   switch (it.t) {
-    case "c": return it.opts[it.right];
-    case "m": return right.map((i) => it.opts[i]).join(", ");
-    case "n": return it.ans + (it.unit ? ` ${it.unit}` : "");
-    case "b": return joinTiles(asList(it.ans)[0].split("|"));
-    case "f": return it.toks[right[0]];
-    case "r": return `${treeText(it.tree)} = ${treeLayout(it.tree).nodes.at(-1).v}`;
-    case "w": return `${it.a} ${it.op} ${it.b} = ${columnCalc(it.op, it.a, it.b).res}`;
-    default: return "";
+    case "c":
+      return it.opts[it.right];
+    case "m":
+      return right.map((i) => it.opts[i]).join(", ");
+    case "n":
+      return it.ans + (it.unit ? ` ${it.unit}` : "");
+    case "b":
+      return joinTiles(asList(it.ans)[0].split("|"));
+    case "f":
+      return it.toks[right[0]];
+    case "r":
+      return `${treeText(it.tree)} = ${treeLayout(it.tree).nodes.at(-1).v}`;
+    case "w":
+      return `${it.a} ${it.op} ${it.b} = ${columnCalc(it.op, it.a, it.b).res}`;
+    default:
+      return "";
   }
 }

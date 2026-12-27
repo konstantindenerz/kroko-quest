@@ -27,18 +27,29 @@ function hasWebGL() {
     const gl = document.createElement("canvas").getContext("webgl2");
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
     return !!gl;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 export async function loadWorld() {
   const load = Object.values(loaders)[0];
   if (!load || !hasWebGL()) return settle(null);
-  setTimeout(() => { if (state === "loading") paint(); }, PATIENCE);
+  setTimeout(() => {
+    if (state === "loading") paint();
+  }, PATIENCE);
   const canvas = h("canvas", { class: "stage", tabindex: "-1" });
   layer().append(canvas);
   try {
     const { createStage } = await load();
-    settle(await createStage(canvas, { reducedMotion: calm(), baseUrl: BASE, islands: __ISLANDS__, first: want?.o.subject || want?.o.map?.subject }));
+    settle(
+      await createStage(canvas, {
+        reducedMotion: calm(),
+        baseUrl: BASE,
+        islands: __ISLANDS__,
+        first: want?.o.subject || want?.o.map?.subject,
+      }),
+    );
   } catch (err) {
     console.info("3D stage not available:", err?.message || err);
     settle(null);
@@ -55,21 +66,24 @@ function settle(s) {
     s.onHead = (at) => head?.(at);
     s.setBoard(boardBox);
     // Touching the water makes rings; the board stays dry.
-    addEventListener("pointerdown", (e) => { if (!e.target.closest?.(".board, dialog")) s.splash(e.clientX, e.clientY); });
+    addEventListener("pointerdown", (e) => {
+      if (!e.target.closest?.(".board, dialog")) s.splash(e.clientX, e.clientY);
+    });
   }
   if (!want) return;
   const { kind, o, done } = want;
   Promise.resolve(run(kind, o)).then(done);
 }
 
-/* ---------- Scenes ---------- */
+/* Scenes */
 
 const CALLS = { map: "showMap", title: "showTitle", play: "showPlay", worlds: "showWorlds", chest: "showChest" };
 
 function run(kind, o) {
   if (!stage) return paint(o.voyage && !calm());
   const options = { ...o, figure: o.figure ? boxOf(o.figure) : null };
-  if (kind === "map" && o.voyage && !stage.onTitle && !calm()) stage.showTitle({ quick: true, map: o }); // the stage was not ready when the ride was asked for
+  // the stage was not ready when the ride was asked for
+  if (kind === "map" && o.voyage && !stage.onTitle && !calm()) stage.showTitle({ quick: true, map: o });
   if (kind === "party") return stage.celebrate(o.kind, options);
   return stage[CALLS[kind]](options);
 }
@@ -80,12 +94,20 @@ function run(kind, o) {
  */
 export function show(kind, o = {}) {
   let done;
-  const arrived = new Promise((resolve) => { done = resolve; });
+  const arrived = new Promise((resolve) => {
+    done = resolve;
+  });
   want = { kind, o, done };
   if (state === "loading") {
     if (still) paint();
     // The first ride waits a little for the stage; after that the map must be usable
-    setTimeout(() => { o.voyage = false; done(); }, o.voyage ? PATIENCE + 500 : 2600);
+    setTimeout(
+      () => {
+        o.voyage = false;
+        done();
+      },
+      o.voyage ? PATIENCE + 500 : 2600,
+    );
   } else Promise.resolve(run(kind, o)).then(done);
   return arrived;
 }
@@ -94,13 +116,16 @@ export function show(kind, o = {}) {
 export const sailing = () => !calm();
 
 /**
- * The first ride: the controls of the map wait until it is over. Another tap or key cuts it short, but not the one that started it.
+ * The first ride: the controls of the map wait until it is over. Another tap or key cuts it short, but not the one
+ * that started it.
  */
 export function cutShort(root) {
   root.classList.add("sailing");
   const from = performance.now();
   let released = false;
-  const free = () => { released = true; };
+  const free = () => {
+    released = true;
+  };
   const skip = (e) => {
     if (!root.isConnected || !root.classList.contains("sailing")) return end();
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -129,39 +154,70 @@ export function rideStage(options) {
 }
 
 export const world = {
-  get ready() { return !!stage; },
+  get ready() {
+    return !!stage;
+  },
   /** For the browser test only. */
-  get stage() { return stage; },
+  get stage() {
+    return stage;
+  },
   mood: (name, options) => stage?.mood(name, options),
-  tone: (name) => { if (frame) frame.dataset.tone = name; stage?.tone(name); },
-  gear: (id) => { gear = id; stage?.setGear(id); },
+  tone: (name) => {
+    if (frame) frame.dataset.tone = name;
+    stage?.tone(name);
+  },
+  gear: (id) => {
+    gear = id;
+    stage?.setGear(id);
+  },
   turn: (id) => stage?.turnWorlds(id),
   skip: () => stage?.skip(),
   /** fn({ x, y, height, still }) hears where Kroko's head is on screen. */
-  onHead: (fn) => { head = fn; if (stage) stage.onHead = fn || (() => {}); else fn?.(stillHead()); },
+  onHead: (fn) => {
+    head = fn;
+    if (stage) stage.onHead = fn || (() => {});
+    else fn?.(stillHead());
+  },
   /** Repaints the stills after the window or the layout has changed. */
-  refresh: () => { if (!stage && (state === "none" || still)) paint(); },
+  refresh: () => {
+    if (!stage && (state === "none" || still)) paint();
+  },
 };
 
 /** The head-up display moves a little against the scene, as if it were closer to the eye. */
 if (!calm()) {
-  addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse") return;
-    document.body.style.setProperty("--px", (0.5 - e.clientX / innerWidth).toFixed(3));
-    document.body.style.setProperty("--py", (0.5 - e.clientY / innerHeight).toFixed(3));
-  }, { passive: true });
+  addEventListener(
+    "pointermove",
+    (e) => {
+      if (e.pointerType !== "mouse") return;
+      document.body.style.setProperty("--px", (0.5 - e.clientX / innerWidth).toFixed(3));
+      document.body.style.setProperty("--py", (0.5 - e.clientY / innerHeight).toFixed(3));
+    },
+    { passive: true },
+  );
 }
 
-/* ---------- The board in the scene ---------- */
+/* The board in the scene */
 
 function boardBox() {
   if (!frame?.isConnected || frame.classList.contains("arriving") || frame.classList.contains("away")) return null;
   const r = frame.getBoundingClientRect();
   const text = frame.classList.contains("titled") ? frame.querySelector(".board-title") : null;
   // The lettering interrupts the tube: from its first to its last glyph
-  const spans = text ? [...frame.querySelectorAll(".exit"), ...text.children].map((x) => x.getBoundingClientRect()).filter((s) => s.width) : []; // narrow boards hide the level
+  const spans = text
+    ? [...frame.querySelectorAll(".exit"), ...text.children]
+        .map((x) => x.getBoundingClientRect())
+        .filter((s) => s.width)
+    : []; // narrow boards hide the level
   const span = (side, pick) => pick(...spans.map((s) => s[side]));
-  const title = spans.length ? { x: span("left", Math.min), y: span("top", Math.min), right: span("right", Math.max), bottom: span("bottom", Math.max) } : null;
+  const title = spans.length
+    ? {
+        x: span("left", Math.min),
+        y: span("top", Math.min),
+        right: span("right", Math.max),
+        bottom: span("bottom", Math.max),
+      }
+    : null;
   return { x: r.x, y: r.y, width: r.width, height: r.height, title };
 }
 
@@ -210,15 +266,22 @@ export function arrive(el, arrived, tone) {
   return enter;
 }
 
-/* ---------- Without 3D ---------- */
+/* Without 3D */
 
-const image = (src, cls) => h("img", { src, alt: "", class: cls, decoding: "async", onerror: (e) => e.target.remove() });
+const image = (src, cls) =>
+  h("img", { src, alt: "", class: cls, decoding: "async", onerror: (e) => e.target.remove() });
 
 /** Kroko's picture glides from its old place to the new one, with a small jump on the way. */
 function slide(el, from) {
-  const to = el.getBoundingClientRect(), k = from.height / to.height;
-  const at = (u, up = 0) => ({ transformOrigin: "50% 100%", transform: `translate(${(1 - u) * (from.x + from.width / 2 - to.x - to.width / 2)}px, ${(1 - u) * (from.bottom - to.bottom) - up}px) scale(${1 + (1 - u) * (k - 1)})` });
-  return el.animate([at(0), at(0.3), at(0.5, 46), at(0.7), at(1)], { duration: 1900, easing: "ease-in-out" }).finished.catch(() => {});
+  const to = el.getBoundingClientRect(),
+    k = from.height / to.height;
+  const at = (u, up = 0) => ({
+    transformOrigin: "50% 100%",
+    transform: `translate(${(1 - u) * (from.x + from.width / 2 - to.x - to.width / 2)}px, ${(1 - u) * (from.bottom - to.bottom) - up}px) scale(${1 + (1 - u) * (k - 1)})`,
+  });
+  return el
+    .animate([at(0), at(0.3), at(0.5, 46), at(0.7), at(1)], { duration: 1900, easing: "ease-in-out" })
+    .finished.catch(() => {});
 }
 
 /** glide: his picture slides from the first screen to his island. Then the result is a promise. */
@@ -234,14 +297,24 @@ function paint(glide = false) {
   if (box.dataset.src !== src + sharp) {
     box.dataset.src = src + sharp;
     box.querySelectorAll("img").forEach((x) => x.remove());
-    box.prepend(image(src, party ? "still" : "still blur"), sharp ? image(src, "still sharp") : "", image(`${BASE}img/kroko.webp`, "still-kroko"));
+    box.prepend(
+      image(src, party ? "still" : "still blur"),
+      sharp ? image(src, "still sharp") : "",
+      image(`${BASE}img/kroko.webp`, "still-kroko"),
+    );
   }
   box.classList.toggle("shut", kind === "chest");
   const kroko = box.querySelector(".still-kroko");
   const at = o.figure?.isConnected && !party ? o.figure.getBoundingClientRect() : null;
   if (kroko) {
     kroko.hidden = !at || at.height < 60;
-    if (at) Object.assign(kroko.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.width}px`, height: `${at.height}px` });
+    if (at)
+      Object.assign(kroko.style, {
+        left: `${at.x}px`,
+        top: `${at.y}px`,
+        width: `${at.width}px`,
+        height: `${at.height}px`,
+      });
   }
   if (sharp) {
     return islandPlaces(box, o).then((anchors) => {
@@ -251,7 +324,12 @@ function paint(glide = false) {
       if (me && kroko) {
         const size = Math.max(64, me.width * 0.6);
         kroko.hidden = false;
-        Object.assign(kroko.style, { left: `${me.x - size / 2}px`, top: `${me.y - size}px`, width: `${size}px`, height: `${size}px` });
+        Object.assign(kroko.style, {
+          left: `${me.x - size / 2}px`,
+          top: `${me.y - size}px`,
+          width: `${size}px`,
+          height: `${size}px`,
+        });
       }
       head?.(stillHead());
       if (before?.width && me && kroko) return slide(kroko, before);
@@ -268,7 +346,14 @@ export function ring(worlds, current) {
   return worlds.map((w, i) => {
     let d = (i - at + n) % n;
     if (d > n / 2) d -= n;
-    return { id: w.id, x: innerWidth * (0.5 + d * 0.42), y: innerHeight * (d ? 0.34 : 0.46), near: d ? 0 : 1, visible: Math.abs(d) < 2, chosen: !d };
+    return {
+      id: w.id,
+      x: innerWidth * (0.5 + d * 0.42),
+      y: innerHeight * (d ? 0.34 : 0.46),
+      near: d ? 0 : 1,
+      visible: Math.abs(d) < 2,
+      chosen: !d,
+    };
   });
 }
 
