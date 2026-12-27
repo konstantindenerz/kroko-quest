@@ -107,3 +107,22 @@ What was tried, what feedback came back and what changed because of it. Entries 
 - Full-screen world, head-up display, flight to the island, task board in the scene, surfing character with stunts, own islands for level 1, real full-screen mode.
 - 71 unit tests and both browser runs pass. Found on the way: a resumed English round showed a maths island, and answers were cut off on phones in landscape.
 - The client gets it as a private preview. Real phones are still untested.
+
+## 2026-12-27: Feedback on round 1
+
+- The client played the preview. The form for exam dates looks complicated and does not explain itself: it goes, together with the countdown on the map and in the report.
+- The frame of the board should be cooler. The small angles in its lower corners have no meaning to the player and go.
+- The gear screen is unclear: text boxes with dashed borders, no pictures, nothing that says "locked".
+- On a small phone the board covers the character, and the map breaks at very narrow widths. New rule: a strip of the scene stays free at the top, and the character is always completely visible while playing. A test checks this for ten screen sizes.
+- The start of an island has too much text. New rules for the interface: symbol and number instead of a sentence, one thought per line, running text upright, two equal cards for "round" and "boss". The learning texts themselves do not change.
+- Wishes for the scenery: bigger flamingos, and sharks in the background. The sharks stay behind the character and never attack; they are scenery without any vocabulary.
+- The character's shirt should look more like Miami in the eighties and may carry more pink. The rest of the scene keeps its measured use of pink.
+- The task "build the short form" was hard to read: the place for the answer was an empty area. Three layouts were built as a clickable sketch; the client chose the three steps.
+- The invented school name appeared without the word "School" in seven sentences and could not be understood. Fixed, saved progress stays valid.
+- It was unclear how to leave a screen. New rule: the way out sits on the board itself, always in the same corner and with its target as text; no screen may be a dead end. A test checks this.
+- New rule: the content of a board adapts to its width and height, so that players almost never scroll inside it. Exceptions are reading texts, the writing task and the report. A test measures every task.
+- Three frames and three shirts were built in the game. The client chose the frame with the sun and the shirt with palm leaves.
+- The client asked again for the original English texts. The tasks had been restored, but names of people and places were still replaced. The original names are back. All 550 tasks of the predecessor were compared one by one: none is missing, none was added.
+- Idea by the client: the reward game is about dodging sharks, stays short and always leads back to learning.
+- Wish: from time to time the character looks at the player and makes a cool gesture. Found on the same picture: from the side an eye shows below the sunglasses, so they need a better fit.
+- The game showed only still pictures on a small Linux handheld. New requirement: it has to run in 3D on a Raspberry Pi 4 with 4 GB (ADR 21). The cause is being measured on the device.

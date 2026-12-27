@@ -30,16 +30,24 @@ Code, comments and file names are English. Everything the player reads is German
    node --test test/content.test.mjs
    ```
 
-   The structure test covers every registered world. The tests about wording and solutions read `en-w1` only; add the new world to `pools` at the top of `test/content.test.mjs`.
+   The structure test covers every registered world. The tests about wording, solutions and known words read `en-w1` only; add the new world to `pools` at the top of `test/content.test.mjs` and give it its own word list.
 
 ## Rules
 
+- **Only words, rules and task types of the class material** ([ADR 0020](adr/0020-content-only-from-class-material.md)). Start with the word list, see "Known words" below.
 - **Ids never change.** Island ids and maths skill keys are the keys of saved progress. They must be unique in the whole app: `s1`…`s12`, `m1`…`m12`, `fin` and `mfin` are taken.
-- Task ids are derived from type, question and solution by `worldWithIds()`. Correcting one of these resets the progress of that single task. Changing a tip, a rule or an additional answer does not.
+- Task ids are derived from type, question and solution by `worldWithIds()`. Correcting one of these resets the progress of that single task. Changing a tip, a rule or an additional answer does not. `worldWithIds(world, { plain, saved })` can take names out of the text before the id is made (`plain`) and map derived ids to older ones (`saved`); `en-w1.js` uses both, so progress from the previous app stays valid.
 - **Vocabulary is typed** (type `v`). Tiles (type `b`) are for building sentences only.
 - List every valid answer. A right answer marked as wrong is the worst bug a learning app can have.
-- No real people, schools, brands or textbook characters. Invented first names are fine.
+- No real people, schools, brands or textbook characters. Invented names are fine. Set them once in `NAMES` at the top of the world file and use `${N.girl}` in the tasks.
+- Never ask for facts about a character from memory. Show them in the task, for example with the scene `read`.
 - British spelling. List the American spelling as an additional answer if it is common (`colours`, `colors`).
+
+## Known words
+
+`test/fixtures/en-w1-words.json` lists every English word the class knows, in lower case, one entry per form (`shop` and `shops`). The test "every English word is known to the class" fails for any other word in a question, option, wrong tile, first answer, reading text or listening text. Names from `NAMES` are the only exception. Additional answers are tolerated spellings and are not checked.
+
+If the test fails, reword the task. Add a word to the list only if it appears in the class material. The list holds words only: no titles, publishers or page numbers. `test/known-words.mjs` knows by the `hint` which questions and options are German; a new German prompt has to be added there.
 
 ## World, island, finale
 
@@ -89,7 +97,7 @@ Every task has `hint` (what to do) and `q` (the question). `___` marks one gap i
 ### `v` Vocabulary, typed
 
 ```js
-V("Schreibe es auf Englisch.", "Leuchtturm", ["lighthouse", "a lighthouse"], "light + house, zusammengeschrieben.")
+V("Schreibe es auf Englisch.", "Arbeitsheft", ["workbook", "a workbook"], "work + book, zusammengeschrieben.")
 // { t: "v", hint, q, ans: [String], tip }
 ```
 
@@ -100,7 +108,7 @@ V("Schreibe es auf Englisch.", "Leuchtturm", ["lighthouse", "a lighthouse"], "li
 - To read something aloud *before* the answer (dictation), use the scene `hear`:
 
 ```js
-V("Hör genau hin.", "Schreibe das Wort, das du hörst.", "harbour", "Am Ende our.", { scene: { k: "hear", say: "harbour." } })
+V("Hör genau hin.", "Schreibe das Wort, das du hörst.", "favourite", "In der Mitte steckt our.", { scene: { k: "hear", say: "favourite." } })
 ```
 
 ### `b` Sentence from tiles
@@ -117,7 +125,7 @@ B("Sag es auf Englisch:", "Kai kann nicht schwimmen.", "Kai|can't|swim", "can|sw
 ### `t` Grammar, typed
 
 ```js
-T("am, is oder are?", "The neon lights ___ pink.", "are", { rule: "lights = they → are" })
+T("am, is oder are?", "The trainers ___ cool.", "are", { rule: "trainers = they → are" })
 ```
 
 - Without `___` a whole sentence is expected, including its final punctuation (not in the finale).
@@ -126,7 +134,7 @@ T("am, is oder are?", "The neon lights ___ pink.", "are", { rule: "lights = they
 ### `c` Choice
 
 ```js
-C("Was passt?", "___ two boats.", ["There are", "There is"], { rule: "Mehrzahl → There are" })
+C("Was passt?", "___ two shops.", ["There are", "There is"], { rule: "Mehrzahl → There are" })
 C("a oder an?", "___ apple", ["a", "an"], { fix: "an" })
 ```
 

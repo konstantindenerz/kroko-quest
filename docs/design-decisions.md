@@ -28,8 +28,18 @@ Newest entries at the end. Status is `decided`, `default` (used until a choice i
 
 ## Content
 - **superseded:** the English world was rewritten around an invented radio crew. It brought in words the class does not know.
-- **decided:** the original tasks of the predecessor stay. Names are replaced by neutral ones in one table, vocabulary is typed, and every word is checked against a list (ADR 20).
-- **open:** a reading text and some gap sentences are still too close to the textbook. They must be replaced or cleared before anything is published.
+- **decided:** the original tasks of the predecessor stay. Names of the class material stay as well, because pupils meet them in class and in tests; vocabulary is typed, and every word is checked against a list (ADR 20).
+- **decided:** texts of the class material are not reworded. The child learns exactly what is asked in class.
+- **open:** whether these texts may be part of a public version. To be settled before anything is published.
+
+## Task layout
+- **decided:** every task has the same three steps from top to bottom: instruction, given text, "your answer" with a visible place for it. The keys follow below.
+- **rejected:** a before-and-after block with two labels, and a chat. The client tried all three as a clickable sketch.
+
+## Board frame and shirt
+- **decided:** the frame is a slim neon tube that runs from turquoise over pink to orange, with a striped neon sun behind its upper edge.
+- **decided:** the character wears a pink shirt with palm leaves and white blossoms, turquoise collar.
+- **rejected:** frames with a neon palm or in art deco style; shirts with a sunset gradient or with stripes. All were built in the game and compared.
 
 ## Learning flow
 - **decided:** typed words get staged help: compare letters, then first letter and length, then copy the solution. A copied word returns at the end of the round. The first wrong letter is marked by colour and an arrow.
@@ -49,3 +59,8 @@ Newest entries at the end. Status is `decided`, `default` (used until a choice i
 - **decided:** the character always surfs while the player is in a level, on the map as well as during tasks, and performs stunts with spray and sparks after a correct answer. A streak makes the stunts bigger. The predecessor did this, and the client missed it when the character only stood on the island.
 - **decided:** every island has its own landmark that fits its topic. English is a radio town by the sea with places and people, maths is a neon arcade of geometry and machines.
 - **decided:** the game runs in real full screen without browser bars where the device allows it, started by the play button. Leaving full screen is respected.
+
+## Mini game
+- **decided:** the surf game is about dodging sharks. It lasts 40 seconds at most and is only a reward.
+- **decided:** plays come from learning alone: five for a cleared level, one a day for the daily mix, one for every three good rounds.
+- **decided:** two plays in a row, then a learning round comes first. The main button after a ride always leads back to learning.

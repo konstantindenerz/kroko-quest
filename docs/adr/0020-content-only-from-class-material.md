@@ -9,7 +9,7 @@ When the English world was rewritten around an invented radio crew, new words sl
 
 ## Decision
 
-Every word a player has to know, and every rule and task type, must be backed by the material the client provides. Typed vocabulary comes only from the vocabulary of the current unit. Sentences use known words; names of invented characters are the only exception and are never asked from memory. A word list derived from the material is checked by a test. Texts, pictures and characters of the textbook are not copied, because the game is public.
+Every word a player has to know, and every rule and task type, must be backed by the material the client provides. Typed vocabulary comes only from the vocabulary of the current unit. Sentences, reading texts and names are taken over as provided and not reworded. A word list derived from the material is checked by a test. Pictures of the textbook are not copied. Before a public release the client decides about texts taken over from the textbook.
 
 ## Consequences
 
