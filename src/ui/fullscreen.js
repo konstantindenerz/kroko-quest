@@ -45,7 +45,7 @@ function draw() {
   document.body.dataset.fullscreen = usable ? (active() ? "on" : "off") : "none";
   for (const btn of document.querySelectorAll(".fullscreen")) {
     btn.hidden = !usable;
-    const word = `<span class="fullscreen-word" aria-hidden="true">${T.fullscreen}</span>`;
+    const word = `<span class="menu-word fullscreen-word" aria-hidden="true">${T.fullscreen}</span>`;
     btn.innerHTML = icon(active() ? "shrink" : "expand") + word;
     btn.setAttribute("aria-label", active() ? T.fullscreenOff : T.fullscreenOn);
   }

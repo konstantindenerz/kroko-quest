@@ -5,13 +5,13 @@ body[data-tier="low"] {
 body[data-tier="low"] #ghost {
   display: none;
 }
-body[data-tier="low"] :is(.chip, .arrow, .subject, .round-disc) .icon {
+body[data-tier="low"] :is(.chip, .arrow, .round-disc) .icon {
   filter: none;
 }
-body[data-tier="low"] :is(.hud > *, .bay, .top-row, .view-map .deck, .island.lit) {
+body[data-tier="low"] :is(.hud > *, .bay, .place, .view-map .deck, .island.lit) {
   animation: none;
 }
-body[data-tier="low"] :is(.island, .world-sign, .bubble) {
+body[data-tier="low"] :is(.island, .bubble) {
   transition: none;
 }
 body[data-tier="low"] .bubble {
@@ -27,10 +27,10 @@ body[data-tier="low"] .bubble::before {
     clip-path: inset(50%);
   }
 }
-body[data-tier="low"] .view-map :is(.bay, .top-row, .deck) {
+body[data-tier="low"] .view-map :is(.bay, .place, .deck) {
   animation: appear 1ms 120ms both;
 }
-body[data-tier="low"] .view-map .top-row {
+body[data-tier="low"] .view-map .place {
   animation-delay: 220ms;
 }
 body[data-tier="low"] .view-map .deck {

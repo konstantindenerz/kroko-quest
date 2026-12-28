@@ -26,6 +26,7 @@ const PATHS = {
   bin: "M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13",
   report: "M5 20V10M12 20V4M19 20v-7",
   arrow: "M12 4v15M5.5 12.5L12 19l6.5-6.5",
+  unfold: "M5 9l7 7 7-7",
   down: "M12 4v11M7 10.5l5 5 5-5M5 20h14",
   load: "M12 16V5M7 9.5l5-5 5 5M5 20h14",
   gear: "M3 9.5h5l1.5 4a3 3 0 0 1-6 0zM21 9.5h-5l-1.5 4a3 3 0 0 0 6 0zM8 9.5h8",

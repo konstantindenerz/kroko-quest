@@ -84,6 +84,15 @@ async function finish(page) {
 const shot = (page, name) => page.shot(join(shots, `${name}.png`));
 const view = (page) => page.ev(`${K}.view`);
 
+/** Chooses a world in the menu of the map. */
+const toWorld = (page, id) => page.ev(`document.querySelector('.world-row[data-world="${id}"]').click()`);
+
+/** Opens the profiles; on a phone they are behind the button with the figure. */
+async function profiles(page) {
+  if (await page.ev(`!!document.querySelector("#me")?.offsetParent`)) await page.click("#me");
+  await page.click("#who");
+}
+
 /** Opens an island from the map. */
 async function island(page, id, { fresh = true, choice = "#normal" } = {}) {
   if (fresh) await page.goto(url);
@@ -173,7 +182,7 @@ await step("first start: choose a name, no preset profiles", async () => {
   await page.until(`!document.querySelector(".view-map.sailing")`);
   assert.equal(await page.ev(`document.querySelectorAll(".island").length`), 4);
   assert.ok(await page.ev("document.documentElement.scrollHeight <= innerHeight + 1"), "the map needs no scrolling");
-  await page.click("#who");
+  await profiles(page);
   // Imprint and privacy are two taps away from the map, and so is the way back
   assert.deepEqual(await page.ev(`[...document.querySelectorAll(".legal a")].map((a) => a.getAttribute("href"))`), [
     "./impressum.html",
@@ -187,7 +196,7 @@ await step("first start: choose a name, no preset profiles", async () => {
     await page.until(`document.querySelector(".island")`);
     const saved = `JSON.parse(localStorage.getItem("kroko-quest-v1"))`;
     assert.equal(await page.ev(`Object.values(${saved}.profiles)[0].name`), "Robin", "the state survives the way back");
-    await page.click("#who");
+    await profiles(page);
   }
   await page.goto(url);
   assert.equal(await view(page), "map");
@@ -681,15 +690,86 @@ await step("daily mix, writing island, finale, trophy", async () => {
   await page.sleep(300);
   await shot(page, "390-trophy");
   await page.click("#onward");
-  await page.click("#worlds");
-  await shot(page, "390-worlds");
-  // The next world is in front now: the first tap turns the finished one forward, the button enters it
-  assert.equal(await page.ev(`document.querySelector('.world-sign[aria-current="true"]').dataset.world`), "en-w2");
-  await press(page, '.world-sign.done[data-world="en-w1"]');
-  await page.click("#enter");
+  await page.click("#place");
+  await shot(page, "390-place");
+  // The next world is chosen now, the finished one stays in the menu
+  assert.equal(await page.ev(`document.querySelector('.world-row[aria-pressed="true"]').dataset.world`), "en-w2");
+  await page.click('.world-row[data-world="en-w1"]');
   await page.click('.level[data-level="2"]');
   assert.equal(await page.ev(`document.querySelectorAll(".island").length`), 5, "a finished world stays playable");
   await finish(page);
+});
+
+await step("menu of the map: worlds below their subject, one tap changes both", async () => {
+  const seen = (q) =>
+    `(() => { const e = document.querySelector('${q}'); return !!e?.checkVisibility({ visibilityProperty: true }); })()`;
+  for (const [w, h] of [
+    [260, 534],
+    [320, 568],
+    [390, 844],
+    [844, 390],
+    [1280, 800],
+  ]) {
+    const page = await open(flat, { size: [w, h], state: seed({ st: stars(["s1"]) }) });
+    const at = `${w}x${h}: `;
+    const place = () => page.ev(`document.querySelector("#place").innerText.replace(/\\s+/g, " ").trim()`);
+    assert.match(await place(), /^Englisch · Welt 1$/, at);
+    assert.equal(await page.ev(seen("#place-panel")), false, at + "closed at first");
+    await page.click("#place");
+    await page.sleep(80);
+    if (w === 390 || w === 844) await shot(page, `${w}-place`);
+    const menu = await page.ev(`
+      [...document.querySelectorAll(".place-group")].map((g) => [
+        g.querySelector("p").textContent,
+        [...g.querySelectorAll(".world-row")].map((b) => b.dataset.world.slice(0, 2)),
+      ])
+    `);
+    assert.deepEqual(menu, [
+      ["Englisch", ["en", "en"]],
+      ["Mathe", ["ma"]],
+    ]);
+    // Every row lies inside the window, is large enough and really gets the tap
+    const bad = await page.ev(`
+      [...document.querySelectorAll(".world-row")].filter((b) => {
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.height < 44 || !b.contains(hit);
+      }).map((b) => b.dataset.world)
+    `);
+    assert.deepEqual(bad, [], at + "rows out of reach");
+    // The keyboard stays in the menu, Escape closes it and gives the focus back
+    await page.key("ArrowDown");
+    assert.equal(await page.ev("document.activeElement.dataset.world"), "en-w2", at);
+    await page.key("Escape");
+    assert.equal(await page.ev(seen("#place-panel")), false, at + "Escape");
+    assert.equal(await page.ev("document.activeElement.id"), "place", at);
+    // A tap beside the menu only closes it
+    await page.click("#place");
+    await page.ev(`document.elementFromPoint(innerWidth - 4, innerHeight - 4).click()`);
+    assert.deepEqual([await page.ev(seen("#place-panel")), await view(page)], [false, "map"], at + "tap beside");
+    for (const [id, name] of [
+      ["ma-w1", "Mathe · Welt 1"],
+      ["en-w2", "Englisch · Welt 2"],
+    ]) {
+      await page.click("#place");
+      await page.click(`.world-row[data-world="${id}"]`);
+      await page.sleep(80);
+      assert.deepEqual([await page.ev(`${K}.world.id`), await place()], [id, name], at);
+    }
+    await page.reload();
+    assert.equal(await place(), "Englisch · Welt 2", at + "the choice survives a restart");
+    // Sound and profile: one tap away in a wide window, behind the figure on a phone
+    const narrow = w < 600;
+    assert.equal(await page.ev(seen("#sound")), !narrow, at + "sound");
+    if (narrow) await page.click("#me");
+    const mute = await page.ev(`${K}.p.mute`);
+    await page.click("#sound");
+    assert.equal(await page.ev(`${K}.p.mute`), !mute, at + "sound switches");
+    if (w === 390) await shot(page, "390-me");
+    await page.click("#who");
+    assert.equal(await view(page), "profiles", at);
+    await finish(page);
+  }
 });
 
 await step("world 2: vocabulary by keyboard, own text and finale", async () => {
@@ -764,12 +844,12 @@ await step("world 2: vocabulary by keyboard, own text and finale", async () => {
 
 await step("profiles: create, switch, rename, delete, import", async () => {
   const page = await open(flat, { state: seed({ st: stars(["s1"]) }) });
-  await page.click(".who");
+  await profiles(page);
   await page.click("#new-name");
   await page.type("Kim");
   await page.click("#add");
   assert.equal(await page.ev(`${K}.p.name`), "Kim");
-  await page.click(".who");
+  await profiles(page);
   await shot(page, "390-profiles");
   await page.click(".profile:not(.on) .rename");
   await page.ev(
@@ -784,7 +864,7 @@ await step("profiles: create, switch, rename, delete, import", async () => {
   assert.ok(await page.ev(`document.querySelector(".profiles").innerText.includes("Robina")`));
   await page.click(".profile:not(.on) .profile-pick");
   assert.equal(await page.ev(`${K}.p.name`), "Robina");
-  await page.click(".who");
+  await profiles(page);
   await page.click(".profile:not(.on) .remove");
   await page.sleep(100);
   await shot(page, "390-ask");
@@ -844,7 +924,7 @@ await step("learning report", async () => {
         })
     `,
   );
-  await page.click(".who");
+  await profiles(page);
   await page.click("#report");
   await page.sleep(200);
   await shot(page, "390-report");
@@ -918,7 +998,7 @@ await step("layout: no sideways scrolling, targets large enough, labels apart", 
     await page.click("#surf");
     await check("surf");
     await page.click("#back");
-    await page.click(".who");
+    await profiles(page);
     await check("profiles");
     await page.click("#back");
     await island(page, "s9", { fresh: false });
@@ -983,7 +1063,6 @@ await step("no dead end: from every screen the visible exit, Escape and the back
     ],
     boss: [{ st: stars(["s2"]) }, (page) => island(page, "s2", { fresh: false, choice: "#boss" })],
     chest: [{ st: stars(["s1", "s2", "s3", "s4"]) }, click("#go")],
-    worlds: [{}, click("#worlds")],
     "last island": [cleared, (page) => island(page, "fin", { fresh: false, choice: "none" })],
   };
   const ways = {
@@ -1136,11 +1215,11 @@ await step("focus alone moves nothing; the compact layout needs an open on-scree
   const long = longest(1),
     screens = {
       welcome: [null, async () => {}],
-      profiles: [seed(), (page) => page.click(".who")],
+      profiles: [seed(), (page) => profiles(page)],
       rename: [
         seed(),
         async (page) => {
-          await page.click(".who");
+          await profiles(page);
           await page.click(".rename");
         },
       ],
@@ -1320,7 +1399,7 @@ await step("keyboard only: a whole round in both subjects, from the map and back
   ])
     for (const id of ids) {
       const page = await open(flat, { size: [1280, 800], state: seed({ st: stars(["s1", "s2", "m1", "m2"]) }) });
-      if (subject === "ma") await page.click('.subject[aria-pressed="false"]');
+      if (subject === "ma") await toWorld(page, "ma-w1");
       await page.ev("document.activeElement.blur()");
       for (
         let i = 0;
@@ -1979,7 +2058,7 @@ await step("3D map: clean from 260 px width up, also after a resize", async () =
   await page.until(`document.body.dataset.stage === "ready"`, 60000);
   const trouble = [];
   for (const subject of [0, 1]) {
-    await page.ev(`document.querySelectorAll(".subject")[${subject}].click()`);
+    await toWorld(page, ["en-w1", "ma-w1"][subject]);
     for (const level of [0, 1, 2]) {
       await page.ev(`document.querySelector('.level[data-level="${level}"]').click()`);
       for (const [w, h] of [
@@ -2085,7 +2164,7 @@ await step("3D surfing: inside a level Kroko never leaves his board", async () =
   await playRound(page, { stop: (list) => list.length === 5 });
   await check("finale");
   await fresh();
-  await page.ev(`[...document.querySelectorAll(".subject")].at(-1).click()`);
+  await toWorld(page, "ma-w1");
   await page.sleep(1600);
   await check("map of the other subject");
   await island(page, "m1", { fresh: false, choice: "#boss" });

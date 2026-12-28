@@ -73,7 +73,7 @@ const SAIL = async () => {
   const taken = () =>
     [
       ...document.querySelectorAll(
-        ".island.lit, .hud-items, .brand, .arrow, .level, .bay-name, .subject, .world-pick, .deck .btn, .deck .round, .bubble.on:not(.faded):not(.nowhere)",
+        ".island.lit, .hud-items, .brand, .arrow, .level, .bay-name, .place-btn, .deck .btn, .deck .round, .bubble.on:not(.faded):not(.nowhere)",
       ),
     ]
       .map(box)
@@ -134,7 +134,7 @@ for (const [w, h] of SIZES)
         await page.ev(
           `
             (() => {
-              const s = document.querySelector('[data-subject="${subject}"]');
+              const s = document.querySelector('.world-row[data-world="${subject}-w1"]');
               if (s.getAttribute("aria-pressed") !== "true") s.click();
             })()
           `,

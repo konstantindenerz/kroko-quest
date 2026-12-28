@@ -1,7 +1,8 @@
 /** The map: one bay with four islands, plus the finale in the last one. Nothing is locked. */
 import { calm, h } from "../dom.js";
 import { icon } from "../icons.js";
-import { app, go, save, today, useSubject } from "../app.js";
+import { app, go, save, today, useSubject, useWorld } from "../app.js";
+import { popups } from "../popup.js";
 import { rescueBubble } from "../rescue-bubble.js";
 import { bubble, button, hud, round, starRow, storageNotice, withIcon } from "../parts.js";
 import { sound } from "../sound.js";
@@ -44,30 +45,62 @@ const short = (name) => name.split(":")[0];
 
 let opened = false;
 
-function subjectSwitch() {
-  return h(
-    "nav",
-    { class: "switch", "aria-label": T.subjects },
-    app.cat.subjects.map((s) =>
+/** Subject and world in one line; the menu lists the worlds below their subject. */
+function placePicker(menu) {
+  const { world, cat } = app;
+  const subject = cat.subjects.find((s) => s.id === world.subj);
+  const choose = (w) => {
+    if (w === world) return menu.close();
+    menu.close(false);
+    if (w.subj !== app.subj) useSubject(w.subj);
+    if (w !== app.world) useWorld(w);
+    save();
+    sound.tap();
+    go("map", { focus: "#place" });
+  };
+  const row = (w) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: "world-row",
+        data: { world: w.id },
+        "aria-pressed": String(w === world),
+        "aria-label": T.worldOf(w.no, w.name),
+        onclick: () => choose(w),
+      },
+      h("b", null, h("span", { class: "world-word" }, T.worldWord), String(w.no)),
+      h("span", { class: "world-name" }, w.name),
+      w === world ? h("span", { class: "world-check", html: icon("check") }) : null,
+    );
+  const open = h(
+    "button",
+    {
+      type: "button",
+      class: "place-btn",
+      id: "place",
+      "aria-label": T.pickPlace(subject.name, world.no),
+      "aria-controls": "place-panel",
+    },
+    h("b", null, subject.name),
+    h("span", { class: "place-dot", "aria-hidden": "true" }, "·"),
+    h("span", null, T.world(world.no)),
+    h("span", { class: "place-fold", html: icon("unfold") }),
+  );
+  const panel = h(
+    "div",
+    { class: "place-panel", id: "place-panel" },
+    cat.subjects.map((s) =>
       h(
-        "button",
-        {
-          type: "button",
-          class: "subject",
-          data: { subject: s.id },
-          "aria-pressed": String(s.id === app.subj),
-          onclick: () => {
-            if (s.id === app.subj) return;
-            useSubject(s.id);
-            save();
-            sound.tap();
-            go("map", { focus: `[data-subject="${s.id}"]` });
-          },
-        },
-        h("span", null, s.name),
+        "div",
+        { class: "place-group", role: "group", "aria-label": s.name },
+        h("p", { "aria-hidden": "true" }, s.name),
+        h("div", { class: "place-worlds" }, s.worlds.map(row)),
       ),
     ),
   );
+  menu.add(open, panel);
+  return h("nav", { class: "place" }, open, panel);
 }
 
 function islandSign(st, target) {
@@ -232,28 +265,13 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
 
   const mixState = mixDone ? T.mixDone : due ? T.mixDue(due) : T.mixNew;
   const signs = places.map((st) => islandSign(st, target));
+  const menu = popups(root);
   const top = h(
     "div",
     { class: "top" },
-    hud({ flicker: opening || !opened }),
+    hud({ flicker: opening || !opened, menu }),
+    placePicker(menu),
     bayPicker(world, state),
-    h(
-      "div",
-      { class: "top-row" },
-      subjectSwitch(),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "chip world-pick",
-          id: "worlds",
-          onclick: () => go("worlds"),
-          "aria-label": T.changeWorld(world.no, world.name),
-        },
-        h("span", { html: icon("world") }),
-        h("span", null, T.world(world.no)),
-      ),
-    ),
   );
   const surfButton = round("board", T.surfLabel(surfState(p)), () => go("surf"), {
     id: "surf",
@@ -319,7 +337,7 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
   /* Swipe over the water, arrow keys */
   let from = null;
   const down = (e) => {
-    from = e.target.closest(".deck, .top") ? null : { x: e.clientX, y: e.clientY };
+    from = e.target.closest(".deck, .top, .scrim") ? null : { x: e.clientX, y: e.clientY };
   };
   const up = (e) => {
     if (!from) return;
@@ -342,6 +360,7 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
   };
   const keys = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+    if (menu.key(e)) return;
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (step) {

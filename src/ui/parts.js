@@ -51,7 +51,9 @@ function soundButton() {
     },
   });
   const draw = () => {
-    btn.innerHTML = icon(app.p.mute ? "mute" : "sound");
+    btn.innerHTML = `${icon(app.p.mute ? "mute" : "sound")}<span class="menu-word" aria-hidden="true">${
+      app.p.mute ? T.soundOff : T.soundOn
+    }</span>`;
     btn.setAttribute("aria-pressed", String(!app.p.mute));
   };
   draw();
@@ -73,14 +75,47 @@ function countUp(el, from, to) {
   setTimeout(step, 700);
 }
 
-/** Head-up display: lettering or a way back on the left, stars, sound and profile as one group on the right. */
-export function hud({ back = null, flicker = false, extra = null } = {}) {
+/**
+ * Head-up display: lettering or a way back on the left, stars, sound and profile as one group on the right.
+ * menu: narrow windows keep sound, full screen and profile behind one button; the popups of the screen open it.
+ */
+export function hud({ back = null, flicker = false, extra = null, menu = null } = {}) {
   const { p, cat } = app;
   const stars = subjectStars(cat, p, app.subj);
   const gained = shown.p === p.name && shown.subj === app.subj ? stars - shown.stars : 0;
   Object.assign(shown, { p: p.name, subj: app.subj, stars });
   const total = h("span", { class: "total-no" }, String(stars));
   if (gained > 0 && !calm()) countUp(total, stars - gained, stars);
+  const more = [
+    soundButton(),
+    fullscreenButton(),
+    h(
+      "button",
+      {
+        type: "button",
+        class: "chip who",
+        id: "who",
+        onclick: () => go("profiles"),
+        "aria-label": T.profileOf(p.name),
+      },
+      h("span", { html: icon("user") }),
+      h("span", { class: "who-name" }, p.name),
+    ),
+  ];
+  let rest = more;
+  if (menu) {
+    const panel = h("div", { class: "me-panel", id: "me-panel" }, more);
+    const open = h("button", {
+      type: "button",
+      class: "me",
+      id: "me",
+      "aria-label": T.me,
+      "aria-controls": "me-panel",
+      html: icon("user"),
+    });
+    menu.add(open, panel);
+    rest = [open, panel];
+  }
   return h(
     "header",
     { class: "hud" },
@@ -95,20 +130,7 @@ export function hud({ back = null, flicker = false, extra = null } = {}) {
         h("span", { html: icon("star") }),
         total,
       ),
-      soundButton(),
-      fullscreenButton(),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "chip who",
-          id: "who",
-          onclick: () => go("profiles"),
-          "aria-label": T.profileOf(p.name),
-        },
-        h("span", { html: icon("user") }),
-        h("span", { class: "who-name" }, p.name),
-      ),
+      rest,
     ),
   );
 }

@@ -16,7 +16,6 @@ import { solutionText } from "./core/maths.js";
 import { finishExam, finishRound } from "./ui/screens/result.js";
 import { run, surf } from "./ui/screens/surf.js";
 import { welcome } from "./ui/screens/welcome.js";
-import { worlds } from "./ui/screens/worlds.js";
 import { gear } from "./ui/screens/gear.js";
 import { watchFullscreen } from "./ui/fullscreen.js";
 import { boardGap, loadWorld, world } from "./ui/world.js";
@@ -24,7 +23,6 @@ import { boardGap, loadWorld, world } from "./ui/world.js";
 for (const [name, render] of Object.entries({
   welcome,
   map,
-  worlds,
   profiles,
   play,
   chest,

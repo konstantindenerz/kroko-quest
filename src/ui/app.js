@@ -135,7 +135,7 @@ const pushPlace = () => {
 function slideOut() {
   if (calm()) return;
   document.querySelector("#ghost")?.remove();
-  const parts = [...document.querySelectorAll("#app .hud, #app .bay, #app .top-row, #app .deck")];
+  const parts = [...document.querySelectorAll("#app .hud, #app .bay, #app .place, #app .deck")];
   if (!parts.length) return;
   const ghost = h(
     "div",

@@ -212,7 +212,7 @@ if (Number(part) === 0) {
   );
   for (const [id, subj, level, world] of places) {
     await map({ world: { [subj]: world } });
-    await click(`[data-subject="${subj}"]`);
+    await click(`.world-row[data-world="${world}"]`);
     await click(`.level[data-level="${level}"]`);
     await click(`.island[data-id="${id}"]`);
     if (await page.ev(`!!document.querySelector("#text")`)) await measure("writing", { allowed: true, id });
@@ -225,9 +225,9 @@ if (Number(part) === 0) {
     "result of the maths test": ["mfin", "finishExam"],
   };
   for (const [what, [id, run]] of Object.entries(results)) {
-    const [, subj, level] = places.find((x) => x[0] === id);
+    const [, , level, world] = places.find((x) => x[0] === id);
     await map({});
-    await click(`[data-subject="${subj}"]`);
+    await click(`.world-row[data-world="${world}"]`);
     await click(`.level[data-level="${level}"]`);
     await click(`.island[data-id="${id}"]`);
     await page.ev(`document.querySelector("#normal")?.click()`);
