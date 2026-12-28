@@ -1,0 +1,57 @@
+/* Low quality level of the stage (Raspberry Pi 4): nothing in the page may repaint while the camera flies. */
+body[data-tier="low"] {
+  --glow: 0.5;
+}
+body[data-tier="low"] #ghost {
+  display: none;
+}
+body[data-tier="low"] :is(.chip, .arrow, .subject, .round-disc) .icon {
+  filter: none;
+}
+body[data-tier="low"] :is(.hud > *, .bay, .top-row, .view-map .deck, .island.lit) {
+  animation: none;
+}
+body[data-tier="low"] :is(.island, .world-sign, .bubble) {
+  transition: none;
+}
+body[data-tier="low"] .bubble {
+  will-change: transform, opacity;
+}
+body[data-tier="low"] .bubble::before {
+  animation: none;
+}
+
+/* Painting the whole map page at once can hold a frame for 100 ms: its parts follow one another. */
+@keyframes appear {
+  from {
+    clip-path: inset(50%);
+  }
+}
+body[data-tier="low"] .view-map :is(.bay, .top-row, .deck) {
+  animation: appear 1ms 120ms both;
+}
+body[data-tier="low"] .view-map .top-row {
+  animation-delay: 220ms;
+}
+body[data-tier="low"] .view-map .deck {
+  animation-delay: 320ms;
+}
+
+/* The game runs slower in a window, so the button gets a label until it is used. */
+.fullscreen-word {
+  display: none;
+}
+body[data-tier="low"][data-fullscreen="off"] .view:not(.view-play) .fullscreen:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: auto;
+  padding-inline: 0.8rem;
+  border-radius: 12px;
+  background: var(--act);
+  color: var(--act-ink);
+  text-shadow: none;
+}
+body[data-tier="low"][data-fullscreen="off"] .view:not(.view-play) .fullscreen-word {
+  display: inline;
+}

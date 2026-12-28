@@ -32,6 +32,7 @@ export const T = {
   toMap: "Zur Karte",
   map: "Karte",
   sound: "Ton",
+  fullscreen: "Vollbild",
   fullscreenOn: "Vollbild einschalten",
   fullscreenOff: "Vollbild verlassen",
   homescreenTitle: "Ohne Browser-Leisten spielen",

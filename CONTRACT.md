@@ -46,7 +46,7 @@ Saved games refer to the ids of worlds, islands and tasks, so these never change
 One canvas behind the whole interface. Rectangles and points are CSS pixels of the window.
 
 ```js
-const stage = await createStage(canvas, { reducedMotion, baseUrl, islands, first, model }); // null without WebGL 2
+const stage = await createStage(canvas, { reducedMotion, baseUrl, islands, first, quality }); // null without WebGL 2
 
 // Places. The promise resolves when the camera has arrived; a new call cancels the running one.
 stage.showMap({ subject, bay, theme, islands: [{ id, stars, gold }], current, finale, inset, onAnchors })
@@ -74,6 +74,8 @@ stage.onHead = ({ x, y, height, still }) => {}        // where the speech bubble
 ```
 
 Kroko surfs all the time inside a level and stands on land only for chests, celebrations and the changing room. `canvas.dataset.kroko` says `surf` or `land`.
+
+`src/stage/quality.js` picks one of the levels high, medium and low from the graphics chip and the measured frame rate; `quality` fixes it. The low level is for a Raspberry Pi 4: `src/stage/cheap*.js` redraws the scene with cheap materials. A new mesh gets them only if its material comes from `core.material` or `core.props`, and one added after the start needs `core.dress()`. `document.body.dataset.tier` and `stage.stats().tier` name the level.
 
 ## Saved games
 

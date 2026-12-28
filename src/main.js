@@ -1,6 +1,7 @@
 /** Entry point: builds the catalog, loads the saved state and shows the first screen. The 3D world follows later. */
 import "./ui/theme.css";
 import "./ui/styles.css";
+import "./ui/low.css";
 import { subjects, extras } from "./content/index.js";
 import { buildCatalog } from "./core/catalog.js";
 import { app, boot, go, register, watchExit, watchOtherTabs } from "./ui/app.js";

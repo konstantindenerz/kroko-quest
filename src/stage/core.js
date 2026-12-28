@@ -20,8 +20,10 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer.js";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration.js";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color.js";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector.js";
+import { Viewport } from "@babylonjs/core/Maths/math.viewport.js";
 import { LOOKS, DEFAULT_LOOK, NEON, rgb } from "./palette.js";
 import { skyShader, waterShader, fxShader, sparkShader, MAX_LIGHTS, RINGS } from "./shaders.js";
+import { bufferSize, createGovernor, firstLevel, LAST, LEVELS, LOW, PACE } from "./quality.js";
 
 const vec = (x, y, z) => new Vector3(x, y, z);
 const col = (h) => Color3.FromArray(typeof h === "string" ? rgb(h) : h);
@@ -32,16 +34,12 @@ export const ease = (t) => {
   return t * t * (3 - 2 * t);
 };
 
-// Quality ladder, best first. Each step drops the most expensive thing that is left.
-const QUALITY = [
-  { dpr: 2, glow: 0.5, lights: 12, sparks: 1, beams: true, occlude: true, bloom: true },
-  { dpr: 1.6, glow: 0.4, lights: 10, sparks: 0.8, beams: true, occlude: true },
-  { dpr: 1.3, glow: 0.3, lights: 7, sparks: 0.6, beams: true, occlude: false },
-  { dpr: 1, glow: 0.25, lights: 5, sparks: 0.4, beams: false, occlude: false },
-  { dpr: 0.8, glow: 0, lights: 3, sparks: 0.25, beams: false, occlude: false },
-];
-
-export function createCore(canvas, { reducedMotion = false, look, quality } = {}) {
+// createCheap: from cheap.js, given when a device starts on the low level
+export function createCore(canvas, { reducedMotion = false, look, quality, chip = "", createCheap = null } = {}) {
+  const cores = globalThis.navigator?.hardwareConcurrency;
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  const start = clamp(quality ?? firstLevel({ chip, cores, coarse }), 0, LAST);
+  const bornLow = start >= LOW && !!createCheap;
   // The live look: colours as rgb arrays, so that it can fade from one mood to another while the scene runs
   const COLORS = ["sunGlow", "waterDeep", "waterNear", "waterTint", "haze", "hemiSky", "hemiGround", "key", "rim"],
     NUMBERS = ["stars", "sunScale", "sunPower", "hemi", "keyPower", "rimPower"];
@@ -55,8 +53,9 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
   const palette = live(LOOKS[look] || LOOKS[DEFAULT_LOOK]);
   const engine = new Engine(
     canvas,
-    true,
+    !bornLow,
     {
+      alpha: !bornLow,
       stencil: false,
       powerPreference: "high-performance",
       audioEngine: false,
@@ -100,8 +99,9 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     W: 1,
     H: 1,
     aspect: 1,
-    level: 0,
-    q: QUALITY[0],
+    level: start,
+    q: LEVELS[start],
+    view: { x: 0, y: 0, z: 1, w: 1 },
     dim: 1,
     scroll: 0,
     flow: { x: 0, z: 0 },
@@ -231,7 +231,8 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     mirror: [1, 70, 1],
     skin: [0.24, 34, 0.22],
   };
-  const mats = new Map();
+  const mats = new Map(),
+    kinds = new Map();
   core.material = (kind, { double = false, rim: edge } = {}) => {
     const id = kind + double + (edge || "");
     if (mats.has(id)) return mats.get(id);
@@ -267,24 +268,35 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
       m.backFaceCulling = false;
       m.twoSidedLighting = true;
     }
+    kinds.set(m, {
+      spec: s,
+      edge: edge && rgb(edge),
+      tone: kind === "mirror" ? rgb("#ffb02e") : null,
+      self: kind === "mirror" ? rgb("#6a3a00") : null,
+    });
     mats.set(id, m);
     return m;
   };
   // Neon tubes: every mesh owns its material so tubes can be switched one by one
   const tubes = (core.tubes = []);
-  function neonMaterial(mesh, c) {
+  function neonMaterial(mesh, c, known) {
+    if (known?.m) return known;
     const m = new StandardMaterial("neon", scene);
     m.disableLighting = true;
     m.specularColor = Color3.Black();
     m.sideOrientation = Material.CounterClockWiseSideOrientation;
     m.backFaceCulling = false;
     mesh.material = m;
-    const i = tubes.length;
-    const t = { mesh, m, c, p: -1, gain: 1, ring: false, delay: 0.25 + ((i * 0.37) % 1) * 1.7, soft: false };
+    const t = known || newTube(mesh.name, c);
+    mesh.tube = Object.assign(t, { mesh, m, p: -1 });
+    return t;
+  }
+  function newTube(name, c) {
+    const delay = 0.25 + ((tubes.length * 0.37) % 1) * 1.7;
+    const t = { mesh: null, m: null, c, rgb: [0, 0, 0], p: -1, gain: 1, ring: false, delay, soft: false };
     tubes.push(t);
-    mesh.tube = t;
     // Tubes in one of the standard colours follow the look; rewards keep their gold
-    if (!/^(chest|coin|trophy|car)/.test(mesh.name))
+    if (!/^(chest|coin|trophy|car)/.test(name))
       for (const k in NEON) if (rgb(NEON[k]).every((v, j) => Math.abs(v - c[j]) < 0.02)) t.key = k;
     if (Math.min(...c) > 0.99) t.key = "second"; // emblem of the world
     if (t.key) t.c = palette.hue[t.key];
@@ -312,7 +324,11 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
       if (Math.abs(p - t.p) < 0.004) continue;
       t.p = p;
       const k = Math.min(1.25, p);
-      t.m.emissiveColor.set(...t.c.map((c) => clamp(mix(0.1 + c * 0.12, mix(c, 1, 0.1), k))));
+      for (let i = 0; i < 3; i++) {
+        const c = t.c[i];
+        t.rgb[i] = clamp(mix(0.1 + c * 0.12, mix(c, 1, 0.1), k));
+      }
+      if (t.m) t.m.emissiveColor.set(...t.rgb);
     }
   }
   core.bootT = 0;
@@ -455,6 +471,7 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
       m.setColor3("uB1", col(palette.hue.main));
       m.setColor3("uB2", col(palette.hue.second));
     }
+    cheap?.water.look();
     scene.fogColor = col(palette.haze);
     core.resetLights();
     for (const t of tubes) {
@@ -463,7 +480,8 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     }
   }
   // Colours are changed in place: everything that points at them follows
-  let fade = null;
+  let fade = null,
+    cheap = null;
   const blend = (a, b, t) => {
     const v = (o, x, y) => {
       for (let i = 0; i < 3; i++) o[i] = mix(x[i], y[i], t);
@@ -606,6 +624,24 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
       ringColors.set(r.c, i * 3);
     });
     const t = reducedMotion ? 3 : core.time;
+    if (core.q.cheap && cheap) {
+      shallowSpots.fill(0);
+      core.shallows.slice(0, 5).forEach((o, i) => shallowSpots.set([o.x, o.z, o.r, o.p ?? 1], i * 4));
+      const b = core.boat;
+      cheap.update({
+        t,
+        n,
+        ld: lightPositions,
+        lc: lightColors,
+        rp: ringPositions,
+        rc: ringColors,
+        sh: shallowSpots,
+        boat: { x: b.x, y: b.z, z: b.dx, w: b.dz },
+        wake: b.wake,
+        scroll: { x: core.flow.x, y: core.flow.z - core.scroll },
+      });
+      return;
+    }
     for (const m of [sky, water]) {
       m.setVector3("uEye", cam.position);
       m.setVector3("uSun", s.dir);
@@ -753,7 +789,7 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     sparkEnd = 0;
   // drag 0..1 scales air resistance, delay in seconds
   core.spark = (x, y, z, vx, vy, vz, c, life, size, grav = 0, drag = 0, delay = 0) => {
-    const i = si2++ % MAX;
+    const i = si2++ % (core.q.maxSparks || MAX);
     for (let k = 0; k < 4; k++) {
       sparks.p.set([x, y, z], i * 12 + k * 3);
       sparks.n.set([vx, vy, vz], i * 12 + k * 3);
@@ -772,9 +808,10 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     if (!sparkMesh.isVisible) return;
     if (sparkDirty) {
       // only the new ones travel to the graphics card
-      const n = Math.min(MAX, si2 - sent),
-        a = sent % MAX,
-        parts = a + n > MAX ? [[0, MAX]] : [[a, n]];
+      const all = core.q.maxSparks || MAX,
+        n = Math.min(all, si2 - sent),
+        a = sent % all,
+        parts = a + n > all ? [[0, all]] : [[a, n]];
       sent = si2;
       sparkDirty = false;
       for (const [k, d, w] of [
@@ -805,15 +842,15 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
         cap: 0,
         data: null,
         dirty: false,
-        meshes: parts.map((p) => {
-          const m = mesh(id, p);
-          m.isVisible = false;
-          m.receiveShadows = false;
-          if (p.mat === "neon") neonMaterial(m, p.color).ring = !!p.ring;
-          else m.material = core.material(p.mat, { double: p.double });
-          return m;
-        }),
+        parts,
+        fine: null,
+        cheap: null,
+        meshes: null,
+        tubes: parts
+          .filter((p) => p.mat === "neon")
+          .map((p) => Object.assign(newTube(id, p.color), { ring: !!p.ring })),
       };
+      dressBatch(b);
       batches.set(id, b);
       return b;
     };
@@ -822,9 +859,61 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
       return { id: name + "." + k, pivot: v.pivot, kind: v.kind, axis: v.axis };
     });
   };
+  // Each template has one mesh per material, or merged ones on the low level; both sets are built when first needed.
+  // b.list has one entry per neon part even where only the merged mesh exists.
+  function dressBatch(b) {
+    const low = !!(core.q.cheap && cheap),
+      town = b.name === "skyline";
+    let k = 0;
+    const part = (p) => {
+      const m = mesh(b.name, p);
+      m.isVisible = false;
+      m.receiveShadows = false;
+      if (p.mat === "neon") m.tube = b.tubes[k++];
+      else m.material = core.material(p.mat, { double: p.double });
+      return m;
+    };
+    // The windows of the town are switched on house by house, so they stay separate meshes
+    if (town)
+      b.windows ||= b.parts
+        .filter((p) => p.mat === "neon")
+        .map((p, i) =>
+          Object.assign(part({ ...p, colors: p.colors.map((v, j) => (j % 4 === 3 ? -1 : v)) }), {
+            tubes: [b.tubes[i]],
+            tubeRgb: new Float32Array(3),
+          }),
+        );
+    for (const m of b.meshes || []) m.isVisible = false;
+    if (low) {
+      b.cheap ||= town
+        ? [
+            ...cheap.props.batch(
+              b.name,
+              b.parts.filter((p) => p.mat !== "neon"),
+              [],
+              false,
+            ),
+            ...b.windows,
+          ]
+        : cheap.props.batch(b.name, b.parts, b.tubes);
+      b.meshes = b.cheap;
+      for (const m of b.windows || []) m.material = cheap.props.solid;
+    } else {
+      b.fine ||= [...b.parts.filter((p) => !town || p.mat !== "neon").map(part), ...(b.windows || [])];
+      b.meshes = b.fine;
+      for (const m of b.fine)
+        if (m.tube) {
+          if (m.tube.m) m.material = m.tube.m;
+          else neonMaterial(m, m.tube.c, m.tube);
+        }
+    }
+    b.list = b.fine || b.windows || b.tubes.map((tube) => ({ name: b.name, tube }));
+    if (b.cap) for (const m of b.meshes) m.thinInstanceSetBuffer("matrix", b.data, 16, false);
+    b.dirty = true;
+  }
   const slot = (b, i) => {
     if (i >= b.cap) {
-      const cap = Math.max(4, b.cap * 2, i + 1),
+      const cap = Math.max(core.q.cheap ? 16 : 4, b.cap * 2, i + 1),
         d = new Float32Array(cap * 16);
       if (b.data) d.set(b.data);
       b.data = d;
@@ -843,7 +932,7 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
   const GEARS = { pinion: -12 / 7 }; // a small wheel of 7 teeth driven by one of 12
   const props = (core.props = {
     has: (n) => batches.has(n),
-    meshes: (n) => batches.get(n).meshes,
+    meshes: (n) => batches.get(n).list,
     clear() {
       for (const b of batches.values()) {
         b.n = 0;
@@ -912,62 +1001,110 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
   });
 
   // size and quality
-  let drop = null,
-    locked = false,
-    slow = 0,
-    frames = 0,
+  const governor = createGovernor(start);
+  let frames = 0,
     spent = 0,
-    settle = 2.5;
+    size = null,
+    share = 1,
+    dressedOnce = false;
   core.fps = 60;
+  const dressed = new Map(); // mesh -> its original material
   function applyScale() {
-    const d = Math.min(globalThis.devicePixelRatio || 1, core.q.dpr);
-    engine.setHardwareScalingLevel(1 / d);
+    const b = bufferSize(core.level, core.W, core.H, globalThis.devicePixelRatio || 1);
+    size = b;
+    engine.setHardwareScalingLevel(1 / b.scale);
     engine.resize();
+    share = 0;
+    core.hurry("");
   }
-  core.setQuality = (l) => {
-    core.level = clamp(l, 0, QUALITY.length - 1);
-    core.q = QUALITY[core.level];
+  // Fewer pixels for fast movement ("ride", "fly" or ""). Reallocating the buffer would cause a visible pause, so only its
+  // upper left part is drawn and CSS stretches it over the window.
+  core.hurry = (kind) => {
+    const k = kind ? size[kind] : 1;
+    if (k === share) return;
+    share = k;
+    const W = engine.getRenderWidth(),
+      H = engine.getRenderHeight(),
+      w = Math.round(W * k),
+      h = Math.round(H * k);
+    cam.viewport = new Viewport(0, 1 - h / H, w / W, h / H);
+    canvas.style.transformOrigin = "0 0";
+    canvas.style.transform = k < 1 ? `scale(${W / w}, ${H / h})` : "";
+    core.view = { x: 0, y: H - h, z: 1 / w, w: 1 / h };
+  };
+  /** Swaps the materials of single meshes (Kroko, the posts of the board). */
+  core.dress = () => {
+    const low = !!(core.q.cheap && cheap);
+    if (!low && !dressed.size) return;
+    for (const m of scene.meshes) {
+      if (m.tubes) continue;
+      const now = m.material,
+        kind = m.tube && now === m.tube.m ? {} : kinds.get(now);
+      if (low && kind) {
+        dressed.set(m, now);
+        cheap.props.dress(m, { ...kind, clear: m.hasVertexAlpha });
+      } else if (!low && dressed.has(m)) {
+        m.material = dressed.get(m);
+        m.late = 0;
+        dressed.delete(m);
+      }
+    }
+  };
+  function setLevel(l) {
+    const was = core.q.cheap && cheap;
+    core.level = clamp(l, 0, LAST);
+    core.q = LEVELS[core.level];
+    governor.set(core.level);
+    const low = !!core.q.cheap;
+    document.body.dataset.tier = core.q.tier;
+    if (low && !cheap && createCheap) {
+      cheap = core.cheap = createCheap(core, plain);
+      cheap.water.look();
+    }
+    if (low !== !!was || !dressedOnce) {
+      dressedOnce = true;
+      cheap?.on(low);
+      skyMesh.isVisible = waterMesh.isVisible = !low;
+      for (const b of batches.values()) dressBatch(b);
+      core.dress();
+    }
+    for (const s of sparkMesh.subMeshes) s.indexCount = (core.q.maxSparks || MAX) * 6;
     applyScale();
     makeGlow();
     makeBloom();
-    settle = 2;
-    slow = 0;
+  }
+  core.setQuality = async (l) => {
+    if (clamp(l, 0, LAST) >= LOW && !createCheap) {
+      ({ createCheap } = await import("./cheap.js"));
+      if (scene.isDisposed) return;
+    }
+    setLevel(l);
   };
   core.resize = () => {
-    const w = canvas.clientWidth || 1,
-      h = canvas.clientHeight || 1;
+    const w = canvas.clientWidth || 1;
+    const h = canvas.clientHeight || 1;
+    const changed = w !== core.W || h !== core.H;
     core.W = w;
     core.H = h;
     core.aspect = w / h;
-    applyScale();
+    // A window is slower than full screen on the small chip, so a new size gets another chance
+    if (changed && quality == null && start === LOW && core.level > LOW) setLevel(LOW);
+    else applyScale();
   };
+  core.pace = (calm, typing) => (core.q.cheap && typing ? PACE.typing : calm || core.q.cheap ? PACE.half : PACE.full);
   core.watchFps = (dt) => {
     frames++;
     spent += dt;
     if (spent < 1) return;
     core.fps = frames / spent;
     frames = spent = 0;
-    if (settle > 0) {
-      settle -= 1;
-      return;
-    }
-    if (quality != null || locked) return;
-    slow = core.fps < 47 ? slow + 1 : 0;
-    if (slow < 2) return;
-    // A browser that is held at 30 fps (battery saver) gains nothing from lower quality: go back and stop trying
-    if (drop && core.fps > 27 && core.fps < 32 && core.fps < drop.fps * 1.08) {
-      locked = true;
-      core.setQuality(drop.level);
-      return;
-    }
-    if (core.level < QUALITY.length - 1) {
-      drop = drop && core.fps < drop.fps * 1.08 ? drop : { level: core.level, fps: core.fps };
-      core.setQuality(core.level + (core.fps < 25 ? 2 : 1));
-    }
+    if (quality != null) return;
+    const l = governor.sample(core.fps);
+    if (l !== core.level) core.setQuality(l);
   };
   core.skipFpsWindow = () => {
     frames = spent = 0;
-    settle = Math.max(settle, 1);
+    governor.pause();
   };
 
   core.render = (dt) => {
@@ -993,12 +1130,40 @@ export function createCore(canvas, { reducedMotion = false, look, quality } = {}
     core.drawCalls = dc ? dc.current - before : 0;
   };
   core.ready = () => {
-    const nav = globalThis.navigator || {};
     core.resize();
-    core.setQuality(
-      quality ?? ((nav.hardwareConcurrency || 8) <= 4 ? 2 : matchMedia("(pointer: coarse)").matches ? 1 : 0),
-    );
+    setLevel(start);
   };
+  /** Draws everything once, so that no shader is compiled in the middle of a flight. */
+  core.warm = async () => {
+    if (!core.q.cheap || !cheap) return;
+    const batchesOn = [...batches.values()],
+      seen = scene.meshes.map((m) => [m, m.isVisible, m.isEnabled(false)]);
+    for (const b of batchesOn) if (!b.cap) slot(b, 0);
+    core.aim();
+    updateTubes();
+    updateWater();
+    for (const [m] of seen) {
+      m.setEnabled(true);
+      m.isVisible = m !== skyMesh && m !== waterMesh;
+      if (m.tubes) m.thinInstanceCount = 1;
+    }
+    for (let i = 0; i < 60; i++) {
+      scene.render(false);
+      if (scene.meshes.every((m) => !m.isVisible || m.material?.isReady?.(m, !!m.hasThinInstances))) break;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    scene.render(false);
+    for (const [m, v, e] of seen) {
+      m.isVisible = v;
+      m.setEnabled(e);
+    }
+    for (const b of batchesOn) b.dirty = true;
+    cheap.props.freeze(true);
+  };
+  if (bornLow) {
+    cheap = core.cheap = createCheap(core, plain);
+    cheap.water.look();
+  }
   core.dispose = () => {
     glow && glow.dispose();
     scene.dispose();

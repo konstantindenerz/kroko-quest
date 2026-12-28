@@ -1273,6 +1273,34 @@ await step("3D surf: without its code the ride is drawn in 2D", async () => {
   await page.close();
 });
 
+await step("3D surf: the growing score stays in the picture and off the lives", async () => {
+  for (const size of [
+    [390, 844],
+    [844, 390],
+    [1280, 720],
+  ]) {
+    const page = await open(deep, { size, state: seed({ rw: { games: 2 } }), reduced: false });
+    await page.until(`document.body.dataset.stage === "ready"`, 60000);
+    await page.click("#surf");
+    await page.click("#start");
+    const box = (q) => page.ev(`document.querySelector("${q}").getBoundingClientRect().toJSON()`);
+    for (const points of ["2393", "48888"]) {
+      await page.ev(`(() => {
+        const el = document.querySelector(".run-score");
+        el.textContent = "${points}";
+        el.classList.add("bump");
+        const [a] = el.getAnimations();
+        a.pause();
+        a.currentTime = 135;
+      })()`);
+      const [score, lives, pause] = [await box(".run-score"), await box(".lives"), await box("#pause")];
+      assert.ok(score.left >= 0 && score.top >= 0, `${points} at ${size}: ${score.left}, ${score.top}`);
+      assert.ok(score.bottom + 4 <= lives.top && score.right < pause.left, `${points} at ${size} covers something`);
+    }
+    await finish(page);
+  }
+});
+
 await step("3D surf: leaving before the ride has loaded gives the play back", async () => {
   const page = await open(deep, { state: seed({ rw: { games: 2 } }), reduced: false });
   await page.until(`document.body.dataset.stage === "ready"`, 60000);

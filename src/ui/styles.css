@@ -2388,8 +2388,11 @@ form.row .field {
 }
 .run-points {
   display: grid;
+  justify-items: start;
 }
 .run-score {
+  margin-bottom: 1rem;
+  transform-origin: left top;
   font: 900 italic clamp(3.4rem, 13vw, 5.5rem)/0.9 var(--font-text);
   font-variant-numeric: tabular-nums;
   text-shadow:
@@ -2592,6 +2595,9 @@ form.row .field {
   .bump {
     animation: bump 300ms var(--spring);
   }
+  .run-score.bump {
+    animation-name: score-bump;
+  }
   .sheet {
     animation: sheet-in 260ms var(--ease) 110ms both;
   }
@@ -2684,6 +2690,12 @@ form.row .field {
 @keyframes bump {
   45% {
     transform: scale(1.35);
+  }
+}
+/* Grows less, so that it never touches the lives below */
+@keyframes score-bump {
+  45% {
+    transform: scale(1.1);
   }
 }
 @keyframes sheet-in {

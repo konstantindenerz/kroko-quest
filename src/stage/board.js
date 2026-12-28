@@ -263,7 +263,9 @@ export function createBoard(core) {
         calm = core.reducedMotion;
       if (on && !box) age = calm ? 9 : 0;
       box = on ? r : null;
-      for (const m of meshes) m.isVisible = on;
+      const low = core.q.cheap && core.cheap;
+      for (const m of meshes) m.isVisible = on && (!low || m === post);
+      if (!on) core.cheap?.sign.hide();
       if (!on) {
         feet[0].fx.a = feet[1].fx.a = 0;
         for (const g of glints) g.p = 0;
@@ -291,6 +293,20 @@ export function createBoard(core) {
       });
       core.aim();
       place(r);
+      if (low) {
+        low.sign.show(r, {
+          sun: sunOf(r),
+          tone: now,
+          mix: much,
+          shift: { x: (pointer?.x || 0) * 4, y: (pointer?.y || 0) * 3 },
+          time: calm ? 3 : core.time,
+          age,
+          run,
+          beat: calm ? 0 : beat,
+          open,
+        });
+        return;
+      }
       look.setVector3("uTone", new Vector3(...now));
       look.setVector2("uShift", { x: (pointer?.x || 0) * 4, y: (pointer?.y || 0) * 3 });
       look.setFloat("uMix", much);

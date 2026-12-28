@@ -3,6 +3,8 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 import { createCore, clamp, mix, ease } from "./core.js";
 import { loadGlb, readTemplates } from "./glb.js";
+import { loadTemplates } from "./load.js";
+import { chipOf, firstLevel, KEY_PAUSE, LOW } from "./quality.js";
 import { EXTRAS, NAMES } from "./extras.js";
 import { bounds, Kit } from "./geometry.js";
 import { createKroko } from "./kroko.js";
@@ -27,8 +29,8 @@ const BOAT_AFTER = 4000; // ms, so that the boat never competes with the start
 
 async function loadRescue(url) {
   try {
-    const [{ createRescue }, glb] = await Promise.all([import("./rescue.js"), loadGlb(url)]);
-    return { create: createRescue, models: readTemplates(glb) };
+    const [{ createRescue }, models] = await Promise.all([import("./rescue.js"), loadTemplates(url)]);
+    return { create: createRescue, models };
   } catch {
     return null;
   }
@@ -43,7 +45,7 @@ export async function createStage(
     first = "",
     look,
     quality,
-    model = "kroko",
+    model = "",
     lifeguard,
     onError,
   } = {},
@@ -53,21 +55,22 @@ export async function createStage(
     // Checked on a spare canvas so that a failure leaves the real one untouched
     const probe = document.createElement("canvas").getContext("webgl2");
     if (!probe) return null;
+    const chip = chipOf(probe);
     probe.getExtension("WEBGL_lose_context")?.loseContext();
     const at = (p) => baseUrl.replace(/\/?$/, "/") + "models/" + p;
     // Worlds with island models of their own. Those of the first world are there from the first picture on, the
     // others follow later
     const loadIslands = (id) =>
       islands.includes(id)
-        ? loadGlb(at(`islands-${id}.json`))
-            .then((g) => readTemplates(g))
-            .catch((e) => {
-              onError && onError(e);
-              return {};
-            })
+        ? loadTemplates(at(`islands-${id}.json`)).catch((e) => {
+            onError && onError(e);
+            return {};
+          })
         : null;
+    const cheap = (quality ?? firstLevel({ chip })) >= LOW ? import("./cheap.js") : null,
+      body = model || (cheap ? "kroko-lite" : "kroko");
     const [figure, world, own] = await Promise.all([
-      loadGlb(at(model + ".json")),
+      loadGlb(at(body + ".json")),
       loadGlb(at("world.json")).then((g) => readTemplates(g)),
       loadIslands(first),
     ]);
@@ -79,15 +82,17 @@ export async function createStage(
         });
     const missing = NAMES.filter((n) => !world[n]);
     if (missing.length) throw new Error(`world.json lacks ${missing.join(", ")}`);
-    core = createCore(canvas, { reducedMotion, look, quality });
+    core = createCore(canvas, { reducedMotion, look, quality, chip, createCheap: (await cheap)?.createCheap });
     if (!core) return null;
-    return build(core, canvas, figure, world, reducedMotion, loadIslands, {
+    const stage = build(core, canvas, figure, world, reducedMotion, loadIslands, {
       ids: islands,
       first,
       own,
       loadBoat: () => loadRescue(at("rescue.json")),
       lifeguard,
     });
+    await core.warm();
+    return stage;
   } catch (e) {
     onError ? onError(e) : console.info("Stage unavailable:", e && e.message);
     try {
@@ -176,9 +181,13 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
   const fetchIslands = (id) => {
     if (!id || asked.has(id)) return;
     asked.add(id);
-    loadIslands(id)?.then((all) => {
-      if (!alive) return;
-      addIslands(all);
+    // One island per frame
+    loadIslands(id)?.then(async (all) => {
+      for (const [name, t] of Object.entries(all)) {
+        if (!alive) return;
+        addIslands({ [name]: t });
+        await new Promise((r) => setTimeout(r, 30));
+      }
       if (map?.subject === id) fresh = true;
     });
   };
@@ -238,6 +247,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     lost = false,
     lastAnchors = "",
     lastHead = "",
+    headAt = 0,
     hold = 0,
     restless = 0,
     pending = [],
@@ -246,7 +256,10 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     flickAt = 9,
     intro = null,
     onLand = false,
-    titleRect = null;
+    titleRect = null,
+    keyAt = -1e4,
+    rushUntil = 0,
+    rush = "";
   const pointer = { x: 0, y: 0, sx: 0, sy: 0 },
     drive = { wait: 5, u: 0, dir: -1, o: null };
   const board = createBoard(core),
@@ -449,6 +462,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       const { speaker } = rescue;
       rescue = boat.create(core, boat.models, rescueView, { figure: lifeguard });
       rescue.speaker = speaker;
+      core.dress();
     },
     calm ? 0 : BOAT_AFTER,
   );
@@ -1014,8 +1028,11 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
         still: !cam && !trip && !pan && mode !== "surf",
       },
       k = `${h.x},${h.y},${h.still}`;
+    // Placing the speech bubble costs a layout, and it is hidden while he moves
+    if (core.q.cheap && !h.still && lastHead.endsWith("false") && core.time - headAt < 0.2) return;
     if (k !== lastHead) {
       lastHead = k;
+      headAt = core.time;
       onHead(h);
     }
   }
@@ -1405,13 +1422,21 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     if (gap < 1 / 100) return; /* 120 Hz screens render every other frame */
     // While the player reads or types nothing big moves: half the frames are enough and save the battery
     if (board.moved()) restless = Math.max(restless, 0.35);
-    const lazy = mode === "play" && restless <= 0 && !cam && !trip && !intro && !rider.act;
-    if (lazy && gap < 1 / 34) return;
+    const lazy = mode === "play" && restless <= 0 && !cam && !trip && !intro && !rider.act,
+      typing = core.q.cheap && at - keyAt < 700 && !rider.act;
+    if (gap < core.pace(lazy, typing) || (typing && at - keyAt < KEY_PAUSE && gap < 0.25)) return;
     last = at;
     restless -= gap;
-    if (gap > 0.5 || lazy) core.skipFpsWindow();
+    if (gap > 0.5 || lazy || typing) core.skipFpsWindow();
     else core.watchFps(gap);
-    step(Math.min(gap, 0.05), Math.min(gap, 1));
+    const flying = cam || trip || intro || (party.state && !party.state.hold),
+      riding = rider.act || mode === "surf";
+    if (flying || riding) {
+      rushUntil = at + 350;
+      rush = flying ? "fly" : "ride";
+    }
+    core.hurry(at < rushUntil ? rush : "");
+    step(Math.min(gap, 0.07), Math.min(gap, 1));
   }
   function step(dt, real = dt) {
     clock += real;
@@ -1511,6 +1536,9 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       pointer.x = (e.clientX / innerWidth) * 2 - 1;
       pointer.y = (e.clientY / innerHeight) * 2 - 1;
     };
+  const onKey = (e) => {
+    if (e.target.matches?.("input, textarea")) keyAt = performance.now();
+  };
   const onSize = () => {
     if (!alive || !canvas.clientWidth) return;
     const w = core.W,
@@ -1561,6 +1589,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
   document.addEventListener("visibilitychange", onVis);
   addEventListener("pointermove", onPoint, { passive: true });
   addEventListener("keydown", typed, true);
+  addEventListener("keydown", onKey, true);
   addEventListener("input", typed, true);
   addEventListener("pointerdown", tapped, true);
   const watch = new ResizeObserver(onSize);
@@ -2064,6 +2093,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     /** gear: one of the wearable parts, "mirror" for golden lenses, or null. The shades are always on. */
     setGear(name) {
       kroko.setGear(name);
+      core.dress();
       restless = Math.max(restless, 1.5);
     },
     /** Kroko beside a closed chest. celebrate("level") opens it. */
@@ -2160,6 +2190,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       document.removeEventListener("visibilitychange", onVis);
       removeEventListener("pointermove", onPoint);
       removeEventListener("keydown", typed, true);
+      removeEventListener("keydown", onKey, true);
       removeEventListener("input", typed, true);
       removeEventListener("pointerdown", tapped, true);
       watch.disconnect();
@@ -2177,6 +2208,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
         drawCalls: core.drawCalls || 0,
         triangles: Math.round(core.scene.getActiveIndices() / 3),
         quality: core.level,
+        tier: core.q.tier,
         moving: !!(cam || trip || pan),
       };
     },
