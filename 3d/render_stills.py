@@ -3,6 +3,7 @@
 #        [--out DIR] [--fast]
 #   NAME: maps, map1, map2, map3, reward, kroko, gear (default: these, the shipped stills)
 #         sheet (overview of all templates in shots/world/)
+#         icon (app icon in public/, needs rsvg-convert)
 # Safe to run again whenever a model changes: missing clips, gear or a missing kroko.glb are skipped with a note.
 import os, sys, math, json, subprocess, tempfile, random, argparse
 
@@ -540,6 +541,64 @@ def kroko_still():
     webp(out, IMG, "kroko", 245, True)
 
 
+def icon_still():
+    """The app icon: Kroko laughing in front of the striped sun."""
+    import base64
+
+    start((800, 800), 96, transparent=True)
+    if not load_kroko("open", 0.5, ("gear.shades",)):
+        return
+    sky(MOODS["sunset"], 0.35)
+    for at, color, power, size in (
+        ((-3.5, -5, 4.5), "#ffeeda", 420, 3),
+        ((4, -2.5, 2.5), "#ff5fb0", 220, 3),
+        ((-2.5, 3.5, 3.5), "#19e3d6", 620, 2),
+        ((3, 3.5, 3), "#ff8a3d", 620, 2),
+    ):
+        light(at, (0, 0, 1.74), color, power, size)
+    camera((-3.0, -7.2, 1.35), (0.04, -0.2, 1.74), 330)
+    head = base64.b64encode(open(render("icon"), "rb").read()).decode()
+    stops = lambda *c: "".join('<stop offset="%s" stop-color="%s"/>' % q for q in c)
+    down = '<linearGradient id="%s" x2="%d" y2="1">%s</linearGradient>'
+    cx, cy, r = 306, 212, 170
+    gaps = "".join(
+        '<rect y="%d" width="512" height="%d"/>' % (cy + r * a, h)
+        for a, h in ((-0.05, 6), (0.15, 9), (0.37, 12), (0.6, 15), (0.84, 18))
+    )
+
+    def svg(edge):
+        clip = '<rect x="12" y="12" width="488" height="488" rx="112"/>' if edge else '<rect width="512" height="512"/>'
+        ring = '<rect x="19" y="19" width="474" height="474" rx="105" fill="none" stroke="url(#edge)" stroke-width="14"/>'
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512"><defs>'
+            + down % ("sky", 0, stops((0, "#120f45"), (0.4, "#4b2590"), (0.75, "#c03c86"), (1, "#ff8a5c")))
+            + down % ("sun", 0, stops((0, "#fff06a"), (0.5, "#ffa03f"), (1, "#ff3f8e")))
+            + down % ("edge", 1, stops((0, "#5dfff0"), (0.5, "#1bc6ea"), (1, "#ff5fb0")))
+            + '<radialGradient id="halo"><stop offset=".6" stop-color="#ffb14a" stop-opacity=".55"/>'
+            + '<stop offset="1" stop-color="#ffb14a" stop-opacity="0"/></radialGradient>'
+            + '<filter id="line"><feMorphology in="SourceAlpha" operator="dilate" radius="5" result="d"/>'
+            + '<feFlood flood-color="#140f3c"/><feComposite in2="d" operator="in" result="o"/>'
+            + '<feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+            + '<clipPath id="clip">%s</clipPath><mask id="gaps"><rect width="512" height="512" fill="#fff"/>%s</mask></defs>'
+            % (clip, gaps)
+            + '<g clip-path="url(#clip)"><rect width="512" height="512" fill="url(#sky)"/>'
+            + '<circle cx="%d" cy="%d" r="%d" fill="url(#halo)"/>' % (cx, cy, r * 1.45)
+            + '<circle cx="%d" cy="%d" r="%d" fill="url(#sun)" mask="url(#gaps)"/>' % (cx, cy, r)
+            + '<image x="-34" y="-112" width="740" height="740" filter="url(#line)" xlink:href="data:image/png;base64,%s"/></g>'
+            % head
+            + (ring if edge else "")
+            + "</svg>"
+        )
+
+    out = args.out or os.path.join(ROOT, "public")
+    # iOS cuts the corners itself, so its picture fills the square
+    for name, size, edge in (("icon-512", 512, True), ("favicon", 96, True), ("apple-touch-icon", 180, False)):
+        src = os.path.join(TMP, name + ".svg")
+        with open(src, "w") as f:
+            f.write(svg(edge))
+        run("rsvg-convert", "-w", str(size), src, "-o", os.path.join(out, name + ".png"))
+
+
 def gear_stills():
     """One small picture per wearable part, cut out of the character model. "mirror" is the pair of shades with golden lenses."""
     import numpy as np
@@ -680,6 +739,8 @@ if "reward" in todo:
     reward_still()
 if "kroko" in todo:
     kroko_still()
+if "icon" in todo:
+    icon_still()
 if "gear" in todo:
     gear_stills()
 if "sheet" in todo:
