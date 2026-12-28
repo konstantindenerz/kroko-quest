@@ -1469,7 +1469,7 @@ def shades():
         emit("gear.shades", m, place(V), F, HW, c)
 
     for s in (1, -1):
-        P = np.array([np.stack([lx(r), yc(lx(r)), lz(r)], 1) for r in (0.02, 0.25, 0.5, 0.75, 1.0)])
+        P = np.array([np.stack([lx(r), yc(lx(r)), lz(r)], 1) for r in (0.001, 0.25, 0.5, 0.75, 1.0)])
         V, F = grid(P, False, True)
         t = (V[:, 2] - zc) / hh
         c = mix(
@@ -1499,7 +1499,7 @@ def shades():
             *mir(*band(P, np.tile(A3(1, 0, 0), (12, 1)), (0, 0, 1), np.linspace(0.020, 0.012, 12), 0.008, False), s),
             INK
         )
-        # side glass: wraps back to the temple, so the eye is covered from the side, from below and from behind
+        # side shield: wraps back to the temple and hides the eye; dark, a second pair of lenses looked like extra glasses
         u = np.linspace(0, 1, 9)
         side = spline([(hx - 0.006, yc(hx) - 0.002, 0), (EYE[0] + 0.079, -0.150, 0), (EYE[0] + 0.074, -0.062, 0)], 9)
         top, low = zc + 0.034 - 0.016 * u, zc - 0.046 + 0.022 * u**1.4 - 0.012 * np.sin(np.pi * u)
@@ -1510,14 +1510,8 @@ def shades():
             ]
         )
         V, F = grid(P)
-        t2 = (V[:, 2] - zc) / hh
-        c2 = mix(
-            mix(np.tile(lin("#ff9a3c"), (len(V), 1)), lin("#c23a8c"), sstep(t2, -0.9, -0.1)),
-            lin("#141a5a"),
-            sstep(t2, -0.35, 0.75),
-        )
         V, F = mir(V, outward(V, F, A3(0, -0.1, zc)), s)
-        put(V, F, lambda p, V=V, c2=c2: c2[[np.argmin(((V - q) ** 2).sum(1)) for q in p]], "lens")
+        put(V, F, INK)
         edge = np.concatenate(
             [
                 np.stack([side[:, 0], side[:, 1], low], 1),
