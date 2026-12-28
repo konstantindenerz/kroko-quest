@@ -513,6 +513,9 @@ export function startSurf(
 
   return {
     sim,
+    get paused() {
+      return paused;
+    },
     update(dt, real = dt) {
       warp = Math.min(1, warp + dt * 1.1);
       if (!paused && !ride.over) events(sim.tick(Math.min(real, 0.25) * warp));

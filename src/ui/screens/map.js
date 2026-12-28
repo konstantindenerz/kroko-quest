@@ -2,6 +2,7 @@
 import { calm, h } from "../dom.js";
 import { icon } from "../icons.js";
 import { app, go, save, today, useSubject } from "../app.js";
+import { rescueBubble } from "../rescue-bubble.js";
 import { bubble, button, hud, round, starRow, storageNotice, withIcon } from "../parts.js";
 import { sound } from "../sound.js";
 import { setBoard, show, cutShort, sailing } from "../world.js";
@@ -303,6 +304,7 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
     if (!gone) speakUp();
   });
   if (voyage && sailing()) cutShort(root);
+  const lifeguard = rescueBubble(root);
 
   // Kroko does not talk all the time. The greeting stays until the player chooses something, everything else as long
   // as it takes to read.
@@ -364,6 +366,7 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
   if (calm()) speakUp();
   return () => {
     gone = true;
+    lifeguard.stop();
     clearTimeout(quiet);
     if (hello && app.p === p) {
       p.days[helloKey(world)] = 1;

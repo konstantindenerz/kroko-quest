@@ -21,6 +21,7 @@ import {
 import { dueIds, nextStation } from "../../core/progress.js";
 import { openRun, resume, startMix, startStation } from "../play.js";
 import { nextStop, pips } from "../surf-progress.js";
+import { rescueBubble } from "../rescue-bubble.js";
 import { T } from "../text.de.js";
 
 /** The quickest way to a new play: what it is called, what it brings, how to get there. */
@@ -168,6 +169,9 @@ export function surf(root, { result = null } = {}) {
   return release;
 }
 
+/** Seconds before the finish at which the rescue boat comes by. It speaks where no more obstacles follow. */
+const BOAT_AT = 6;
+
 /** The run fills the screen. Without the 3D stage the same course is drawn in 2D. */
 export function run(root) {
   if (!takeGame(app.p)) return go("surf");
@@ -216,12 +220,14 @@ export function run(root) {
       if (app.view === "run") go("surf", { result });
     }, 450);
   };
-  app.exit = () => game?.stop();
+  const leave = () => (game ? game.stop() : go("surf"));
+  app.exit = leave;
   const options = {
     stage,
     onEnd: end,
     onTime: (s) => {
       time.textContent = T.secondsLeft(s);
+      if (s === BOAT_AT) lifeguard.pass();
     },
     onEvent: (e) => {
       if (e.type === "ring") {
@@ -312,6 +318,7 @@ export function run(root) {
     cheer,
     pauseCard,
   );
+  const lifeguard = rescueBubble(root);
 
   const keys = (e) => {
     const act = {
@@ -323,7 +330,7 @@ export function run(root) {
       w: jump,
       " ": jump,
       p: () => pause(!paused),
-      Escape: () => (paused ? game?.stop() : pause(true)),
+      Escape: () => (paused || !game ? leave() : pause(true)),
     }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!act || (paused && e.key === " ")) return;
     e.preventDefault();
@@ -380,5 +387,6 @@ export function run(root) {
     removeEventListener("keydown", keys);
     document.removeEventListener("visibilitychange", hidden);
     game?.dispose?.();
+    lifeguard.stop();
   };
 }

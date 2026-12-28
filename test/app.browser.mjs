@@ -169,6 +169,8 @@ await step("first start: choose a name, no preset profiles", async () => {
   assert.equal(await view(page), "map");
   await page.sleep(600);
   await shot(page, "390-map-start");
+  // The controls wait for the end of the first ride
+  await page.until(`!document.querySelector(".view-map.sailing")`);
   assert.equal(await page.ev(`document.querySelectorAll(".island").length`), 4);
   assert.ok(await page.ev("document.documentElement.scrollHeight <= innerHeight + 1"), "the map needs no scrolling");
   await page.click("#who");
@@ -1247,6 +1249,47 @@ phase = "deep";
 
 const deep = await launch({
   webgl: process.env.KROKO_WEBGL || (process.platform === "darwin" ? "metal" : "swiftshader"),
+});
+
+await step("3D surf: without its code the ride is drawn in 2D", async () => {
+  const page = await open(deep, { state: seed({ rw: { games: 2 } }), reduced: false });
+  await page.cmd("Network.setBlockedURLs", { urls: ["*surf-view*"] });
+  await page.reload();
+  await page.until(`document.body.dataset.stage === "ready"`, 60000);
+  await page.click("#surf");
+  await page.click("#start");
+  await page.until(`document.querySelector(".surf-2d")`);
+  await page.sleep(600);
+  await shot(page, "390-surf-2d-fallback");
+  await page.key("ArrowUp");
+  await page.click("#pause");
+  await page.click("#stop");
+  await page.until(`document.querySelector("#result")`);
+  assert.equal(await page.ev(`${K}.p.rw.games`), 1, "the ride counts");
+  assert.deepEqual(
+    page.errors.filter((e) => !e.includes("ERR_BLOCKED")),
+    [],
+  );
+  await page.close();
+});
+
+await step("3D surf: leaving before the ride has loaded gives the play back", async () => {
+  const page = await open(deep, { state: seed({ rw: { games: 2 } }), reduced: false });
+  await page.until(`document.body.dataset.stage === "ready"`, 60000);
+  await page.click("#surf");
+  await page.ev(`void (${K}.stage.loadSurf = () => new Promise((resolve) => (window.arrive = resolve)))`);
+  await page.click("#start");
+  assert.deepEqual(await page.ev(`[${K}.view, ${K}.p.rw.games, ${K}.p.rw.row]`), ["run", 1, 1]);
+  await page.key("Escape");
+  await page.until(`${K}.view === "surf"`);
+  assert.equal(await page.ev(`document.querySelectorAll("#stock .on").length`), 2, "the page shows it at once");
+  assert.deepEqual(await page.ev(`[${K}.p.rw.games, ${K}.p.rw.row, ${K}.p.rw.plays]`), [2, 0, 0]);
+  await page.ev("arrive()");
+  await page.sleep(300);
+  assert.notEqual(await page.ev(`${K}.stage.stats().mode`), "surf", "a late arrival starts nothing");
+  await page.reload();
+  assert.equal(await page.ev(`${K}.p.rw.games`), 2, "and it is saved");
+  await finish(page);
 });
 
 await step("3D stage: map, task, chest and surf", async () => {

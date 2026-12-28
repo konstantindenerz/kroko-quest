@@ -21,9 +21,32 @@ const rand = (a, b) => a + Math.random() * (b - a),
 const FAR = 330; // distance of the town from the map camera
 const LEVELS = [0, 3, 5, 8]; // streaks at which the island gets brighter
 
+/** Holds the place of the rescue boat until its code and model are loaded. */
+const noRescue = () => ({ speaker: null, tick() {}, reset() {}, pass: () => false });
+const BOAT_AFTER = 4000; // ms, so that the boat never competes with the start
+
+async function loadRescue(url) {
+  try {
+    const [{ createRescue }, glb] = await Promise.all([import("./rescue.js"), loadGlb(url)]);
+    return { create: createRescue, models: readTemplates(glb) };
+  } catch {
+    return null;
+  }
+}
+
 export async function createStage(
   canvas,
-  { reducedMotion = false, baseUrl = "./", islands = [], first = "", look, quality, model = "kroko", onError } = {},
+  {
+    reducedMotion = false,
+    baseUrl = "./",
+    islands = [],
+    first = "",
+    look,
+    quality,
+    model = "kroko",
+    lifeguard,
+    onError,
+  } = {},
 ) {
   let core = null;
   try {
@@ -58,7 +81,13 @@ export async function createStage(
     if (missing.length) throw new Error(`world.json lacks ${missing.join(", ")}`);
     core = createCore(canvas, { reducedMotion, look, quality });
     if (!core) return null;
-    return build(core, canvas, figure, world, reducedMotion, loadIslands, { ids: islands, first, own });
+    return build(core, canvas, figure, world, reducedMotion, loadIslands, {
+      ids: islands,
+      first,
+      own,
+      loadBoat: () => loadRescue(at("rescue.json")),
+      lifeguard,
+    });
   } catch (e) {
     onError ? onError(e) : console.info("Stage unavailable:", e && e.message);
     try {
@@ -70,7 +99,7 @@ export async function createStage(
   }
 }
 
-function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own }) {
+function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own, loadBoat, lifeguard }) {
   const { rig, props } = core,
     NEON = core.P.hue,
     sizes = {};
@@ -400,6 +429,30 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     sharks = createSharks(core, NEON);
   let boardOf = null;
 
+  const rescueView = () => ({
+    mode,
+    busy: !!(cam || trip || pan || intro),
+    layout,
+    ox: scene.ox,
+    kroko,
+    get isles() {
+      const masts = loose.filter((o) => o.b.name === "x.mast").map((o) => ({ x: o.x, z: o.z, r: o.s, top: 9 * o.s }));
+      const isles = scene.isles.map((o) => ({ x: o.x, z: o.z, r: 3.15 * o.s, top: sizes[o.name].hi[1] * o.prop.s }));
+      return isles.concat(masts);
+    },
+  });
+  let rescue = noRescue();
+  const boatTimer = setTimeout(
+    async () => {
+      const boat = await loadBoat();
+      if (!boat || !alive) return;
+      const { speaker } = rescue;
+      rescue = boat.create(core, boat.models, rescueView, { figure: lifeguard });
+      rescue.speaker = speaker;
+    },
+    calm ? 0 : BOAT_AFTER,
+  );
+
   const worlds = createWorlds(core, scene);
   let onWorlds = null,
     worldInset = {},
@@ -448,6 +501,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       )),
       names = islandOrder(map.bay || 0, theme.landmark),
       bayX = scene.ox;
+    rescue.reset();
     props.clear();
     scene.sway = [];
     drift = [];
@@ -1407,6 +1461,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       }
       moveCamera(dt);
     }
+    rescue.tick(surf?.paused ? 0 : dt);
     const keep = sway3d(dt);
     kroko.update(dt);
     board.update(dt, ease(scene.beat), pointer);
@@ -1999,6 +2054,9 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
         0.12 * k,
       ]);
     },
+    get rescue() {
+      return rescue;
+    },
     /** fn returns the beat of the music as a growing number (one per beat), or null while it is silent. */
     set clock(fn) {
       core.clock = fn;
@@ -2095,6 +2153,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     dispose() {
       if (!alive) return;
       alive = false;
+      clearTimeout(boatTimer);
       if (cam?.done) cam.done();
       release();
       cancelAnimationFrame(raf);

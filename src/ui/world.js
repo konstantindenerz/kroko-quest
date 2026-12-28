@@ -16,6 +16,7 @@ let want = null; // last scene that was asked for: { kind, o, done }
 let gear = null;
 let frame = null; // element of the board that stands in the scene
 let head = null;
+let lifeguard = null;
 let still = false;
 
 const layer = () => document.querySelector("#world");
@@ -65,6 +66,7 @@ function settle(s) {
     s.setGear(gear);
     s.onHead = (at) => head?.(at);
     s.setBoard(boardBox);
+    s.rescue.speaker = lifeguard;
     // Touching the water makes rings; the board stays dry.
     addEventListener("pointerdown", (e) => {
       if (!e.target.closest?.(".board, dialog")) s.splash(e.clientX, e.clientY);
@@ -147,7 +149,6 @@ export function cutShort(root) {
   addEventListener("pointerup", free, true);
 }
 
-/** The mini game. Returns its controls, or null without the 3D stage. */
 /** The code of the ride comes late. Where it cannot be loaded, the ride is drawn in 2D. */
 export async function loadRide() {
   try {
@@ -159,6 +160,7 @@ export async function loadRide() {
   }
 }
 
+/** The mini game. Returns its controls, or null without the 3D stage. */
 export function rideStage(options) {
   want = null;
   return stage ? stage.surf(options) : null;
@@ -189,6 +191,11 @@ export const world = {
     if (stage) stage.onHead = fn || (() => {});
     else fn?.(stillHead());
   },
+  rescue: (speaker) => {
+    lifeguard = speaker;
+    if (stage) stage.rescue.speaker = speaker;
+  },
+  rescuePass: (options) => !!stage?.rescue.pass(options),
   /** Repaints the stills after the window or the layout has changed. */
   refresh: () => {
     if (!stage && (state === "none" || still)) paint();

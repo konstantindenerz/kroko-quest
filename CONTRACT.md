@@ -18,12 +18,14 @@ Blender scripts in `3d/` write `3d/models/*.glb`; `node 3d/pack_models.mjs` pack
 | `kroko.glb` | 1.7 MB, 45,000 triangles with all gear | `build_kroko.py` |
 | `kroko-lite.glb` | 12,500 triangles without gear | `build_kroko.py` |
 | `world.glb` | 2.8 MB | `build_world.py` |
+| `rescue.glb` | 2,500 triangles for boat and figure | `build_rescue.py` |
 | `islands-<world>.glb` | 2.2 MB, 6,000 triangles per island, 9,000 per finale | `build_islands.py` |
 
 - `kroko`: armature `kroko_rig`, about 2 units tall. Gear is one mesh each (`gear.shades`, `gear.cap`, …), all visible in the file. `kroko.sleeves` is hidden under the jacket.
 - Clips `idle`, `run`, `surf`, `think` and `dance` loop; the others start and end in the first pose of `idle`. Gestures (`shaka`, `wink`, …) drive only the upper body and start and end in the first pose of `surf`.
 - `world`: one top-level node per template; the names are in `src/stage/extras.js`. Islands are about 6 units wide with free space for Kroko at the front.
 - `islands-<world>`: nodes `isle.<island id>` and `isle.<subject>-finale`. Children called `spin.*`, `swing.*` and `bob.*` move by themselves. An island without a model of its own gets one of the shared ones.
+- `rescue`: `rescue.boat`, and for each figure `rescue.<figure>` and `rescue.<figure>.hair`; bow towards +Z, waterline at y = 0.
 
 `3d/render_stills.py` renders the pictures in `public/img/` for devices without WebGL and for the gear.
 
@@ -55,6 +57,8 @@ stage.turnWorlds(id)
 stage.showChest({ figure })
 stage.celebrate("level" | "world", { figure })
 await stage.loadSurf()                                // needed once before the first ride
+stage.rescue.speaker = speaker | null                  // draws the bubble of the rescue boat: src/ui/rescue-bubble.js
+stage.rescue.pass({ side: 1 | -1 })                   // the boat comes by once during a ride
 stage.surf({ stage: 1 | 2 | 3, onScore, onTime, onEnd, onEvent })   // { move(-1 | 1), jump(), pause(), resume(), stop() }
 stage.skip()                                          // ends a flight at once
 stage.hide()
