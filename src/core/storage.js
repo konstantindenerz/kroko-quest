@@ -1,5 +1,5 @@
 /** Saved state: load, save, merge, export and import. */
-import { freshRewards } from "./rewards.js";
+import { freshRewards, mergeCounters, tidyRewards } from "./rewards.js";
 import { LOG_MAX } from "./progress.js";
 
 export const KEY = "kroko-quest-v1";
@@ -37,7 +37,7 @@ function complete(p) {
     subj: src.subj || "",
     gear: wearing(src.gear),
     mute: !!src.mute,
-    rw: { ...freshRewards(), ...part("rw"), chests: isObject(src.rw?.chests) ? { ...src.rw.chests } : {} },
+    rw: tidyRewards({ ...freshRewards(), ...part("rw"), chests: isObject(src.rw?.chests) ? { ...src.rw.chests } : {} }),
   };
 }
 
@@ -130,7 +130,7 @@ const mergeLog = (a = [], b = []) =>
     .slice(-LOG_MAX);
 
 /** Merges two states of the same profile. No progress is lost; a keeps its name and settings. */
-function mergeProfile(a, b) {
+export function mergeProfile(a, b) {
   const x = complete(a);
   const y = complete(b);
   const newerRun = (x.run?.ts || 0) >= (y.run?.ts || 0) ? x.run : y.run;
@@ -155,6 +155,8 @@ function mergeProfile(a, b) {
       best: Math.max(x.rw.best, y.rw.best),
       plays: Math.max(x.rw.plays, y.rw.plays),
       coins: Math.max(x.rw.coins, y.rw.coins),
+      ...mergeCounters(x.rw, y.rw),
+      stage: Math.max(x.rw.stage, y.rw.stage),
     },
     ...(newerRun ? { run: newerRun } : {}),
   };

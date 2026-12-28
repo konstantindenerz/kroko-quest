@@ -8,7 +8,8 @@ import { setBoard, show, cutShort, sailing } from "../world.js";
 import { openRun, resume, startMix, startStation } from "../play.js";
 import { MIX_ID } from "../../core/catalog.js";
 import { dueIds, nextStation, worldState } from "../../core/progress.js";
-import { waitingChests } from "../../core/rewards.js";
+import { playState, waitingChests } from "../../core/rewards.js";
+import { pips, surfState } from "../surf-progress.js";
 import { themeOf } from "../../core/themes.js";
 import { T } from "../text.de.js";
 import { placeLabels } from "../map-still.js";
@@ -253,6 +254,13 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
       ),
     ),
   );
+  const surfButton = round("board", T.surfLabel(surfState(p)), () => go("surf"), {
+    id: "surf",
+    caption: T.surfShort,
+    badge: p.rw.games || "",
+    cls: playState(p).resting ? "resting" : "",
+  });
+  surfButton.append(pips(p.rw.rounds));
   const deck = h(
     "div",
     { class: "deck" },
@@ -269,11 +277,7 @@ export function map(root, { opening = false, kept = false, voyage = false } = {}
           })
         : h("span", { class: "round-gap" }),
       main,
-      round("board", T.surfLabel(T.plays(p.rw.games)), () => go("surf"), {
-        id: "surf",
-        caption: T.surfShort,
-        badge: p.rw.games || "",
-      }),
+      surfButton,
     ),
   );
   const talk = bubble(kept ? T.say.kept : line);

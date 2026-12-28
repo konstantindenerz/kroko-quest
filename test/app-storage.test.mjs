@@ -7,11 +7,13 @@ import {
   freshDB,
   importInto,
   loadDB,
+  mergeProfile,
   parseImport,
   removeProfile,
   renameProfile,
   saveDB,
 } from "../src/core/storage.js";
+import { ROW_MAX, takeGame } from "../src/core/rewards.js";
 import { buildCatalog } from "../src/core/catalog.js";
 import { extras, subjects } from "../src/content/index.js";
 import { catalog } from "./app-fixture.mjs";
@@ -200,4 +202,37 @@ test("shades from an old state become the default look and nothing is lost", () 
   assert.equal(profiles.a.gear, null);
   assert.deepEqual([profiles.a.rw.games, profiles.a.rw.best], [3, 90]);
   assert.equal(profiles.b.gear, "cap");
+});
+
+test("play counters: old states stay valid, a reload keeps the pause, merging trusts the later round", () => {
+  const state = (rw) =>
+    JSON.stringify({ app: "kroko-quest", v: 1, ts: 1, cur: "a", profiles: { a: { name: "Kim", rw } } });
+  const load = (rw) => {
+    const box = store(state(rw));
+    return { box, db: loadDB(box).db };
+  };
+  const old = load({ games: 4, best: 90, chests: { x: 1 } }).db.profiles.a.rw;
+  assert.deepEqual([old.games, old.best, old.rounds, old.row, old.learned], [4, 90, 0, 0, 0]);
+  const odd = load({ games: 1, rounds: "x", row: 99 }).db.profiles.a.rw;
+  assert.deepEqual([odd.rounds, odd.row], [0, ROW_MAX]);
+
+  assert.deepEqual([old.stage, odd.stage, load({ stage: 9 }).db.profiles.a.rw.stage], [1, 1, 3]);
+
+  const { box, db } = load({ games: 5 });
+  assert.ok(takeGame(db.profiles.a) && takeGame(db.profiles.a));
+  saveDB(box, db, "");
+  const again = loadDB(box).db;
+  assert.deepEqual([takeGame(again.profiles.a), again.profiles.a.rw.games], [false, 3]);
+
+  const at = (rw) => ({ name: "Kim", rw: { games: 3, ...rw } });
+  const pick = ({ rw }) => [rw.rounds, rw.row, rw.learned];
+  const early = at({ rounds: 2, row: 0, learned: 100 }),
+    late = at({ rounds: 0, row: 2, learned: 200 });
+  assert.equal(mergeProfile(at({ stage: 3, learned: 1 }), at({ stage: 2, learned: 9 })).rw.stage, 3);
+  assert.deepEqual(pick(mergeProfile(early, late)), [0, 2, 200], "an older copy does not lift the pause");
+  assert.deepEqual(pick(mergeProfile(late, early)), [0, 2, 200]);
+  assert.deepEqual(
+    pick(mergeProfile(at({ rounds: 1, row: 2, learned: 5 }), at({ rounds: 1, row: 0, learned: 5 }))),
+    [1, 2, 5],
+  );
 });

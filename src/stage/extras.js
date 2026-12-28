@@ -1,6 +1,7 @@
 // Props that only exist in code, and the names of everything that world.glb has to provide.
 import { Kit } from "./geometry.js";
 import { NEON } from "./palette.js";
+import { sharkTemplate } from "./shark.js";
 
 export const NAMES = [
   "island.a",
@@ -29,16 +30,11 @@ export const NAMES = [
   "ramp",
 ];
 
-const arc = (w, h, n = 18, y0 = 0) =>
-  Array.from({ length: n + 1 }, (_, i) => {
-    const a = (Math.PI * i) / n;
-    return [-Math.cos(a) * w, y0 + Math.sin(a) * h, 0];
-  });
-
 const EMBLEM = "#fefefe"; // placeholder colour of emblem tubes
 
 // Stage-only props that never come from the file
 export const EXTRAS = {
+  "x.shark": sharkTemplate,
   // Coast road, one unit long
   "x.road": () => {
     const k = new Kit();
@@ -226,22 +222,6 @@ export const EXTRAS = {
           return [Math.sin(a) * R, Math.cos(a) * R, 0];
         });
     k.tube(ring(1), 0.045, { mat: "neon", color: NEON.pink }).tube(ring(0.86), 0.02, { mat: "neon", color: NEON.gold });
-    return k.done();
-  },
-  "x.arch": () => {
-    const k = new Kit();
-    k.tube(arc(4.9, 5.6, 30), 0.13, { mat: "neon", color: NEON.turquoise }).tube(arc(4.5, 5.15, 30), 0.06, {
-      mat: "neon",
-      color: NEON.cyan,
-    });
-    return k.done();
-  },
-  "x.archWarm": () => {
-    const k = new Kit();
-    k.tube(arc(4.9, 5.6, 30), 0.13, { mat: "neon", color: NEON.orange }).tube(arc(4.5, 5.15, 30), 0.06, {
-      mat: "neon",
-      color: NEON.gold,
-    });
     return k.done();
   },
 };

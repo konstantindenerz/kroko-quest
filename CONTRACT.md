@@ -54,7 +54,8 @@ stage.showWorlds({ worlds: [{ id, theme, done, soon }], current, inset, onAnchor
 stage.turnWorlds(id)
 stage.showChest({ figure })
 stage.celebrate("level" | "world", { figure })
-stage.surf({ seconds, onScore, onEnd, onEvent })      // { move(-1 | 1), jump(), pause(), resume(), stop() }
+await stage.loadSurf()                                // needed once before the first ride
+stage.surf({ stage: 1 | 2 | 3, onScore, onTime, onEnd, onEvent })   // { move(-1 | 1), jump(), pause(), resume(), stop() }
 stage.skip()                                          // ends a flight at once
 stage.hide()
 stage.dispose()

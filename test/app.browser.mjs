@@ -220,10 +220,11 @@ await step("vocabulary: typed on the keyboard, help letter by letter, solution t
   await page.key("Enter");
   await page.until(`document.querySelector(".letter.ok")`);
   assert.ok(await page.ev(`document.querySelectorAll(".letter:not(.ok)").length > 0`));
+  assert.notEqual(await page.ev(`[...document.querySelectorAll(".letter")].map((l) => l.textContent).join("")`), word);
+  // Whole words only: "two" is no solution inside "Antwort"
+  const whole = new RegExp(`(?<!\\p{L})${word.replace(/[^\p{L}\s]/gu, "\\$&")}(?!\\p{L})`, "u");
   assert.ok(
-    !(await page.ev(
-      `document.querySelector("#card").innerText.replace(/\\s/g, "").includes(${JSON.stringify(word.replace(/\s/g, ""))})`,
-    )),
+    !whole.test((await page.ev(`document.querySelector("#card").innerText`)).replace(/\s+/g, " ")),
     `the solution stays hidden: ${word}, ${await page.ev(`document.querySelector("#card").innerText`)}`,
   );
   assert.equal(await page.ev(`${K}.p.it[${JSON.stringify(it.id)}].w`), 1);
@@ -428,13 +429,113 @@ await step("surf: a full run ends by itself", async () => {
   const page = await open(flat, { state: seed({ rw: { games: 1 } }) });
   await page.click("#surf");
   await page.click("#start");
+  await page.ev("void (window.begun = performance.now())");
   await page.until(`document.querySelector("#result")`, 90000);
-  assert.ok(
-    await page.ev(`!document.querySelector("#start") && !document.querySelector("#get-play").disabled`),
-    "no play is left, but a button leads to the next one",
-  );
+  const shown = await page.ev(`(performance.now() - window.begun) / 1000`);
+  assert.ok(shown < 60, `a ride takes less than a minute: ${shown.toFixed(1)} s`);
+  assert.ok(await page.ev(`!document.querySelector("#start")`), "no play is left");
+  assert.match(await page.ev(`document.querySelector("#onward").innerText`), /^Weiter: /);
+  await page.click("#onward");
+  assert.equal(await view(page), "play");
+  await page.goto(url);
+  await page.click("#surf");
+  assert.ok(await page.ev(`!document.querySelector("#get-play").disabled`), "a button leads to the next play");
   await page.click("#get-play");
   assert.equal(await view(page), "play");
+  await finish(page);
+});
+
+await step("plays: two in a row, then a learning round; three good rounds bring one", async () => {
+  const page = await open(flat, { state: seed({ rw: { games: 5 } }) });
+  const ride = async () => {
+    await page.click("#start");
+    await page.sleep(500);
+    await page.click("#pause");
+    await page.click("#stop");
+    await page.until(`document.querySelector("#result")`);
+  };
+  await page.click("#surf");
+  await ride();
+  assert.match(await page.ev(`document.querySelector("#onward").innerText`), /^Weiter: /);
+  assert.ok(
+    await page.ev(
+      `
+        ["#onward", "#start"].every((s) => {
+          const b = document.querySelector(s).getBoundingClientRect(),
+            c = document.querySelector(".card").getBoundingClientRect();
+          return b.left >= c.left && b.right <= c.right;
+        })
+      `,
+    ),
+    "both buttons lie on the card",
+  );
+  assert.ok(
+    await page.ev(
+      `
+        document.querySelector("#onward").offsetHeight >= document.querySelector("#start").offsetHeight &&
+          document.querySelector("#start").innerText.trim() === "Noch mal surfen"
+      `,
+    ),
+    "the way on is the main button",
+  );
+  await shot(page, "390-surf-again");
+  await ride();
+  const paused = async () => {
+    assert.equal(await page.ev(`!!document.querySelector("#start")`), false);
+    assert.ok(
+      (await page.ev(`document.querySelector(".stock").innerText`)).includes(
+        "Noch 3 Spiele. Erst eine Runde lernen, dann geht es weiter.",
+      ),
+    );
+  };
+  await paused();
+  await shot(page, "390-surf-pause");
+  await page.reload();
+  await shot(page, "390-map-pause");
+  await page.click("#surf");
+  await paused();
+  for (let i = 1; i <= 3; i++) {
+    await island(page, "s2");
+    await playRound(page);
+    assert.ok(
+      (await page.ev(`document.querySelector("#earned").innerText`)).includes(i < 3 ? `${i} von 3` : "1 Spiel"),
+      await page.ev(`document.querySelector("#earned").innerText`),
+    );
+    if (i === 2) await shot(page, "390-result-earned");
+    await press(page, "#home");
+    await page.sleep(100);
+    assert.equal(await page.ev(`document.querySelectorAll("#surf .pips .on").length`), i % 3);
+  }
+  assert.equal(await page.ev(`${K}.p.rw.games`), 4);
+  await page.click("#surf");
+  assert.ok(await page.ev(`!!document.querySelector("#start")`), "learning lifts the pause");
+  await finish(page);
+});
+
+await step("surf stages: chosen before the ride, saved, locked until the finish", async () => {
+  const page = await open(flat, { state: seed({ rw: { games: 5, stage: 2 } }) });
+  await page.click("#surf");
+  assert.deepEqual(
+    await page.ev(
+      `[...document.querySelectorAll(".stages button")].map((b) => [b.getAttribute("aria-checked"), b.disabled])`,
+    ),
+    [
+      ["false", false],
+      ["true", false],
+      ["false", true],
+    ],
+  );
+  await shot(page, "390-surf-stages");
+  await page.click("#stage-1");
+  assert.equal(await page.ev(`document.querySelector("#stage-1").getAttribute("aria-checked")`), "true");
+  await page.click("#start");
+  await page.sleep(500);
+  await page.click("#pause");
+  await page.click("#stop");
+  await page.until(`document.querySelector("#result")`);
+  assert.equal(await page.ev(`${K}.p.rw.stage`), 2, "a stopped ride opens nothing");
+  await page.reload();
+  assert.equal(await page.ev(`${K}.p.rw.stage`), 2, "the open stage is saved");
   await finish(page);
 });
 

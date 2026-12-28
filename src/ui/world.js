@@ -148,6 +148,17 @@ export function cutShort(root) {
 }
 
 /** The mini game. Returns its controls, or null without the 3D stage. */
+/** The code of the ride comes late. Where it cannot be loaded, the ride is drawn in 2D. */
+export async function loadRide() {
+  try {
+    await stage?.loadSurf();
+    return !!stage;
+  } catch (err) {
+    console.info("3D ride not available:", err?.message || err);
+    return false;
+  }
+}
+
 export function rideStage(options) {
   want = null;
   return stage ? stage.surf(options) : null;

@@ -9,7 +9,11 @@ A reward should motivate without replacing the learning.
 
 ## Decision
 
-A cleared level grants five plays of a run of at most 60 seconds, once. The daily mix adds one play per day and never lifts the stock above five.
+- A ride lasts at most 40 seconds.
+- A cleared level grants five plays, once. The daily mix adds one play per day.
+- Three rounds with at least 70 % right at the first try add one play. Neither they nor the mix lift the stock above five.
+- After two plays in a row a learning round comes first.
+- The stages of the ride only bring points, no plays.
 
 ## Consequences
 

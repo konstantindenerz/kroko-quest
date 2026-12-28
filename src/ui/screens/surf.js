@@ -5,12 +5,22 @@ import { app, go, save, today } from "../app.js";
 import { board, button, hud, mapButton, withIcon } from "../parts.js";
 import { sparks } from "../effects.js";
 import { sound } from "../sound.js";
-import { rideStage, setBoard, world } from "../world.js";
+import { loadRide, rideStage, setBoard } from "../world.js";
 import { beside } from "./gear.js";
 import { flatSurf } from "../surf-2d.js";
-import { finishGame, LEVEL_GIFT, refundGame, takeGame, waitingChests } from "../../core/rewards.js";
+import {
+  finishGame,
+  LEVEL_GIFT,
+  playState,
+  refundGame,
+  ROUNDS_PER_PLAY,
+  SURF_STAGES,
+  takeGame,
+  waitingChests,
+} from "../../core/rewards.js";
 import { dueIds, nextStation } from "../../core/progress.js";
 import { openRun, resume, startMix, startStation } from "../play.js";
+import { nextStop, pips } from "../surf-progress.js";
 import { T } from "../text.de.js";
 
 /** The quickest way to a new play: what it is called, what it brings, how to get there. */
@@ -29,7 +39,11 @@ function goal() {
   if (mixGives && p.days[app.subj] !== today() && dueIds(cat, p, app.subj, today()).length)
     return { icon: "bolt", name: T.mix, gives: T.givesPlays(1), act: startMix };
   const level = world.levels.find((l) => !p.rw.chests[l.key]);
-  if (!level) return null;
+  // Every good round is a step, also on islands that are already done
+  if (!level) {
+    const stop = nextStop();
+    return { icon: "island", name: stop.name, gives: T.roundGives(playState(p).missing), act: stop.act };
+  }
   const st = nextStation(p, world, world.levels.indexOf(level));
   return {
     icon: "island",
@@ -39,20 +53,64 @@ function goal() {
   };
 }
 
+/** The stage for the next ride. Without a choice it is the highest open one. */
+let chosen = 0;
+const stageOf = ({ rw }) => (chosen && chosen <= rw.stage ? chosen : rw.stage);
+
+function stagePicker(p) {
+  const group = h("div", { class: "stages", role: "radiogroup", "aria-label": T.stage });
+  const paint = () =>
+    group.replaceChildren(
+      ...T.stages.map((name, i) => {
+        const no = i + 1;
+        const open = no <= p.rw.stage;
+        return h(
+          "button",
+          {
+            type: "button",
+            role: "radio",
+            id: `stage-${no}`,
+            "aria-checked": String(stageOf(p) === no),
+            disabled: !open,
+            "aria-label": open ? T.stageLabel(no, name) : T.stageLocked(no, name),
+            onclick: () => {
+              chosen = no;
+              paint();
+              $(`#stage-${no}`).focus();
+            },
+          },
+          h("small", null, String(no)),
+          name,
+        );
+      }),
+    );
+  paint();
+  return h(
+    "div",
+    { class: "stage-pick" },
+    group,
+    p.rw.stage < SURF_STAGES ? h("p", { class: "soft" }, T.stageHint(T.stages[p.rw.stage - 1])) : null,
+  );
+}
+
 export function surf(root, { result = null } = {}) {
   const { rw } = app.p;
-  const canPlay = rw.games > 0;
-  const next = canPlay ? null : goal();
-  const main = canPlay
-    ? button("primary big", withIcon("play", result ? T.surfAgain : T.surfStart), () => go("run"), { id: "start" })
-    : next
-      ? button(
+  const { can: canPlay, resting, rounds } = playState(app.p);
+  // After a ride and during the pause learning comes first; the next ride is the small button beside it
+  const onward = result || resting ? nextStop() : null;
+  const next = canPlay || onward ? null : goal();
+  const again =
+    result && canPlay ? button("quiet small", withIcon("play", T.surfAgain), () => go("run"), { id: "start" }) : null;
+  const main = onward
+    ? button("primary big", withIcon("island", T.onwardTo(onward.name)), onward.act, { id: "onward" })
+    : canPlay
+      ? button("primary big", withIcon("play", T.surfStart), () => go("run"), { id: "start" })
+      : button(
           "primary big two",
           [h("b", { class: "with-ico" }, withIcon(next.icon, T.getPlay(next.name))), h("small", null, next.gives)],
           next.act,
           { id: "get-play" },
-        )
-      : button("primary big", withIcon("island", T.toMap), () => go("map"), { id: "to-map" });
+        );
   const stock = h(
     "p",
     { class: "plays", id: "stock", role: "img", "aria-label": T.plays(rw.games) },
@@ -72,26 +130,39 @@ export function surf(root, { result = null } = {}) {
             { class: "surf-result", role: "status", id: "result" },
             h("b", { class: `score${result.record ? " record" : ""}`, id: "score" }, String(result.score)),
             h("p", { class: "hint strong" }, result.record ? T.newRecord : T.recordIs(rw.best)),
-            h("p", { class: "hint" }, T.coins(result.coins)),
+            result.opened
+              ? h("p", { class: "hint strong", id: "opened" }, T.stageOpened(T.stages[result.opened - 1]))
+              : h("p", { class: "hint" }, result.reason === "crash" ? T.crashed : T.coins(result.coins)),
           )
         : h("p", { class: "hint lead-in" }, T.surfLead),
-      h("div", { class: "stock" }, stock, h("p", { class: "hint strong" }, canPlay ? T.plays(rw.games) : T.noPlay)),
+      h(
+        "div",
+        { class: "stock" },
+        stock,
+        h("p", { class: "hint strong" }, resting ? T.surfRest(rw.games) : canPlay ? T.plays(rw.games) : T.noPlay),
+        h(
+          "p",
+          { class: "hint earned", id: "progress" },
+          pips(rounds),
+          h("span", null, T.roundsOf(rounds, ROUNDS_PER_PLAY)),
+        ),
+      ),
       !result && rw.best ? h("p", { class: "hint", id: "best" }, T.recordIs(rw.best)) : null,
-      main,
-      canPlay
-        ? h("p", { class: "soft" }, T.surfControls)
-        : next
-          ? null
-          : h("p", { class: "soft", id: "empty" }, T.mixTomorrow),
+      canPlay && !(result && rw.stage === 1) ? stagePicker(app.p) : null,
+      again ? h("div", { class: "row centre onward" }, main, again) : main,
+      canPlay && !result
+        ? h("p", { class: "soft" }, h("span", { class: "surf-controls" }, T.surfControls, " "), T.surfMarks)
+        : null,
       h(
         "div",
         { class: "row centre" },
         button("quiet small", withIcon("gear", T.changeGear), () => go("gear"), { id: "to-gear" }),
-        canPlay || next ? mapButton() : null,
+        mapButton(),
       ),
     ),
   });
   root.append(hud());
+  loadRide();
   const release = beside(root, sign, result?.record ? "gold" : "idle");
   if (result?.record) setTimeout(() => sparks($("#score"), 30, ["var(--gold)"]), 250);
   return release;
@@ -101,6 +172,7 @@ export function surf(root, { result = null } = {}) {
 export function run(root) {
   if (!takeGame(app.p)) return go("surf");
   save();
+  const stage = stageOf(app.p);
   let game = null;
   let over = false;
   let paused = false;
@@ -117,15 +189,28 @@ export function run(root) {
     ),
   );
   const slot = h("div", { class: "run-slot" });
+  const lives = h(
+    "span",
+    { class: "lives", id: "lives", role: "img", "aria-label": T.lives(3) },
+    [1, 2, 3].map(() => h("i", { class: "on" })),
+  );
+  const time = h("span", { class: "run-time", id: "run-time" });
+  const call = h("p", { class: "run-call", id: "run-call", role: "status" }, T.runHint);
+  setTimeout(() => call.classList.add("faded"), 3200);
+  const cheer = h("p", { class: "run-cheer", id: "run-cheer", "aria-hidden": "true" });
+  const shout = (text) => {
+    cheer.textContent = text;
+    replay(cheer, "pop");
+  };
 
   const end = (outcome) => {
     if (over) return;
     over = true;
-    const result = finishGame(app.p, outcome);
+    const result = { ...finishGame(app.p, { ...outcome, stage }), reason: outcome.reason };
+    if (result.opened) chosen = result.opened;
     save();
     announce(T.scoreSpoken(result.score));
     if (result.record) sound.gold();
-    else sound.win();
     // Give the last frame a moment before the result appears.
     setTimeout(() => {
       if (app.view === "run") go("surf", { result });
@@ -133,8 +218,32 @@ export function run(root) {
   };
   app.exit = () => game?.stop();
   const options = {
-    seconds: 60,
+    stage,
     onEnd: end,
+    onTime: (s) => {
+      time.textContent = T.secondsLeft(s);
+    },
+    onEvent: (e) => {
+      if (e.type === "ring") {
+        sound.win();
+        shout(e.n > 1 ? T.ringAgain(e.n) : T.ringDone);
+      } else if (e.type === "rim") shout(T.ringRim);
+      else if (e.type === "over" && e.kind === "shark") shout(e.n > 1 ? T.sharkJumps : T.sharkJump);
+      else if (e.type === "coin") sound.coin();
+      else if (e.type === "jump" || e.type === "ramp") sound.tap();
+      else if (e.type === "hit") {
+        sound.bad();
+        [...lives.children].forEach((x, i) => x.classList.toggle("on", i < e.lives));
+        lives.setAttribute("aria-label", T.lives(e.lives));
+        replay(lives, "bump");
+      } else if (e.type === "end" && e.reason !== "stop") {
+        if (e.reason === "goal") sound.win();
+        call.textContent = e.reason === "goal" ? T.runGoal : T.runCrash;
+        if (e.reason === "goal") time.textContent = T.secondsLeft(0);
+        call.classList.remove("faded");
+        call.classList.add("big");
+      }
+    },
     onScore: (n) => {
       if (score.textContent === String(n)) return;
       if (n - Number(score.textContent) >= 10) replay(score, "bump");
@@ -177,7 +286,12 @@ export function run(root) {
     h(
       "div",
       { class: "run-top" },
-      h("span", { class: "run-points", role: "img", "aria-label": T.score }, score),
+      h(
+        "span",
+        { class: "run-points", role: "img", "aria-label": T.score },
+        score,
+        h("span", { class: "run-more" }, lives, time),
+      ),
       h("button", {
         type: "button",
         class: "chip icon-only",
@@ -194,6 +308,8 @@ export function run(root) {
       control("jump", "up", T.jump, jump),
       control("right", "right", T.moveRight, move(1)),
     ),
+    call,
+    cheer,
     pauseCard,
   );
 
@@ -239,19 +355,27 @@ export function run(root) {
   document.addEventListener("visibilitychange", hidden);
 
   setBoard(null);
-  try {
-    game = (world.ready && rideStage(options)) || flatSurf(slot, options);
-  } catch (err) {
-    console.error("The run could not start:", err);
+  const giveBack = () => {
+    over = true;
     refundGame(app.p);
     save();
-    over = true;
-    setTimeout(() => go("surf"));
-  }
+  };
+  loadRide().then((ready) => {
+    if (over) return;
+    try {
+      game = (ready && rideStage(options)) || flatSurf(slot, options);
+      if (document.hidden) pause(true);
+    } catch (err) {
+      console.error("The run could not start:", err);
+      giveBack();
+      go("surf");
+    }
+  });
   focusSoon($("#jump"));
   return () => {
     // Leaving through the browser's back button still counts the score reached so far.
-    if (!over) game?.stop();
+    if (!over && game) game.stop();
+    else if (!over) giveBack();
     over = true;
     removeEventListener("keydown", keys);
     document.removeEventListener("visibilitychange", hidden);

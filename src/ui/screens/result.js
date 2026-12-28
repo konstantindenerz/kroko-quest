@@ -13,7 +13,8 @@ import { wordCount } from "../tasks/writing.js";
 import { setProgress } from "./play-view.js";
 import { T } from "../text.de.js";
 import { awardStars, openIds, starsFor, worldState } from "../../core/progress.js";
-import { rewardMix, waitingChests } from "../../core/rewards.js";
+import { rewardMix, rewardRound, waitingChests } from "../../core/rewards.js";
+import { earnedLine } from "../surf-progress.js";
 
 const wrongList = (G) =>
   G.wrong.length
@@ -120,7 +121,16 @@ function bigStars(n) {
 }
 
 /** Closes the round and shows the result card with the way on. */
-function showResult({ tag, title, lines = [], stars = null, extra = [], symbol = null, cheerful = true }) {
+function showResult({
+  tag,
+  title,
+  lines = [],
+  stars = null,
+  extra = [],
+  symbol = null,
+  cheerful = true,
+  earned = null,
+}) {
   const { G } = app;
   G.done = true;
   G.busy = true;
@@ -150,6 +160,7 @@ function showResult({ tag, title, lines = [], stars = null, extra = [], symbol =
     h("h2", { class: "question" }, title),
     lines.some(Boolean) ? textLines(lines.filter(Boolean).join(" ")) : "",
     chest ? h("p", { class: "hint strong" }, T.levelCleared(chest.no)) : "",
+    earnedLine(earned) || "",
     main,
     ...(sections.length ? folded(card, sections) : []),
   );
@@ -177,6 +188,7 @@ export function finishRound() {
     title: T.firstTry(G.total - G.miss, G.total),
     lines: [G.miss ? T.mistakesReturn(G.miss) : T.flawless],
     extra: [wrongList(G)],
+    earned: rewardRound(app.p, { ok: G.total - G.miss, n: G.total }),
   });
 }
 
@@ -193,7 +205,14 @@ export function finishBoss(won) {
   worldJustDone(before);
   sound.gold();
   say(T.play.bossWon);
-  showResult({ tag: G.st.name, symbol: "crown", stars: 3, title: T.bossWonTitle, lines: [T.bossWonText(G.total)] });
+  showResult({
+    tag: G.st.name,
+    symbol: "crown",
+    stars: 3,
+    title: T.bossWonTitle,
+    lines: [T.bossWonText(G.total)],
+    earned: rewardRound(app.p, { ok: G.total, n: G.total }),
+  });
 }
 
 const laterLine = () => {
@@ -218,6 +237,7 @@ export function finishMix() {
       laterLine(),
     ],
     extra: [wrongList(G)],
+    earned: rewardRound(app.p, { ok: G.total - G.miss, n: G.total }),
   });
 }
 
@@ -244,6 +264,7 @@ export function finishText(open) {
     stars,
     title: open ? T.textOpen(open) : T.textClean,
     lines: [open ? T.textOpenHint : T.textCleanHint],
+    earned: rewardRound(app.p, { ok: 10 - Math.min(10, 2 * open), n: 10, day: today() }),
   });
 }
 
@@ -293,6 +314,8 @@ export function finishExam({ timeUp = false } = {}) {
     tag: T.finale,
     stars,
     title: T.points(pts, total),
+    // more than half of it has to be tried
+    earned: rewardRound(app.p, { ok: pts, n: total, complete: untouched * 2 <= G.queue.length }),
     lines: [timeUp ? T.timeUp : "", untouched ? T.untouched(untouched) : "", T.gradeGuess(grade)],
     extra: [
       h(

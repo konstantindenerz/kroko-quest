@@ -240,11 +240,11 @@
         skip() {
           stage.skip();
         },
-        surf() {
+        async surf() {
           leave();
+          await stage.loadSurf();
           window.result = null;
           ride = window.ride = stage.surf({
-            seconds: 60,
             seed: q.has("seed") ? +q.get("seed") : undefined,
             onScore: (n) => {
               window.score = n;

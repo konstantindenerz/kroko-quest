@@ -2302,6 +2302,47 @@ form.row .field {
   width: 1.7rem;
   height: 1.7rem;
 }
+/* Three lights: good rounds on the way to the next ride */
+.pips {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+.pips i {
+  width: 13px;
+  height: 7px;
+  border-radius: 3px;
+  border: 2px solid currentColor;
+  opacity: 0.6;
+}
+.pips i.on {
+  background: #0a8f88;
+  border-color: #0a8f88;
+  opacity: 1;
+}
+.earned {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+.round .pips {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.45rem;
+  justify-content: center;
+}
+.round .pips i.on {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.round.resting .badge {
+  background: #b9b4d6;
+}
+.onward .small {
+  white-space: nowrap;
+}
 .with-ico {
   display: inline-flex;
   align-items: center;
@@ -2398,6 +2439,90 @@ form.row .field {
 #jump {
   --tube-c: var(--gold);
   color: var(--gold);
+}
+.run-time {
+  font-variant-numeric: tabular-nums;
+}
+.run-call {
+  position: absolute;
+  inset: 27% 1rem auto;
+  margin: 0;
+  text-align: center;
+  font: 900 italic 1.6rem/1.1 var(--font-text);
+  text-shadow:
+    0 0 calc(16px * var(--glow)) var(--neon),
+    0 2px 8px var(--night);
+  pointer-events: none;
+  transition: opacity 400ms;
+}
+.run-call.big {
+  font-size: clamp(3rem, 14vw, 5.5rem);
+}
+.run-call.faded {
+  opacity: 0;
+}
+.run-cheer {
+  position: absolute;
+  inset: 15% 1rem auto;
+  margin: 0;
+  text-align: center;
+  font: 900 italic clamp(1.7rem, 7vw, 2.6rem)/1.1 var(--font-text);
+  color: var(--gold);
+  text-shadow: 0 2px 8px var(--night);
+  pointer-events: none;
+  opacity: 0;
+}
+.run-cheer.pop {
+  animation: cheer 1s ease-out;
+}
+@keyframes cheer {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  18%,
+  65% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.stage-pick {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+}
+.stage-pick .soft {
+  margin: 0;
+}
+.stages {
+  display: flex;
+  gap: 0.4rem;
+}
+.stages button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 2px solid #6d6696;
+  border-radius: 12px;
+  background: #fff;
+  color: #1b1446;
+  font: 800 italic 0.95rem/1 var(--font-text);
+}
+.stages button[aria-checked="true"] {
+  border-color: #0a8f88;
+  background: var(--act);
+  color: var(--act-ink);
+}
+.stages button:disabled {
+  border-style: dashed;
+  border-color: #a9a3c4;
+  background: none;
+  color: #6d6696;
 }
 .pause-card {
   position: absolute;
@@ -4038,6 +4163,27 @@ body:not([data-stage="ready"]) .board::after {
   width: 2rem;
   height: 2rem;
 }
+.dense .stock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem 0.6rem;
+}
+.dense .earned {
+  flex-flow: row wrap;
+  justify-content: center;
+}
+.dense .stages {
+  gap: 0.3rem;
+}
+.dense .stages button {
+  padding-inline: 0.5rem;
+}
+.view-surf.brief .card > .soft,
+.view-surf.dense #best,
+.view-surf.dense .stage-pick .soft,
+.view-surf.dense .surf-controls,
 .view-surf.dense .lead-in {
   display: none;
 }
@@ -4226,6 +4372,9 @@ body:not([data-stage="ready"]) .board::after {
 .dense .card > form.row {
   gap: 0.35rem;
   flex-wrap: nowrap;
+}
+.dense .card > .onward {
+  flex-wrap: wrap;
 }
 .dense .btn.small {
   padding-inline: 0.6rem;

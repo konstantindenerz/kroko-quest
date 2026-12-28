@@ -6,7 +6,6 @@ import { loadGlb, readTemplates } from "./glb.js";
 import { EXTRAS, NAMES } from "./extras.js";
 import { bounds, Kit } from "./geometry.js";
 import { createKroko } from "./kroko.js";
-import { startSurf } from "./surf-view.js";
 import { createBoard } from "./board.js";
 import { createParty, LENGTH } from "./celebrate.js";
 import { islandOrder, mapLayout, MODEL, SIGN } from "./layout.js";
@@ -14,6 +13,7 @@ import { LOOKS, lookOf, rgb } from "./palette.js";
 import { createWorlds } from "./worlds.js";
 import { createRider } from "./stunts.js";
 import { createGestures } from "./gestures.js";
+import { createSharks } from "./sharks.js";
 import { themeOf } from "../core/themes.js";
 
 const rand = (a, b) => a + Math.random() * (b - a),
@@ -191,6 +191,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     town3 = [],
     trip = null,
     surf = null,
+    surfModule = null, // loaded before the first ride
     camGoal = null,
     cam = null,
     pan = null,
@@ -395,7 +396,9 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       if (this.o && this.o.s > 0.001) this.put(this.o.x, this.o.z, 0, 0, NEON.pink);
     },
   };
-  const rider = createRider(core, scene, trail, hoop);
+  const rider = createRider(core, scene, trail, hoop),
+    sharks = createSharks(core, NEON);
+  let boardOf = null;
 
   const worlds = createWorlds(core, scene);
   let onWorlds = null,
@@ -511,7 +514,16 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     const add = (name, x, y, w, o = {}) => {
       const p = place(x * core.W, y * core.H),
         s = (w * 2 * Math.tan(plan.fov / 2) * core.aspect * p.depth) / 3,
-        q = props.put(name, { x: bayX + p.x, z: p.z, s, ph: x * 19 + y * 11, y0: o.y || 0, y: o.y || 0, ...o });
+        q = props.put(name, {
+          x: bayX + p.x,
+          z: p.z,
+          s,
+          ph: x * 19 + y * 11,
+          at: [x * core.W, y * core.H, w * core.W],
+          y0: o.y || 0,
+          y: o.y || 0,
+          ...o,
+        });
       loose.push(q);
       return q;
     };
@@ -580,21 +592,21 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       palm("palm.a", 0.975, sky + 0.09, 0.055, 2);
       const gap = (spot(0)[0] + spot(2)[0]) / 2,
         low = spot(0)[1];
-      bird("flamingo.a", gap - 0.012, low + half * 0.7, 0.05, 0.6);
-      bird("flamingo.b", gap + 0.022, low + half * 1.15, 0.05, -0.9);
-      add("flamingo.neon", (spot(1)[0] + spot(3)[0]) / 2, spot(1)[1] - 0.035, 0.05, { ry: quarter });
+      bird("flamingo.a", gap - 0.02, low + half * 0.7, 0.1, 0.6);
+      bird("flamingo.b", gap + 0.035, low + half * 1.15, 0.1, -0.9);
+      add("flamingo.neon", (spot(1)[0] + spot(3)[0]) / 2, spot(1)[1] - 0.035, 0.08, { ry: quarter });
       if (!map.finale) {
-        bird("flamingo.a", 0.9, low + half * 0.4, 0.05, -0.7);
-        bob("flamingo.float", 0.84, low + half * 0.9, 0.045, 0.5);
+        bird("flamingo.a", 0.92, low + half * 0.4, 0.1, -0.7);
+        bob("flamingo.float", 0.83, low + half * 0.9, 0.08, 0.5);
       }
     } else {
       boat(0.7, sky + 0.03, 0.08, -1);
       boat(0.3, sky + 0.012, 0.05, 1);
       const mid = (spot(0)[1] + spot(3)[1]) / 2;
-      add("flamingo.neon", 0.5, spot(3)[1] + 0.02, 0.12, { ry: quarter });
-      bird("flamingo.a", 0.5, mid + 0.02, 0.13, 0.5);
-      bird("flamingo.b", 0.545, mid + 0.085, 0.13, -0.9);
-      bob("flamingo.float", 0.5, spot(0)[1] + 0.03, 0.09, 0.6);
+      add("flamingo.neon", 0.5, spot(3)[1] + 0.02, 0.16, { ry: quarter });
+      bird("flamingo.a", 0.47, spot(0)[1] - 0.005, 0.26, 0.5);
+      bird("flamingo.b", 0.55, spot(0)[1] + 0.05, 0.26, -0.9);
+      bob("flamingo.float", 0.5, mid + 0.05, 0.15, 0.6);
     }
     const wide = 2 * FAR * Math.tan(plan.fov / 2) * core.aspect,
       skylineScale = plan.row ? 4.6 : 3.6;
@@ -611,6 +623,24 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       b.scaling.set(16, plan.row ? 130 : 105, 1);
     });
     rider.start(scene.here, mode === "play", { snap: true, face: yawTo(scene.here) });
+    // Sharks circle where neither islands, signs, Kroko nor flamingos are
+    const taken = scene.isles
+      .flatMap((o) => {
+        const w = plan.spots[o.fin ? 4 : o.i % 4][2];
+        return [
+          [o.px - w * 0.52, o.py - w * 0.9, o.px + w * 0.52, o.py + (o === scene.here ? 0.2 * w : 6)],
+          [o.px - 70, o.py, o.px + 70, o.py + SIGN + 6],
+        ];
+      })
+      .concat(loose.filter((o) => o.at).map(({ at: [x, y, w] }) => [x - w * 0.35, y - w * 0.9, x + w * 0.35, y + 8]));
+    sharks.build({
+      place,
+      tan: Math.tan(plan.fov / 2),
+      ox: bayX,
+      top: ((1 - plan.horizon) / 2) * core.H + 16,
+      bottom: core.H - Math.max(map.inset.bottom || 0, 12),
+      rects: taken,
+    });
   }
 
   function stand(isl) {
@@ -1268,6 +1298,12 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     if (trip) tickRide(dt);
     else if (!intro && !rider.on) trail.fade(dt);
     if (!trip && !intro) rider.tick(dt, restless > 0);
+    sharks.tick(dt, {
+      sink,
+      still: !cam && !trip && !pan,
+      show: !party.state && !intro,
+      scene: () => ({ here: here, isles: scene.isles, board: boardOf && boardOf(), figure: figureOf && figureOf() }),
+    });
   }
 
   // Opening: low over the water towards the sun, the town lights up, Kroko surfs into the picture and straightens his
@@ -1331,7 +1367,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     );
     if (greet) gesture(greet);
     if (kroko.gesturing && (!rider.on || party.state)) kroko.over(null); // he sets off or steps ashore
-    if (mode === "surf") surf.update(dt);
+    if (mode === "surf") surf.update(dt, real);
     else if (mode === "worlds") {
       worlds.tick(dt);
       moveCamera(dt);
@@ -1856,6 +1892,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
     },
     /** source: function returning the rectangle of the HTML board { x, y, width, height, opacity? }, or null. */
     setBoard(source) {
+      boardOf = source;
       board.set(source);
       restless = Math.max(restless, 0.6);
     },
@@ -1869,6 +1906,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       if (name !== "idle") restless = 2.8;
       if (good) streak = n ?? 0;
       else if (name === "wrong") streak = 0;
+      if (good && n === 5) sharks.leap(mode === "play");
       const before = level;
       if (good || name === "wrong") level = LEVELS.filter((v) => v && streak >= v).length;
       const here = scene.here,
@@ -2022,8 +2060,17 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       }
       return new Promise((done) => pending.push(done));
     },
+    /** Fetches the ride with its props. It has to be done before surf() can start. */
+    async loadSurf() {
+      if (surfModule) return;
+      const [view, { SURF_PROPS }] = await Promise.all([import("./surf-view.js"), import("./surf-props.js")]);
+      if (surfModule) return;
+      for (const [name, make] of Object.entries(SURF_PROPS)) core.addTemplate(name, make());
+      surfModule = view;
+    },
     surf(o = {}) {
       enter("surf");
+      core.setLook(LOOKS[surfModule.SURF_LOOKS[(o.stage || 1) - 1]] || LOOKS.sunset, 0.6);
       board.set(null);
       core.resize();
       scene.sway = [];
@@ -2035,7 +2082,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
       rider.reset();
       core.sun.r = 0.15 * core.P.sunScale;
       core.sun.dir.set(0, 0.085, -1).normalize();
-      surf = startSurf(core, kroko, trail, extra, o);
+      surf = surfModule.startSurf(core, kroko, trail, extra, o);
       return surf.api;
     },
     set onHead(fn) {
@@ -2093,6 +2140,7 @@ function build(core, canvas, figure, world, calm, loadIslands, { ids, first, own
         return surf;
       },
       party,
+      sharks,
     },
   };
   // Down from the open sea into the chosen world: close up on its landmark, cut to the same view in the bay, and on

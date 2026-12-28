@@ -185,6 +185,11 @@ if (Number(part) === 0) {
   await map({ rw: { games: 7, best: 340, chests: { "en-w1.1": 1, "en-w1.2": 1 } }, gear: "cap" });
   await click("#surf");
   await measure("surf with plays");
+  await map({ rw: { games: 3, row: 2, rounds: 1, stage: 3, best: 340 } });
+  await click("#surf");
+  await measure("surf, learning first");
+  await map({ rw: { games: 7, best: 340, chests: { "en-w1.1": 1, "en-w1.2": 1 } }, gear: "cap" });
+  await click("#surf");
   await click("#to-gear");
   await measure("gear, some free");
   await map({});
