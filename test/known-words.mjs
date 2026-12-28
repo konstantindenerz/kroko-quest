@@ -1,4 +1,4 @@
-// Collects the English words a player of en-w1 meets. Used by content.test.mjs, see docs/adr/0020.
+// Collects the English words a player of an English world meets. Used by content.test.mjs, see docs/adr/0020.
 /* Hints whose question is German, and hints whose options are German. Everything else is English. */
 const GERMAN_QUESTION = new Set([
   "Stelle die Frage auf Englisch:",
@@ -8,8 +8,11 @@ const GERMAN_QUESTION = new Set([
   "Schreibe es auf Englisch.",
   "Schreibe das Fach auf Englisch.",
   "Was sagst du?",
+  "Groß oder klein?",
+  "Beantworte die Frage auf Deutsch.",
 ]);
 const GERMAN_OPTIONS = new Set([
+  "Beantworte die Frage auf Deutsch.",
   "Was ist das auf Deutsch?",
   "Was heißt das?",
   "Was sollst du tun?",
@@ -21,6 +24,9 @@ const GERMAN_LISTENING = new Set([
   "Welche Nummer ist es?",
   "Wo sind sie?",
   "Wie spät ist es?",
+  "Schreibe das Wort, das du hörst.",
+  "Schreibe den Satz, den du hörst.",
+  "Welcher Satz ist richtig?",
 ]);
 
 /* English texts of a task. Of the typed answers only the first counts: the others are tolerated, never shown or asked for. */

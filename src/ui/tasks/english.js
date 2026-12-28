@@ -23,7 +23,12 @@ export const TYPING = {
   "data-1p-ignore": "true",
 };
 
-const solution = (it) => {
+/** The solution as text and with the gap filled. */
+export const solution = (it) => {
+  if (it.t === "k") {
+    const text = `It's ${phrase(it.h, it.m)}.`;
+    return { text, html: esc(text) };
+  }
   const right = rightOf(it);
   return it.q.includes("___")
     ? { text: it.q.replace("___", right), html: filled(it.q, right) }
@@ -150,8 +155,7 @@ function setClock(it, card, ctx) {
     T.done,
     () => {
       if (ctx.busy()) return;
-      const text = `It's ${phrase(it.h, it.m)}.`;
-      ctx.answer(t === (it.h % 12) * 60 + it.m, { text, html: esc(text) });
+      ctx.answer(t === (it.h % 12) * 60 + it.m, solution(it));
     },
     { "data-key": "↵" },
   );

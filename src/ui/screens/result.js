@@ -12,7 +12,7 @@ import { freshCard, later, lines as textLines, say, setTitle } from "../play.js"
 import { wordCount } from "../tasks/writing.js";
 import { setProgress } from "./play-view.js";
 import { T } from "../text.de.js";
-import { awardStars, openIds, starsFor, worldState } from "../../core/progress.js";
+import { awardStars, isGoldRound, openIds, starsFor, wordState, worldState } from "../../core/progress.js";
 import { rewardMix, rewardRound, waitingChests } from "../../core/rewards.js";
 import { earnedLine } from "../surf-progress.js";
 
@@ -178,15 +178,22 @@ export function finishRound() {
   const { G } = app;
   const before = worldState(app.p, G.world);
   const stars = starsFor(G.miss);
-  awardStars(app.p, G.st.id, stars, G.miss === 0);
+  const gold = isGoldRound(app.p, G.st, G.miss);
+  const had = !!app.p.st[G.st.id]?.perfect;
+  awardStars(app.p, G.st.id, stars, gold);
+  const words = G.st.learn ? wordState(app.p, G.st) : null;
   logRound(G, "isl", G.total - G.miss, G.total);
   worldJustDone(before);
-  say(G.miss ? T.play.finished : T.play.gold);
+  say(gold ? T.play.gold : T.play.finished);
   showResult({
     tag: G.st.name,
     stars,
     title: T.firstTry(G.total - G.miss, G.total),
-    lines: [G.miss ? T.mistakesReturn(G.miss) : T.flawless],
+    lines: [
+      G.miss ? T.mistakesReturn(G.miss) : gold ? T.flawless : T.flawlessRound,
+      words ? T.wordsKnown(words.known, words.all) : "",
+      words && !gold && !had ? T.wordsGold : "",
+    ],
     extra: [wrongList(G)],
     earned: rewardRound(app.p, { ok: G.total - G.miss, n: G.total }),
   });

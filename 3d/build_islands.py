@@ -1,6 +1,6 @@
 # Builds one island model per topic: warm places by the sea for English, geometric machines for maths.
 # Usage: Blender -b --factory-startup -P 3d/build_islands.py -- [--only s1,m3,...] [--overview NAME] [--no-export]
-#   -> 3d/models/islands-en-w1.glb, 3d/models/islands-ma-w1.glb
+#   -> 3d/models/islands-<world>.glb for every world in FILES; the islands of en-w2 are in islands_en_w2.py
 #   Afterwards pack the files for the web (3d/pack_models.mjs).
 #   --overview NAME also renders shots/islands/NAME.webp: all built islands at the same scale plus a row 120 px wide
 # each.
@@ -24,7 +24,10 @@ MODELS = os.path.join(HERE, "models")
 FILES = {
     "en-w1": ["s%d" % i for i in range(1, 13)] + ["en-finale"],
     "ma-w1": ["m%d" % i for i in range(1, 13)] + ["ma-finale"],
+    "en-w2": ["en2s%d" % i for i in range(1, 13)] + ["en-w2-finale"],
 }
+# The stage looks for the finale of a subject in the file of the active world.
+NODES = {"isle.en-w2-finale": "isle.en-finale"}
 
 # English: sun-bleached wood, terracotta and sand. Maths: cool slabs with exact edges.
 TERRA, TERRAD, CORAL, BLOND, PLASTER = map(lin, ("#c8613f", "#8a3f3c", "#ee8a5e", "#d9a878", "#f7e3c4"))
@@ -2563,7 +2566,7 @@ def write_glb(path, roots):
 
     top = []
     for o in roots:
-        d, i = node(o, o.name)
+        d, i = node(o, NODES.get(o.name, o.name))
         top.append(i)
         kids = []
         for c in o.children:
@@ -2694,10 +2697,13 @@ def main():
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     reset()
     make_materials()
+    import islands_en_w2  # builds on this file, so it can only be loaded now
+
+    makers = {**vars(islands_en_w2), **globals()}
     built = {}
     for world, keys in FILES.items():
         for k in keys:
-            fn = globals().get(k.replace("-", "_"))
+            fn = makers.get(k.replace("-", "_"))
             if not fn or (a.only and k not in a.only.split(",")):
                 continue
             built[k] = o = fn().done()

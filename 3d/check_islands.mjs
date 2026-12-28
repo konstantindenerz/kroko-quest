@@ -1,4 +1,4 @@
-// Checks 3d/models/islands-en-w1.glb and islands-ma-w1.glb against the contract.
+// Checks the files 3d/models/islands-<world>.glb against the contract.
 // Usage: node 3d/check_islands.mjs [--partial]   (exit code 1 on any problem; --partial accepts islands that are not
 // built yet)
 import { readFileSync } from "node:fs";
@@ -10,10 +10,11 @@ const problems = [];
 const expect = (ok, text) => {
   if (!ok) problems.push(text);
 };
-const range = (letter) => Array.from({ length: 12 }, (_, i) => `isle.${letter}${i + 1}`);
+const range = (prefix) => Array.from({ length: 12 }, (_, i) => `isle.${prefix}${i + 1}`);
 const WORLDS = {
   "islands-en-w1.glb": [...range("s"), "isle.en-finale"],
   "islands-ma-w1.glb": [...range("m"), "isle.ma-finale"],
+  "islands-en-w2.glb": [...range("en2s"), "isle.en-finale"],
 };
 const MAX_BYTES = 1.5e6;
 const ALLOWED_EXTENSIONS = new Set(["KHR_mesh_quantization"]);

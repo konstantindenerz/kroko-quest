@@ -19,7 +19,7 @@ Blender scripts in `3d/` write `3d/models/*.glb`; `node 3d/pack_models.mjs` pack
 | `kroko-lite.glb` | 12,500 triangles without gear | `build_kroko.py` |
 | `world.glb` | 2.8 MB | `build_world.py` |
 | `rescue.glb` | 2,500 triangles for boat and figure | `build_rescue.py` |
-| `islands-<world>.glb` | 2.2 MB, 6,000 triangles per island, 9,000 per finale | `build_islands.py` |
+| `islands-<world>.glb` | 1.5 MB, 2,700 triangles per island or finale | `build_islands.py`, `islands_en_w2.py` |
 
 - `kroko`: armature `kroko_rig`, about 2 units tall. Gear is one mesh each (`gear.shades`, `gear.cap`, …), all visible in the file. `kroko.sleeves` is hidden under the jacket.
 - Clips `idle`, `run`, `surf`, `think` and `dance` loop; the others start and end in the first pose of `idle`. Gestures (`shaka`, `wink`, …) drive only the upper body and start and end in the first pose of `surf`.

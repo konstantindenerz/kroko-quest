@@ -3,7 +3,7 @@ import { $, h, replay } from "../dom.js";
 import { app, save } from "../app.js";
 import { button } from "../parts.js";
 import { sound } from "../sound.js";
-import { askLine, counter, freshCard, later, mineLabel, say, setTitle } from "../play.js";
+import { askLine, counter, freshCard, later, leave, mineLabel, say, setTitle } from "../play.js";
 import { setProgress } from "../screens/play-view.js";
 import { T } from "../text.de.js";
 
@@ -102,7 +102,7 @@ export function writingTask(spec, { exam = false, change, done }) {
     area,
     list,
     result,
-    h("div", { class: "row" }, main, finish),
+    h("div", { class: "row" }, main, finish, exam ? "" : button("quiet", T.later, leave, { id: "text-later" })),
     h("p", { class: "soft" }, exam ? T.writingExamNote : T.writingNote),
   );
 }

@@ -9,7 +9,7 @@ import { shout } from "./effects.js";
 import { world as scenery } from "./world.js";
 import { maths as mx, rule, sentences, steps, withGap } from "./markup.js";
 import { scene, column } from "./tasks/scenes.js";
-import { english } from "./tasks/english.js";
+import { english, solution } from "./tasks/english.js";
 import { maths } from "./tasks/maths.js";
 import { vocab } from "./tasks/vocab.js";
 import { writingTask } from "./tasks/writing.js";
@@ -30,6 +30,7 @@ import {
   retryOf,
   stationRound,
   unpackRun,
+  wordState,
 } from "../core/progress.js";
 
 let roundNo = 0;
@@ -80,16 +81,18 @@ const writingOf = (st) =>
 
 export function startStation(st) {
   if (st.finale) return startExam(st);
-  if (writingOf(st)) {
-    newRound(st, "text");
-    mountPlay();
-    return writingTask(writingOf(st), { done: finishText });
-  }
+  if (writingOf(st) && !st.groups.length) return startWriting(st);
   newRound(st, "intro");
   mountPlay();
   // Islands with a boss offer the choice first, all others start at once.
-  if ((st.boss || []).length || st.intro) islandIntro(st);
+  if ((st.boss || []).length || st.intro || st.write) islandIntro(st);
   else startRound(st, "isl");
+}
+
+function startWriting(st) {
+  newRound(st, "text");
+  mountPlay();
+  writingTask(writingOf(st), { done: finishText });
 }
 
 function startRound(st, mode) {
@@ -371,12 +374,13 @@ function islandIntro(st) {
   setProgress();
   say(gold ? T.play.alreadyGold : boss ? T.play.dare : T.play.start);
   setTitle(st.name, T.level(st.level + 1));
-  const text = st.intro || st.sub;
+  const words = st.learn ? wordState(app.p, st) : null;
+  const text = [st.intro || st.sub, words?.known ? T.wordsKnown(words.known, words.all) : ""].filter(Boolean).join(" ");
   freshCard("menu").append(
     text ? lines(text) : "",
     h(
       "div",
-      { class: `choices${boss ? "" : " one"}` },
+      { class: `choices${boss || st.write ? "" : " one"}` },
       choiceCard(
         "main",
         "normal",
@@ -403,6 +407,11 @@ function islandIntro(st) {
             () => startRound(st, "boss"),
           )
         : null,
+      st.write
+        ? choiceCard("text", "write", "pen", T.ownText, [["pen", st.write.min || 5, T.facts.sentences]], () =>
+            startWriting(st),
+          )
+        : null,
     ),
   );
   focusSoon($("#normal"));
@@ -421,8 +430,9 @@ const ctxFor = (it) => {
     settled: () => Date.now() - shownAt > 350,
     answer: (ok, info = {}) => judge(it, ok, info),
     next,
-    miss: ({ first, stage }) => vocabMiss(it, first, stage),
+    miss: (info) => vocabMiss(it, info),
     solved: (info) => vocabSolved(it, info),
+    passed: () => vocabPassed(),
   };
 };
 
@@ -473,8 +483,11 @@ function show() {
         : withGap(given);
   const pic = it.scene?.k === "log" && given.includes(it.scene.w) ? "" : scene(it.scene, it);
   // Always the same three places: what to do, what is given, my answer.
+  const ctx = ctxFor(it);
+  const ask = askLine(it.scene?.k === "hear" ? "sound" : ASK[it.t], task, { lead: G.second ? T.secondTry : "" });
+  ask.append(revealButton(it, ctx));
   card.append(
-    askLine(it.scene?.k === "hear" ? "sound" : ASK[it.t], task, { lead: G.second ? T.secondTry : "" }),
+    ask,
     pic || given
       ? h("section", {
           class: `given${SMALL.has(it.scene?.k) && !(it.scene.n > 2) ? " beside" : ""}${pic ? " with-scene" : ""}`,
@@ -492,7 +505,7 @@ function show() {
   );
   if (scrolled) card.querySelector(".paper").scrollTop = scrolled;
   announce(card.innerText);
-  G.keys = show1(it, card.querySelector("#mine"), ctxFor(it)) || null;
+  G.keys = show1(it, card.querySelector("#mine"), ctx) || null;
 
   // Where the picture above the pad is long, the place to fill comes into view.
   requestAnimationFrame(() => card.querySelector(".cur")?.scrollIntoView({ block: "nearest" }));
@@ -508,6 +521,25 @@ function show() {
     } else hear.replaceWith(h("p", { class: "soft" }, T.noVoice(it.scene.say)));
   }
 }
+
+/**
+ * The way on from every task, at the same place from the first moment. It shows the solution and counts as not known;
+ * in the finale the task is passed without points and without the solution.
+ */
+function revealButton(it, ctx) {
+  const { G } = app;
+  return button(
+    "quiet small",
+    [h("i", { html: icon(ctx.exam ? "right" : "eye") }), h("span", null, ctx.exam ? T.skipTask : T.reveal)],
+    () => {
+      if (ctx.busy()) return;
+      if (ctx.reveal && !ctx.exam) return ctx.reveal();
+      judge(it, false, it.ma ? { shown: true } : { ...solutionOf(it), shown: true });
+    },
+    { id: "reveal", "aria-label": ctx.exam ? T.skipTask : T.reveal },
+  );
+}
+const solutionOf = (it) => (it.t === "v" ? { text: asList(it.ans)[0] } : solution(it));
 
 /** On a very small board: changes between what is given and the answers. Hidden wherever both fit. */
 function peekButton() {
@@ -627,6 +659,16 @@ function stumble(text) {
   say(text);
 }
 
+/** Looking at the solution is no mistake to be punished: no shaking, no sound of a miss. */
+function reveal() {
+  const { G } = app;
+  G.streak = 0;
+  setStreak();
+  sound.tap();
+  $("#card").classList.add("shown");
+  say(T.play.revealed);
+}
+
 const mathSolution = (it) => {
   if (it.t === "w") return column(it.op, it.a, it.b);
   const right = asList(it.right);
@@ -673,7 +715,7 @@ function judge(it, ok, info) {
 
   // The answer moves into the gap, so the sentence is read where it was asked.
   const gap = $("#card .given .gap");
-  if (gap && !it.ma && (ok || !(it.rule && !G.second && !raw.retry))) {
+  if (gap && !it.ma && (ok || info.shown || !(it.rule && !G.second && !raw.retry))) {
     const word = info.fill || rightOf(it);
     gap.textContent = word;
     gap.classList.add("filled");
@@ -705,7 +747,7 @@ function judge(it, ok, info) {
   }
 
   // English tasks with a rule: explain the rule, then the player tries again before the solution appears.
-  const again = !it.ma && !G.second && !raw.retry && it.rule && !(it.t === "c" && it.opts.length < 3);
+  const again = !info.shown && !it.ma && !G.second && !raw.retry && it.rule && !(it.t === "c" && it.opts.length < 3);
   if (again) {
     G.second = true;
     G.struck = info.struck || null;
@@ -727,19 +769,21 @@ function judge(it, ok, info) {
   G.struck = null;
   if (!raw.retry) G.queue.push(retryOf(app.cat, raw));
   remember(G.i + 1);
-  stumble(T.play.close);
+  if (info.shown) reveal();
+  else stumble(T.play.close);
   if (!it.ma) speak(info.text);
   sheet("bad", `<h3>${esc(info.near || T.solutionIs)}</h3>${solved}${why}`, next);
 }
 
 /* Vocabulary explains itself inside the card, see tasks/vocab.js. */
 
-function vocabMiss(it, first, stage) {
+function vocabMiss(it, { first, stage, shown }) {
   const { G } = app;
   const raw = G.queue[G.i];
   if (first && !raw.retry) book(it, false, asList(it.ans)[0]);
   G.stage = stage;
   remember(G.i, { stage });
+  if (shown) return reveal();
   stumble(T.play.oneMore);
   later(() => {
     if (!G.busy) tone(roundTone());
@@ -760,6 +804,16 @@ function vocabSolved(it, { clean, copied }) {
   remember(G.i + 1);
   cheer(first);
   if (!copied) G.timer = later(next, first ? 1700 : 2600);
+}
+
+/** Goes on without typing the word. Like a copied word it returns once at the end of the round. */
+function vocabPassed() {
+  const { G } = app;
+  if (G.busy) return;
+  const raw = G.queue[G.i];
+  if (!raw.retry) G.queue.push(retryOf(app.cat, raw));
+  remember(G.i + 1);
+  next();
 }
 
 /* Moving on */

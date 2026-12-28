@@ -917,6 +917,10 @@ body:not([data-stage="ready"]) .board {
   align-items: center;
   min-width: 0;
 }
+/* A long finale: narrow gaps, otherwise the row alone would push the board beyond a phone screen */
+.bulbs:has(i:nth-child(25)) {
+  gap: 1px;
+}
 .bulbs i {
   flex: 1 1 0;
   max-width: 2.6rem;
@@ -3027,6 +3031,44 @@ body:not([data-stage="ready"]) .board::after {
   background: var(--act);
   color: var(--act-ink);
 }
+/* The way on from every task, right of what has to be done; it must not make the line higher */
+.ask-line:has(#reveal) {
+  display: flex;
+}
+.ask-line:has(#reveal) .ask-text {
+  flex: 1;
+  min-width: 0;
+}
+/* A revealed task has no answer of the player to show */
+.judged.shown :is(.answer-line:not(.filled), .type-form, .number-row) {
+  display: none;
+}
+#reveal {
+  flex: none;
+  min-height: 44px;
+  margin-block: -4px;
+  padding-inline: 0.7rem;
+}
+#reveal i {
+  display: none;
+}
+/* Where every line counts, only an eye is left. The area to tap stays 44px, the line below may cover its rim. */
+.dense #reveal {
+  position: relative;
+  width: 44px;
+  margin: -12px 0 -12px -14px;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.dense #reveal i {
+  display: block;
+  color: #0a6f86;
+}
+.dense #reveal span {
+  display: none;
+}
 .ask-text {
   max-width: 45ch;
   color: var(--card-ink);
@@ -3426,6 +3468,13 @@ body:not([data-stage="ready"]) .board::after {
   box-shadow:
     inset 0 0 0 3px var(--boss),
     0 5px 0 #8f1c54;
+}
+.choice.text {
+  background: #2a2470;
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 3px var(--info),
+    0 5px 0 #17103a;
 }
 .choice b {
   font: 850 italic 1.6rem/1 var(--font-text);
@@ -4520,6 +4569,54 @@ body:not([data-stage="ready"]) .tight .board::after {
 }
 .view-welcome.dense .legal {
   margin-top: -0.3rem;
+}
+.brief .tray {
+  gap: 3px;
+}
+.brief .tray .tile {
+  padding-inline: 0.5rem;
+}
+.peek .rule {
+  padding-block: 0.2rem;
+  gap: 0;
+}
+/* Four rows of parts: the task gives up its second line spacing before anything has to scroll */
+.peek .type-b:not(.judged) :is(.ask-text, .question) {
+  line-height: 1.02;
+}
+.peek .type-b:not(.judged) .given {
+  padding-block: 0;
+}
+.peek .type-b:not(.judged),
+.peek .type-b .mine {
+  gap: 2px;
+}
+.peek .tray {
+  gap: 2px;
+}
+.peek .tray .tile {
+  padding-inline: 0.3rem;
+  letter-spacing: -0.012em;
+}
+.peek .card:not(.judged) .answer-line {
+  min-height: 36px;
+  padding-block: 0;
+}
+.peek .letter {
+  height: 2.1rem;
+}
+.peek .ask-line {
+  margin-bottom: -3px;
+}
+/* A whole phrase on the narrowest screens: smaller letters instead of a third row */
+.peek .letters:has(.letter:nth-child(22)) {
+  gap: 2px;
+}
+.peek .letters:has(.letter:nth-child(22)) .letter {
+  min-width: 1.1rem;
+  height: 1.8rem;
+  padding: 0 0.1rem;
+  font-size: 1.15rem;
 }
 /* The letters above show the whole solution; the field keeps the focus for Enter */
 .peek .word-form.solved .word-line {

@@ -96,12 +96,38 @@ function readableGroups(st) {
   return groups.filter((g) => g.n);
 }
 
+/** How many typed tasks of a vocabulary island were right at the first try and not wrong since. */
+export function wordState(p, st) {
+  const typed = st.groups.flatMap((g) => g.items || []).filter((it) => it.t === "v");
+  return { known: typed.filter((it) => p.it[it.id]?.c > 0).length, all: typed.length };
+}
+
+/** Vocabulary islands (learn: true) turn gold only when every word is known. */
+export const isGoldRound = (p, st, miss) => {
+  if (miss) return false;
+  if (!st.learn) return true;
+  const { known, all } = wordState(p, st);
+  return known === all;
+};
+
+/** Order on a vocabulary island: what is not known yet first, today's mistakes after that, then the least practised. */
+const learnRank = (r, today) => (!r ? 0 : r.c > 0 ? 1 + r.c : r.lw === today ? 1 : 0);
+
 /** Round of fixed items. Recently seen ones return only when the pool is used up. */
-function itemRound(st, p, { listening = true } = {}) {
+function itemRound(st, p, today, { listening = true } = {}) {
   const seen = new Set(p.seen[st.id] || []);
   const out = [];
   const groups = listening ? st.groups : readableGroups(st);
   for (const g of groups) {
+    if (st.learn && g.items.some((it) => it.t === "v")) {
+      const rank = (it) => learnRank(p.it[it.id], today);
+      out.push(
+        ...shuffle(g.items)
+          .sort((a, b) => rank(a) - rank(b))
+          .slice(0, g.n),
+      );
+      continue;
+    }
     let fresh = shuffle(g.items.filter((it) => !seen.has(it.id)));
     if (fresh.length < g.n) {
       g.items.forEach((it) => seen.delete(it.id));
@@ -115,7 +141,7 @@ function itemRound(st, p, { listening = true } = {}) {
 
 /** listening: false when the device has no voice. */
 export const stationRound = (st, p, today, options) =>
-  st.groups.some((g) => g.skills) ? skillRound(st, p.it, today) : itemRound(st, p, options);
+  st.groups.some((g) => g.skills) ? skillRound(st, p.it, today) : itemRound(st, p, today, options);
 
 /** Daily mix of fixed items: old mistakes first, then at most two new ones per topic. */
 function itemMix(cat, p, world, today, { listening = true } = {}) {

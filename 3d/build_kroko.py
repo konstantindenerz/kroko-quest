@@ -1499,41 +1499,6 @@ def shades():
             *mir(*band(P, np.tile(A3(1, 0, 0), (12, 1)), (0, 0, 1), np.linspace(0.020, 0.012, 12), 0.008, False), s),
             INK
         )
-        # side shield: wraps back to the temple and hides the eye; dark, a second pair of lenses looked like extra glasses
-        u = np.linspace(0, 1, 9)
-        side = spline([(hx - 0.006, yc(hx) - 0.002, 0), (EYE[0] + 0.079, -0.150, 0), (EYE[0] + 0.074, -0.062, 0)], 9)
-        top, low = zc + 0.034 - 0.016 * u, zc - 0.046 + 0.022 * u**1.4 - 0.012 * np.sin(np.pi * u)
-        P = np.array(
-            [
-                np.stack([side[:, 0] + 0.006 * np.sin(np.pi * k), side[:, 1], low + (top - low) * k], 1)
-                for k in np.linspace(0, 1, 6)
-            ]
-        )
-        V, F = grid(P)
-        V, F = mir(V, outward(V, F, A3(0, -0.1, zc)), s)
-        put(V, F, INK)
-        edge = np.concatenate(
-            [
-                np.stack([side[:, 0], side[:, 1], low], 1),
-                np.stack(
-                    [np.full(4, side[-1, 0]), np.full(4, side[-1, 1]), np.linspace(low[-1] + 0.008, top[-1], 4)], 1
-                ),
-            ]
-        )
-        put(
-            *mir(
-                *band(
-                    edge,
-                    np.tile(A3(1, 0, 0), (13, 1)),
-                    np.concatenate([np.tile(A3(0, 0, 1), (9, 1)), np.tile(A3(0, 1, 0), (4, 1))]),
-                    0.011,
-                    0.009,
-                    False,
-                ),
-                s
-            ),
-            INK
-        )
     P = spline([(-0.022, yc(0.02), zc + 0.020), (0, y0 - 0.003, zc + 0.026), (0.022, yc(0.02), zc + 0.020)], 7)
     put(*band(P, np.tile(A3(0, -1, 0), (7, 1)), (0, 0, 1), 0.014, 0.009, False), INK)
 

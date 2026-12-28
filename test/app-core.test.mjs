@@ -9,6 +9,7 @@ import {
   currentWorld,
   dueIds,
   finaleRound,
+  isGoldRound,
   levelState,
   markRecord,
   mixRound,
@@ -18,6 +19,7 @@ import {
   starsFor,
   stationRound,
   unpackRun,
+  wordState,
   worldState,
 } from "../src/core/progress.js";
 import { reportModel } from "../src/core/report.js";
@@ -210,4 +212,31 @@ test("the content checker is not part of the app", async () => {
   for (const file of ["content/index.js", "main.js", "ui/app.js"]) {
     assert.ok(!/check\.js/.test(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8")), file);
   }
+});
+
+test("vocabulary islands: unknown words first, gold only when every word is known", () => {
+  const cat = real();
+  const st = cat.stations.en2s1;
+  const p = { it: {}, seen: {}, st: {} };
+  const { all } = wordState(p, st);
+  assert.equal(wordState(p, st).known, 0);
+  assert.equal(isGoldRound(p, st, 0), false, "a round without mistakes is not enough");
+  let rounds = 0;
+  while (wordState(p, st).known < all && rounds < 20) {
+    for (const it of stationRound(st, p, DAY0)) markRecord(p.it, it.id, true, DAY0);
+    rounds++;
+  }
+  assert.equal(wordState(p, st).known, all);
+  assert.ok(rounds <= 4, `every word comes up within four rounds, not ${rounds}`);
+  assert.equal(isGoldRound(p, st, 1), false);
+  assert.equal(isGoldRound(p, st, 0), true);
+  // A mistake takes the word back
+  markRecord(p.it, st.groups[0].items[0].id, false, DAY0 + 1);
+  assert.equal(wordState(p, st).known, all - 1);
+  assert.ok(
+    stationRound(st, p, DAY0 + 2).some((it) => it.id === st.groups[0].items[0].id),
+    "and it comes up next",
+  );
+  // Islands of the first world keep their rule
+  assert.equal(isGoldRound(p, cat.stations.s9, 0), true);
 });

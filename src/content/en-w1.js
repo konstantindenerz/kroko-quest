@@ -16,6 +16,7 @@ import {
   withIds,
   worldWithIds,
 } from "./kit.js";
+import { textCheck } from "./text-check.js";
 
 /* ================= Names ================= */
 /* The only place where names of people and places are set. They are the ones of the class material, because pupils meet them in class and in tests. */
@@ -34,6 +35,7 @@ export const NAMES = {
   teacherFamily: "Bell",
   seal: "Silky",
   pet: "Morph",
+  rabbit: "Joe",
   pupil: "Dan",
   pupilSister: "Gemma",
   girl2: "Nina",
@@ -593,6 +595,61 @@ const vocabulary = [
   word("Auf welcher Seite sind wir?", ["What page are we on?", "Which page are we on?"], "Das on steht ganz am Ende."),
   word("auf Englisch", "in English", "Mit in, und English immer groß."),
 ];
+/* The last words of the unit, printed at the top of the next word list, with the example sentences beside them.
+   test/fixtures/en-w1-vocabulary.json is the list to check against. */
+const lastWords = [
+  word("hinunter, herunter, nach unten", ["down", "downwards"], "Vier Buchstaben, mit ow."),
+  word("vielleicht", ["maybe", "perhaps"], "Ein Wort. Vorn steckt ein Monat drin."),
+  word("sein Name, ihr Name (bei einem Tier)", "its name", "Zwei Wörter. Das erste hat hier keinen Apostroph."),
+  verb("springen", "jump", "Vorn ein j, in der Mitte ein u."),
+  word("auf das Boot (hinauf)", ["onto the boat", "on to the boat"], "Drei Wörter. Das erste hat vier Buchstaben."),
+  noun("Polizist/in", "police officer", "Zwei Wörter: das erste mit c, das zweite mit zwei f.", [
+    "policeman",
+    "a policeman",
+    "policewoman",
+    "a policewoman",
+  ]),
+  verb("glücklich aussehen", "look happy", "Zwei Wörter: das erste mit zwei o, das zweite mit zwei p."),
+  word("besorgt, beunruhigt", "worried", "Mit zwei r, am Ende -ied."),
+  word("Haar, Haare", "hair", "Mit ai. Kein s am Ende."),
+  word("Kleidung, Kleidungsstücke", "clothes", "Mit th und am Ende -es. Immer Mehrzahl."),
+  word("Jeans", ["jeans", "a pair of jeans"], "Wie im Deutschen, aber klein. Immer Mehrzahl."),
+  word("warum?", "why?", "Mit wh am Anfang, am Ende y."),
+  word("nie, niemals", "never", "Das Gegenteil von always. Es beginnt mit n."),
+  word(
+    "in Schwierigkeiten sein, Ärger kriegen",
+    [
+      "be in trouble",
+      "to be in trouble",
+      "get in trouble",
+      "to get in trouble",
+      "get into trouble",
+      "to get into trouble",
+    ],
+    "Drei Wörter. Das letzte mit ou und zwei b.",
+  ),
+  noun("Geschichte, Erzählung", "story", "Am Ende y."),
+  V("Wie heißt die Mehrzahl?", "one story – two ___", "stories", "Aus y wird ie, dann s."),
+  word(
+    "es zeigt, dass …",
+    ["it shows that", "it shows that …", "it shows that ..."],
+    "Drei Wörter. Das Verb bekommt ein s.",
+  ),
+];
+/* [sentence, word, German, tip]. The sentences are quoted word for word. */
+const lastSentences = [
+  [`This is my rabbit. ___ name is ${N.rabbit}.`, "Its", "sein", "Drei Buchstaben, ohne Apostroph."],
+  ["Can you ___ onto your desk?", "jump", "springen", "Vorn ein j, in der Mitte ein u."],
+  ["Can you jump ___ your desk?", "onto", "auf (hinauf)", "Vier Buchstaben, vorn und hinten ein o."],
+  [`___, ${N.newBoy}. There's a seagull.`, "Look", "Schau mal", "Mit zwei o."],
+  ["___ at the pictures.", "Look", "Sieh an", "Mit zwei o."],
+  ["Your school uniform ___ great.", "looks", "sieht aus", "Mit zwei o. Bei he, she, it kommt ein s dazu."],
+  ["Your ___ is too long.", "hair", "Haare", "Mit ai. Kein s am Ende."],
+  ["All her ___ are red.", "clothes", "Kleidung", "Mit th und am Ende -es."],
+  ["My ___ are blue. They're new.", "jeans", "Jeans", "Wie im Deutschen, aber klein."],
+  [`${N.girl} is sad. – ___? – ${N.friend} goes to a different school.`, "Why", "Warum", "Mit wh am Anfang."],
+  ["My brother ___ feeds our dog. I always feed it.", "never", "nie", "Das Gegenteil von always."],
+].map(([q, ans, de, tip]) => V(`${WORD_GAP} „${de}“`, q, ans, tip));
 const SUBJECT = "Schreibe das Fach auf Englisch.",
   IN_GERMAN = "Was ist das auf Deutsch?",
   UMBRELLA = "Welches Wort passt für alle? Schreibe es.",
@@ -790,6 +847,8 @@ const schoolWords = [
     ],
   },
   { n: 2, items: vocabulary },
+  { n: 2, items: lastWords },
+  { n: 1, items: lastSentences },
 ];
 const s9 = {
   id: "s9",
@@ -1796,50 +1855,17 @@ const FIX = {
   blac: "black",
   feburary: "February",
 };
-/* Checks a text for length, punctuation, capital letters, common misspellings and content.
-   Returns a list of { k: topic, msg: hint } in German; empty means nothing was found. Grammar is not checked. */
-export function checkText(text, min) {
-  min = min || 5;
-  const out = [],
-    add = (k, msg) => out.push({ k, msg }),
-    known = (w) => Object.prototype.hasOwnProperty.call(FIX, w.toLowerCase());
-  const txt = String(text)
-      .replace(/[‘’´`]/g, "'")
-      .trim(),
-    words = txt.match(/[A-Za-zÀ-ÿ']+/g) || [];
-  const sentences = (txt.match(/[^.!?]+[.!?]*/g) || []).map((x) => x.trim()).filter((x) => /[A-Za-z]/.test(x));
-  if (sentences.length < min)
-    add(
-      "Länge",
-      "Du hast " +
-        sentences.length +
-        (sentences.length === 1 ? " Satz" : " Sätze") +
-        ". Schreibe mindestens " +
-        min +
-        " und setze nach jedem Satz einen Punkt.",
-    );
-  if (txt && !/[.!?]$/.test(txt)) add("Satzzeichen", "Am Ende fehlt ein Punkt.");
-  const low = sentences.filter((x) => /^[a-zäöü]/.test(x)).map((x) => x.split(/\s+/)[0]);
-  if (low.length) add("Satzanfang", "Satzanfang groß: " + [...new Set(low)].join(", "));
-  if (/(^|[^A-Za-z'])i('m|'ve|'ll|'d)?(?=[^A-Za-z']|$)/.test(txt))
-    add("Das Wort I", "I schreibt man immer groß: I, I'm");
-  const caps = [...new Set(words.filter((w) => CAPS.includes(w.toLowerCase()) && /^[a-z]/.test(w)))];
-  if (caps.length)
-    add("Großschreibung", "Groß schreiben: " + caps.map((w) => w + " → " + w[0].toUpperCase() + w.slice(1)).join(", "));
-  const fixes = [...new Set(words.filter((w) => known(w)).map((w) => w + " → " + FIX[w.toLowerCase()]))];
-  if (fixes.length) add("Schreibweise", "Schreibweise: " + fixes.join(", "));
-  const missing = [
+const checkText = textCheck({
+  caps: CAPS,
+  fix: FIX,
+  wanted: [
     [/my name is|my name's|i'm |i am /i, "Name (My name is …)"],
     [/years old/i, "Alter (I'm … years old.)"],
     [/\bfrom\b/i, "Wohnort (I'm from …)"],
     [/\b(like|love)\b/i, "was du magst (I like …)"],
     [/favou?rite/i, "Lieblings-… (My favourite … is …)"],
-  ]
-    .filter((n) => !n[0].test(txt))
-    .map((n) => n[1]);
-  if (missing.length > 1) add("Inhalt", "Es fehlt noch: " + missing.join(" · "));
-  return out;
-}
+  ],
+});
 /* hint, template and checks are shown above and below the text field, check judges the text. */
 const writing = {
   min: 5,

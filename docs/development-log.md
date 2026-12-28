@@ -13,6 +13,9 @@ Short notes on what was tried and why it changed.
 - **Playtest, round 1:** exam dates removed, one layout for all tasks, a visible way out of every screen, almost no scrolling inside boards, and explanations that wait for the player.
 - **Raspberry Pi 4:** the first measurement showed 11 to 14 frames per second. A test version with cheap water and sky reached about 30 in full screen.
 - **GLB files:** one host answered them with 403, so models are packed as JSON.
+- **Second English world:** clubs, questions with do and does, how often, a ghost story. 154 words and all 78 printed example sentences are typed. Vocabulary islands show how many words are known and turn gold only when all are.
+- **Last words of the previous unit:** 16 words printed at the top of the new word list belong to world 1. They are in its vocabulary island and its exam now, with their example sentences.
+- **Long finale:** the row of lights pushed the board beyond a phone screen from about 40 tasks on. The gaps are narrower now and a test measures the board.
 
 ## Open
 

@@ -3,6 +3,7 @@
  * after a right and after a wrong one, and every menu, in all window sizes.
  *   node test/fit.browser.mjs            all parts at the same time (KROKO_PARTS, default 3)
  *   KROKO_FIT=quick                      only the longest tasks of each type
+ *   KROKO_SIZES=320x568,320x600          only these window sizes
  * Allowed to scroll: reading texts, writing, the report and windows lower than 420 px.
  */
 import { spawn } from "node:child_process";
@@ -13,6 +14,7 @@ import { launch, serve } from "./app-cdp.mjs";
 import { answer, everything, longest } from "./app-play.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const only = process.env.KROKO_SIZES?.split(",");
 const SIZES = [
   [320, 568],
   [320, 600],
@@ -30,7 +32,7 @@ const SIZES = [
   [900, 600],
   [1024, 768],
   [1440, 900],
-];
+].filter((size) => !only || only.includes(size.join("x")));
 const LOW = 420;
 const part = process.argv[2];
 const parts = Number(process.env.KROKO_PARTS) || 3;
@@ -203,13 +205,13 @@ if (Number(part) === 0) {
   const places = await page.ev(
     `
       Object.values(__kroko.cat.worlds).flatMap((w) => [
-        ...w.levels.flatMap((l, i) => l.islands.map((s) => [s.id, w.subj, i])),
-        [w.finale.id, w.subj, w.levels.length - 1],
+        ...w.levels.flatMap((l, i) => l.islands.map((s) => [s.id, w.subj, i, w.id])),
+        [w.finale.id, w.subj, w.levels.length - 1, w.id],
       ])
     `,
   );
-  for (const [id, subj, level] of places) {
-    await map({});
+  for (const [id, subj, level, world] of places) {
+    await map({ world: { [subj]: world } });
     await click(`[data-subject="${subj}"]`);
     await click(`.level[data-level="${level}"]`);
     await click(`.island[data-id="${id}"]`);

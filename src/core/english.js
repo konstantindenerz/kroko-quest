@@ -87,6 +87,7 @@ const SWAP = [
   ["I'm", "I am"],
   ["Don't", "Do not"],
   ["don't", "do not"],
+  ["doesn't", "does not"],
   ["We're", "We are"],
   ["we're", "we are"],
   ["colours", "colors"],

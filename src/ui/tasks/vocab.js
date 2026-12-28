@@ -1,7 +1,7 @@
 /**
  * Typing a vocabulary word (type v).
  * Wrong word: first show letter by letter what is right and what is missing, then first letter and length,
- * then the solution, which has to be typed. The input keeps the focus so the on-screen keyboard stays open.
+ * then the solution, to be typed or simply passed. The input keeps the focus so the on-screen keyboard stays open.
  */
 import { announce, focusSoon, h, replay } from "../dom.js";
 import { icon } from "../icons.js";
@@ -83,11 +83,14 @@ export function vocab(it, card, ctx) {
     : null;
   const check = button("primary", T.check, null, { type: "submit", id: "check", "data-key": "↵" });
   const skip = button("quiet small", T.needHelp, () => fail(null), { id: "help" });
+  const pass = button("quiet", T.next, () => ctx.passed(), { id: "pass" });
+  skip.hidden = ctx.exam;
+  pass.hidden = true;
   const form = h(
     "form",
     { class: "word-form", onsubmit: submit },
     h("div", { class: "word-line" }, input),
-    h("div", { class: "row centre" }, check, skip),
+    h("div", { class: "row centre" }, check, skip, pass),
   );
   card.append(feedback, form);
   input.addEventListener("input", () => {
@@ -111,20 +114,26 @@ export function vocab(it, card, ctx) {
         ...(hear ? [hear] : []),
       );
     }
-    if (it.tip && stage >= STAGE.HELP) feedback.append(h("p", { class: "tip" }, it.tip));
+    if (it.tip && stage === STAGE.HELP) feedback.append(h("p", { class: "tip" }, it.tip));
     skip.hidden = stage === STAGE.COPY;
+    pass.hidden = stage !== STAGE.COPY;
+    const reveal = document.querySelector("#reveal");
+    if (reveal) reveal.hidden = stage === STAGE.COPY;
   }
 
-  function fail(result) {
+  function fail(result, to = 0) {
     if (ctx.busy()) return;
     const first = stage === STAGE.FREE;
+    const shownBefore = stage === STAGE.COPY;
     // Asking for help skips the comparison, there is nothing to compare.
-    stage = result ? nextStage(stage) : Math.max(STAGE.HELP, nextStage(stage));
-    ctx.miss({ first, stage });
+    stage = to || (result ? nextStage(stage) : Math.max(STAGE.HELP, nextStage(stage)));
+    ctx.miss({ first, stage, shown: !!to });
     showHelp(result);
     announce(feedback.textContent);
     if (stage === STAGE.COPY) speak(say);
-    input.select();
+    // The wrong word goes away once the solution is there.
+    if (stage === STAGE.COPY && !shownBefore) input.value = "";
+    else input.select();
     focusSoon(input);
   }
 
@@ -147,11 +156,15 @@ export function vocab(it, card, ctx) {
     form.classList.add("solved");
     check.textContent = T.next;
     skip.hidden = true;
+    pass.hidden = true;
+    const reveal = document.querySelector("#reveal");
+    if (reveal) reveal.hidden = true;
     speak(say);
     // Focus stays in the input: Enter continues and the keyboard does not jump.
     ctx.solved({ clean: stage === STAGE.FREE, copied: stage === STAGE.COPY });
   }
 
+  ctx.reveal = () => fail(null, STAGE.COPY);
   if (stage > STAGE.FREE) showHelp(null);
   focusSoon(input);
   return null;

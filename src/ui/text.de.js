@@ -172,6 +172,9 @@ export const T = {
   hearWord: "Anhören",
   hearAgain: "Noch mal hören",
   needHelp: "Hilfe",
+  reveal: "Aufdecken",
+  skipTask: "Überspringen",
+  later: "Später weiter",
   noVoice: (text) => `Auf diesem Gerät gibt es keine englische Stimme. Der Text ist: „${text}“`,
   toAnswers: "Zu den Antworten",
   toGiven: "Aufgabe",
@@ -209,7 +212,7 @@ export const T = {
     compare: "Beim Pfeil ist der erste Fehler. In einem leeren Kästchen fehlt ein Buchstabe.",
     other: "Das ist ein anderes Wort. Versuch es noch mal.",
     help: (k) => `So fängt das Wort an. Es hat ${k} Zeichen.`,
-    copy: "So wird es geschrieben. Tippe es einmal ab.",
+    copy: "Tippe es ab oder geh weiter.",
   },
   helpLabel: (first, k) => `Hilfe: Das Wort beginnt mit ${first} und hat ${k} Zeichen`,
   letter: (ch, state) =>
@@ -238,6 +241,7 @@ export const T = {
     streak: (k) => (k === 3 ? "3er-Serie!" : k >= 8 ? `${k} am Stück. Wow.` : `${k} am Stück!`),
     oneMore: "Noch ein Versuch.",
     close: "Knapp daneben.",
+    revealed: "Kommt noch mal.",
     bossLost: "Der Boss war stärker.",
     bossWon: "Boss besiegt!",
     nowRight: "Jetzt schaffst du sie.",
@@ -252,8 +256,10 @@ export const T = {
 
   // Island start, boss, repeat round
   normalRound: "Runde",
+  ownText: "Eigener Text",
   facts: {
     tasks: "Aufgaben",
+    sentences: "Sätze",
     parts: "Teile",
     minutes: "Minuten",
     stars: "Sterne möglich",
@@ -276,6 +282,9 @@ export const T = {
   firstTry: (a, b) => `${a} von ${b} beim ersten Versuch`,
   firstTrySentence: (a, b) => `${a} von ${b} waren beim ersten Versuch richtig.`,
   flawless: "Fehlerfrei! Diese Insel ist jetzt Gold.",
+  flawlessRound: "Fehlerfrei!",
+  wordsKnown: (a, b) => `Es sitzen schon ${a} von ${b} Wörtern und Sätzen.`,
+  wordsGold: "Gold gibt es, wenn alle sitzen und eine Runde fehlerfrei ist.",
   mistakesReturn: (k) =>
     k === 1
       ? "Der Fehler kommt im Heute-Mix wieder, bis er sitzt."

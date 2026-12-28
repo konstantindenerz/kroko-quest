@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { subjects, extras } from "../src/content/index.js";
 import { NAMES, saved } from "../src/content/en-w1.js";
+import { NAMES as NAMES2 } from "../src/content/en-w2.js";
 import { englishTexts, wordsIn } from "./known-words.mjs";
 import { check, itemProblems } from "../src/content/check.js";
 import * as template from "../src/content/_template.js";
@@ -17,6 +18,7 @@ import { asTyped, checkTyped, phrase, rightOf, tilesOf } from "../src/core/engli
 import { checkWord } from "../src/core/vocab.js";
 
 const en = subjects.find((s) => s.id === "en").worlds[0],
+  en2 = subjects.find((s) => s.id === "en").worlds[1],
   ma = subjects.find((s) => s.id === "ma").worlds[0],
   ex = extras["en-w1"];
 const islands = (w) => w.levels.flatMap((l) => l.islands);
@@ -27,6 +29,12 @@ const pools = [
   ["language", ex.language],
   ...ex.reading.map((r, i) => ["reading" + i, r.items]),
 ];
+const pools2 = [
+  ...islands(en2).map((st) => [st.id, itemsOf(st)]),
+  ["mix2", extras["en-w2"].mix],
+  ["language2", extras["en-w2"].language],
+];
+pools.push(...pools2);
 const all = pools.flatMap(([pool, items]) => items.map((it) => ({ pool, it })));
 const show = ({ pool, it }) => pool + " [" + it.t + "] " + it.hint + " | " + it.q;
 const each = (list, fn) => {
@@ -59,6 +67,13 @@ test("check() accepts the content and the template", () => {
     }),
     true,
   );
+});
+test("island ids of world 2 stay en2s1 to en2s12", () => {
+  assert.deepEqual(
+    islands(en2).map((s) => s.id),
+    Array.from({ length: 12 }, (_, i) => "en2s" + (i + 1)),
+  );
+  assert.equal(en2.finale.id, "en2fin");
 });
 test("island ids stay s1 to s12 and m1 to m12", () => {
   assert.deepEqual(
@@ -212,7 +227,7 @@ test("the same task never appears twice within an island or list", () => {
   }
 });
 test("every task has an explanation: rule, tip or rule of the group", () => {
-  for (const st of islands(en))
+  for (const st of islands(en).concat(islands(en2)))
     for (const g of st.groups)
       for (const it of g.items)
         assert.ok(
@@ -314,8 +329,71 @@ test("vocabulary is always typed on the keyboard", () => {
 const known = new Set(JSON.parse(readFileSync(new URL("./fixtures/en-w1-words.json", import.meta.url), "utf8")));
 const names = Object.values(NAMES).sort((a, b) => b.length - a.length);
 const unknownWords = (texts) => [...new Set(texts.flatMap((t) => wordsIn(t, names)))].filter((w) => !known.has(w));
+/* World 2: the words of world 1 and those of its own material. */
+const known2 = new Set([
+  ...known,
+  ...JSON.parse(readFileSync(new URL("./fixtures/en-w2-words.json", import.meta.url), "utf8")),
+]);
+const names2 = NAMES2.slice().sort((a, b) => b.length - a.length);
+const inWorld2 = ({ pool }) => pools2.some(([p]) => p === pool);
+const unknownWords2 = (texts) => [...new Set(texts.flatMap((t) => wordsIn(t, names2)))].filter((w) => !known2.has(w));
+test("every English word of world 2 is known to the class", () =>
+  each(all.filter(inWorld2), ({ it }) => unknownWords2(englishTexts(it)).join(", ")));
+/* The printed vocabulary: every word is typed, every example sentence appears word for word. */
+test("world 1 asks for the last words of its unit and their printed sentences", () => {
+  const list = JSON.parse(readFileSync(new URL("./fixtures/en-w1-vocabulary.json", import.meta.url), "utf8"));
+  const typed = itemsOf(islands(en)[8]).filter((it) => it.t === "v");
+  const bare = (w) => w.replace(/^\(to\) | \(pl\)$/g, "").replace("happy/angry/…", "happy");
+  const answers = new Set(typed.flatMap((it) => it.ans));
+  assert.deepEqual(
+    list.map((e) => bare(e.word)).filter((w) => !answers.has(w)),
+    [],
+  );
+  const sentences = new Set(typed.flatMap((it) => it.ans.map((a) => it.q.replace("___", a))));
+  assert.deepEqual(
+    list.flatMap((e) => e.sentences).filter((s) => !sentences.has(s)),
+    [],
+  );
+});
+test("world 2 asks for every word and every printed sentence of the word list", () => {
+  const list = JSON.parse(readFileSync(new URL("./fixtures/en-w2-vocabulary.json", import.meta.url), "utf8"));
+  const typed = pools2.flatMap(([, items]) => items).filter((it) => it.t === "v" && !it.scene);
+  const bare = (w) =>
+    w
+      .toLowerCase()
+      .replace(/^\(to\) /, "")
+      .replace(/ \((or: .*|about.*|no pl.*|£)\)/g, "")
+      .replace(/ \(no pl\)/, "");
+  const answers = new Set(typed.flatMap((it) => it.ans.map((a) => a.toLowerCase())));
+  /* Words printed as a pattern are asked for with one example. */
+  const pattern = {
+    "from … to …": "from 3 to 4 pm",
+    "get angry/cold/…": "get angry",
+    "very funny/wet/…": "very funny",
+    "have to go/work/…": "have to go",
+    "which clubs/jokes/…?": "which clubs?",
+    "want to do": "want to dance",
+    "find someone who …": "find someone who",
+    "what programmes …?": "what programmes?",
+    "too late/cold/big/…": "too late",
+    "out of …": "out of the house",
+    "along the street/the river/…": "along the street",
+  };
+  assert.deepEqual(
+    list.map((e) => bare(e.word)).filter((w) => !answers.has(pattern[w] || w)),
+    [],
+  );
+  const sentences = new Set(typed.flatMap((it) => it.ans.map((a) => it.q.replace("___", a))));
+  assert.deepEqual(
+    list.flatMap((e) => e.sentences).filter((s) => !sentences.has(s.replace("someone/somebody", "someone"))),
+    [],
+  );
+});
 test("every English word is known to the class", () => {
-  each(all, ({ it }) => unknownWords(englishTexts(it)).join(", "));
+  each(
+    all.filter((x) => !inWorld2(x)),
+    ({ it }) => unknownWords(englishTexts(it)).join(", "),
+  );
   assert.deepEqual(
     unknownWords([ex.writing, en.finale.write].flatMap((w) => [w.template, w.placeholder]).filter(Boolean)),
     [],
@@ -377,8 +455,27 @@ test("English finale: sections, sizes and no repeated task", () => {
   }
   assert.ok(!en.finale.build({ listening: false }).some((p) => p.name === "A Listening"));
 });
+test("finale of world 2: sections, sizes and no repeated task", () => {
+  for (let i = 0; i < 200; i++) {
+    const parts = en2.finale.build();
+    assert.deepEqual(
+      parts.map((p) => [p.name, p.items.length]),
+      [
+        ["A Reading", 5],
+        ["A Listening", 6],
+        ["B Words", 8],
+        ["B Sentences", 10],
+        ["C Language", 14],
+      ],
+    );
+    const ids = parts.flatMap((p) => p.items.map((it) => it.id));
+    assert.equal(new Set(ids).size, ids.length);
+    assert.ok(ids.every(Boolean));
+  }
+  assert.ok(!en2.finale.build({ listening: false }).some((p) => p.name === "A Listening"));
+});
 test("sections of the finale lead to existing islands", () => {
-  for (const w of [en, ma]) {
+  for (const w of [en, en2, ma]) {
     const names = w.finale.build().map((p) => p.name),
       more = extras[w.id];
     for (const n of names)
@@ -427,6 +524,19 @@ test("writing: s12 and the finale have a hint and a check", () => {
     ex.checkText("I’m Alex. I’m ten years old. I’m from Leeds. I love art. My favourite month is May.", 5),
     [],
   );
+});
+
+test("writing in world 2: a good text passes, slips are named", () => {
+  const check = islands(en2)[11].write.check;
+  const good =
+    "Amira is eleven years old. She's a student at Coombe Dean. She likes maths. She plays tennis. Her hobbies are reading and music. She has a rabbit.";
+  assert.deepEqual(check(good, 6), []);
+  const topics = (t, min = 6) => check(t, min).map((x) => x.k);
+  assert.ok(topics(good.replace("Coombe", "coombe")).includes("Großschreibung"));
+  assert.ok(topics("She likes maths.").includes("Inhalt"));
+  const poster =
+    "Is lunchtime sometimes boring? Do you like music? Can you sing? Come and join our Samba Club! You can learn a cool dance. We meet in the Music area. When? Monday lunchtime.";
+  assert.deepEqual(en2.finale.write.check(poster, 6), []);
 });
 
 /* ================= Wording ================= */

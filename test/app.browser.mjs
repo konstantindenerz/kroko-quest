@@ -282,6 +282,80 @@ await step("vocabulary: typed on the keyboard, help letter by letter, solution t
   await finish(page);
 });
 
+await step("a way on from every task: reveal, pass, skip", async () => {
+  const page = await open(flat, { state: seed() });
+  await page.click('.level[data-level="0"]');
+  const items = await page.ev(`
+    (() => {
+      const { items } = ${K}.cat, kinds = {};
+      for (const it of Object.values(items)) (kinds[it.t] ||= it);
+      return Object.values(kinds).map((it) => it.id);
+    })()
+  `);
+  await island(page, "s1");
+  const skills = await page.ev(`
+    (() => {
+      const kinds = {};
+      for (const { skill } of Object.values(${K}.cat.skills)) {
+        const it = [skill.gen()].flat()[0];
+        kinds[it.t] ||= { ...it, ma: true, id: skill.key, key: skill.key, topic: "x" };
+      }
+      return Object.values(kinds);
+    })()
+  `);
+  assert.ok(items.length >= 4 && skills.length >= 6, `${items.length} and ${skills.length} kinds of tasks`);
+  const tasks = [
+    ...items.map((id) => `${K}.cat.items[${JSON.stringify(id)}]`),
+    ...skills.map((x) => JSON.stringify(x)),
+  ];
+  for (const size of [
+    [320, 568],
+    [390, 844],
+    [1280, 800],
+  ]) {
+    await page.size(...size);
+    for (const it of tasks) {
+      await page.ev(`clearTimeout(${K}.G.timer); ${K}.G.i = 0; ${K}.showTask({ ...${it}, retry: false })`);
+      await page.sleep(30);
+      const kind = `${size[0]} ${await page.ev(`${K}.G.cur.t`)} ${await page.ev(`${K}.G.cur.id`)}`;
+      assert.ok(await inside(page, "#reveal"), `${kind}: the button is visible`);
+      const edge = await page.ev(
+        `document.querySelector("#card").getBoundingClientRect().right - document.querySelector("#reveal").getBoundingClientRect().right`,
+      );
+      assert.ok(edge >= 0, `${kind}: the button is cut off`);
+      await press(page, "#reveal");
+      const on = `${K}.G.cur.t === "v" ? "#pass" : "#next"`;
+      await page.sleep(30);
+      assert.ok(await inside(page, await page.ev(on)), `${kind}: the way on is visible`);
+      const before = await page.ev(`${K}.G.queue.length`);
+      await press(page, await page.ev(on));
+      assert.equal(await page.ev(`${K}.G.i`), 1, `${kind}: goes on`);
+      assert.ok((await page.ev(`${K}.G.queue.length`)) <= before + 1, `${kind}: returns once at most`);
+    }
+  }
+  await page.size(390, 844);
+
+  // A whole round without a single answer ends, and so does the finale
+  await island(page, "s9");
+  for (let i = 0; i < 90 && !(await page.ev(`!!document.querySelector("#home")`)); i++) {
+    await page.ev(
+      `[...document.querySelectorAll("#begin, #next, #pass, #reveal")].find((b) => b.offsetParent)?.click()`,
+    );
+    await page.sleep(20);
+  }
+  assert.ok(await page.ev(`!!document.querySelector("#home")`), "a round of revealed tasks ends");
+  assert.equal(await page.ev(`${K}.p.st.s9.stars`), 1);
+  await island(page, "fin", { choice: "#begin" });
+  assert.equal(await page.ev(`document.querySelector("#reveal").textContent`), "Überspringen");
+  for (let i = 0; i < 90 && !(await page.ev(`!!document.querySelector("#text")`)); i++) {
+    await page.ev(`document.querySelector("#reveal")?.click()`);
+    assert.equal(await page.ev(`document.querySelectorAll("#sheet:not([hidden]), .solution").length`), 0);
+    await page.sleep(300);
+  }
+  assert.ok(await page.ev(`!!document.querySelector("#text")`), "the finale can be skipped through");
+  await finish(page);
+});
+
 await step("english: every island, second try after the rule, no revealing transcripts", async () => {
   const page = await open(flat, { state: seed() });
   const types = new Set();
@@ -609,9 +683,82 @@ await step("daily mix, writing island, finale, trophy", async () => {
   await page.click("#onward");
   await page.click("#worlds");
   await shot(page, "390-worlds");
-  await page.click('.world-sign.done[data-world="en-w1"]');
+  // The next world is in front now: the first tap turns the finished one forward, the button enters it
+  assert.equal(await page.ev(`document.querySelector('.world-sign[aria-current="true"]').dataset.world`), "en-w2");
+  await press(page, '.world-sign.done[data-world="en-w1"]');
+  await page.click("#enter");
   await page.click('.level[data-level="2"]');
   assert.equal(await page.ev(`document.querySelectorAll(".island").length`), 5, "a finished world stays playable");
+  await finish(page);
+});
+
+await step("world 2: vocabulary by keyboard, own text and finale", async () => {
+  const world2 = { world: { en: "en-w2" } };
+  const page = await open(flat, { state: seed(world2) });
+  await page.sleep(200);
+  await shot(page, "390-w2-map");
+  await press(page, '.island[data-id="en2s1"]');
+  await page.sleep(100);
+  await shot(page, "390-w2-intro");
+  // From here on only the keyboard: the field has the focus, Enter checks and Enter goes on
+  await page.key("Enter");
+  let typed = 0;
+  for (let i = 0; i < 400 && !(await page.ev(`!!document.querySelector("#home")`)); i++) {
+    const it = await current(page);
+    const s = await page.ev(
+      `({ sheet: !!document.querySelector("#sheet:not([hidden]) #next"), solved: !!document.querySelector(".solved"), focus: document.activeElement?.id })`,
+    );
+    if (s.sheet || s.solved) await page.key("Enter");
+    else if (it?.t === "v") {
+      assert.equal(s.focus, "word", "the field has the focus without a tap");
+      await page.type(rightOf(it));
+      if (!typed++) await shot(page, "390-w2-word");
+      if (it.q.includes("___") && it.printed) await shot(page, "390-w2-sentence");
+      await page.key("Enter");
+    } else if (it) await answer(page);
+    await page.sleep(60);
+  }
+  assert.ok(typed >= 10, `ten words and sentences are typed, not ${typed}`);
+  await page.sleep(200);
+  await shot(page, "390-w2-result");
+  const st = await page.ev(`${K}.p.st.en2s1`);
+  assert.deepEqual([st.stars, st.perfect], [3, false], "three stars, but gold needs every word");
+  assert.match(await page.ev(`document.querySelector("#card").innerText`), /Es sitzen schon 1\d von 36 Wörtern/);
+
+  await page.goto(url);
+  await island(page, "en2s12", { choice: "#none" });
+  await shot(page, "390-w2-choice");
+  await page.click("#write");
+  await page.ev(`
+    (() => {
+      const t = document.querySelector("#text");
+      t.value = "Amira is eleven years old. She's a student at Coombe Dean. She likes maths. She plays tennis. Her hobbies are reading and music. She has a rabbit.";
+      t.dispatchEvent(new Event("input"));
+      document.querySelectorAll(".check input").forEach((c) => c.click());
+    })()
+  `);
+  await shot(page, "390-w2-writing");
+  await press(page, "#text-check");
+  await page.until(`${K}.p.st.en2s12`);
+
+  await page.goto(url);
+  await island(page, "en2fin", { choice: "#begin" });
+  await playRound(page);
+  await page.until(`document.querySelector("#text")`);
+  await shot(page, "390-w2-poster");
+  const wide = await page.ev(`document.querySelector("#board").getBoundingClientRect().right - innerWidth`);
+  assert.ok(wide <= 0, `the board of a long finale is ${wide} px too wide`);
+  await page.ev(`
+    (() => {
+      const t = document.querySelector("#text");
+      t.value = "Do you like music? Can you sing? Come and join our Samba Club! You can learn a cool dance. We meet in the Music area. It's on Monday at lunchtime.";
+      t.dispatchEvent(new Event("input"));
+    })()
+  `);
+  await press(page, "#text-check");
+  await page.until(`document.querySelector("#home")`);
+  const [exam] = await page.ev(`${K}.p.exams["en-w2"]`);
+  assert.equal(exam.pts, exam.total, JSON.stringify(exam));
   await finish(page);
 });
 

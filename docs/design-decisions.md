@@ -18,7 +18,8 @@ Technical decisions are in `adr/`. This page lists what the game should look and
 ## Learning
 - Tasks come from the class material and are not reworded (ADR 20).
 - Every task has the same order: instruction, given text, answer.
-- Typed words get help in stages: letters to compare, first letter and length, then the solution to copy.
+- Typed words get help in stages: letters to compare, first letter and length, then the solution, to be typed or passed.
+- No task can hold a player up: "Aufdecken" shows the solution at any time. The task counts as not known and returns once at the end of the round. In the finale "Überspringen" passes it without points.
 - Text that has to be read stays until the player moves on.
 - Short, friendly sentences. Mistakes are normal.
 
