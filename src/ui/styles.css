@@ -4876,6 +4876,12 @@ body:not([data-stage="ready"]) .tight .board::after {
 .place-panel.open {
   display: block;
 }
+.place-grade {
+  padding: 0.6rem 0.65rem 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
 .place-group > p {
   padding: 0.65rem 0.65rem 0.25rem;
   font-weight: 800;
@@ -5041,6 +5047,12 @@ body:not([data-stage="ready"]) .tight .board::after {
   .place-panel {
     width: auto;
     max-height: calc(100svh - 4rem);
+  }
+  .place-grade {
+    padding-top: 0.2rem;
+  }
+  .place-group > p {
+    padding-top: 0.4rem;
   }
   .place-worlds {
     margin: 0;

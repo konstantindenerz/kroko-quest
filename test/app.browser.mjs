@@ -715,6 +715,7 @@ await step("menu of the map: worlds below their subject, one tap changes both", 
     const place = () => page.ev(`document.querySelector("#place").innerText.replace(/\\s+/g, " ").trim()`);
     assert.match(await place(), /^Englisch · Welt 1$/, at);
     assert.equal(await page.ev(seen("#place-panel")), false, at + "closed at first");
+    assert.equal(await page.ev(`document.querySelector("#place-panel .place-grade").textContent`), "Themen aus Klasse 5", at);
     await page.click("#place");
     await page.sleep(80);
     if (w === 390 || w === 844) await shot(page, `${w}-place`);

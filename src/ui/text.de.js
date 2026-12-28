@@ -57,6 +57,7 @@ export const T = {
   level: (k) => `Level ${k}`,
   world: (k) => `Welt ${k}`,
   worldWord: "Welt ",
+  grade: "Themen aus Klasse 5",
   mistakes: (k) => n(k, "Fehler", "Fehler"),
   points: (a, b) => `${a} von ${b} Punkten`,
   outOf: (a, b) => `${a} von ${b}`,

@@ -90,6 +90,7 @@ function placePicker(menu) {
   const panel = h(
     "div",
     { class: "place-panel", id: "place-panel" },
+    h("p", { class: "place-grade" }, T.grade),
     cat.subjects.map((s) =>
       h(
         "div",
