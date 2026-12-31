@@ -2,20 +2,24 @@
  * Typing a vocabulary word (type v).
  * Wrong word: first show letter by letter what is right and what is missing, then first letter and length,
  * then the solution, to be typed or simply passed. The input keeps the focus so the on-screen keyboard stays open.
+ * A word with a card gets its card back after the second mistake. Its first question (role first) starts with the
+ * first letters, see core/learn.js.
  */
 import { announce, focusSoon, h, replay } from "../dom.js";
-import { icon } from "../icons.js";
+import { flag, icon } from "../icons.js";
 import { button } from "../parts.js";
 import { canSpeak, sound, speak } from "../sound.js";
 import { T } from "../text.de.js";
 import { asList } from "../../core/util.js";
-import { checkWord, diffLetters, helpMask, nextStage, STAGE } from "../../core/vocab.js";
+import { ROLE } from "../../core/learn.js";
+import { checkWord, diffLetters, helpMask, nextStage, STAGE, startMask } from "../../core/vocab.js";
 import { TYPING } from "./english.js";
+import { cardFacts } from "./card.js";
 
 const shown = (ch) => (ch === " " ? "\u00a0" : ch);
 
 /** One cell per letter. The cells light up one after the other. */
-function letterRow(cells) {
+export function letterRow(cells) {
   const step = Math.min(45, 380 / Math.max(1, cells.length));
   const first = cells.findIndex((c) => c.s !== "ok");
   return h(
@@ -29,7 +33,8 @@ function letterRow(cells) {
       h(
         "span",
         {
-          class: `letter ${c.s}${i === first ? " first" : ""}`,
+          // A right space is a gap between the words, not a box of its own
+          class: `letter ${c.s}${c.ch === " " && c.s === "ok" ? " space" : ""}${i === first ? " first" : ""}`,
           style: `--d:${Math.round(i * step)}ms`,
           "aria-hidden": "true",
         },
@@ -39,22 +44,26 @@ function letterRow(cells) {
   );
 }
 
-const maskRow = (target) =>
+const maskRow = (target, mask = helpMask(target), label = T.helpLabel(target.charAt(0), target.length)) =>
   h(
     "div",
-    { class: "letters", role: "img", "aria-label": T.helpLabel(target.charAt(0), target.length) },
-    helpMask(target).map((ch) =>
+    { class: "letters", role: "img", "aria-label": label },
+    mask.map((ch) =>
       h(
         "span",
-        { class: `letter ${ch === "_" ? "blank" : "hint"}`, "aria-hidden": "true" },
+        { class: `letter ${ch === "_" ? "blank" : ch === " " ? "space" : "hint"}`, "aria-hidden": "true" },
         ch === "_" ? "" : shown(ch),
       ),
     ),
   );
+/** The first letter of every word: the help a new word starts with. */
+const startRow = (target) => maskRow(target, startMask(target), T.startLabel(target.split(" ").length, target.length));
 
 export function vocab(it, card, ctx) {
   const best = asList(it.ans)[0];
-  const say = it.say || best;
+  const printed = it.card?.en;
+  const guided = it.role === ROLE.FIRST && !!printed;
+  const say = it.say || printed || best;
   let stage = ctx.stage;
   const input = h("input", {
     ...TYPING,
@@ -89,7 +98,7 @@ export function vocab(it, card, ctx) {
   const form = h(
     "form",
     { class: "word-form", onsubmit: submit },
-    h("div", { class: "word-line" }, input),
+    h("div", { class: "word-line", html: flag("en") }, input),
     h("div", { class: "row centre" }, check, skip, pass),
   );
   card.append(feedback, form);
@@ -106,10 +115,13 @@ export function vocab(it, card, ctx) {
     const close = cells.filter((c) => c.s === "ok").length * 2 >= target.length;
     if (close) feedback.append(letterRow(cells));
     if (stage === STAGE.RETRY && result) feedback.append(h("p", null, close ? T.vocab.compare : T.vocab.other));
+    // The first letters make room for the comparison: it shows the typed word in the boxes of the right one
+    if (guided && stage < STAGE.HELP && !close) feedback.append(startRow(printed));
     if (stage === STAGE.HELP) feedback.append(maskRow(target), h("p", null, T.vocab.help(target.length)));
     if (stage === STAGE.COPY) {
       feedback.append(
-        h("p", { class: "solution", lang: "en" }, asList(it.ans).find((a) => a.startsWith(target)) || best),
+        h("p", { class: "solution", lang: "en" }, printed || asList(it.ans).find((a) => a.startsWith(target)) || best),
+        ...(printed ? cardFacts(it) : []),
         h("p", null, T.vocab.copy),
         ...(hear ? [hear] : []),
       );
@@ -125,8 +137,10 @@ export function vocab(it, card, ctx) {
     if (ctx.busy()) return;
     const first = stage === STAGE.FREE;
     const shownBefore = stage === STAGE.COPY;
-    // Asking for help skips the comparison, there is nothing to compare.
-    stage = to || (result ? nextStage(stage) : Math.max(STAGE.HELP, nextStage(stage)));
+    // Asking for help skips the comparison, there is nothing to compare. A word with a card gets the card back
+    // instead of a third guess, and at once where the first letters are already on the board.
+    const up = printed && stage >= STAGE.RETRY ? STAGE.COPY : nextStage(stage);
+    stage = to || (result ? up : guided ? STAGE.COPY : Math.max(STAGE.HELP, up));
     ctx.miss({ first, stage, shown: !!to });
     showHelp(result);
     announce(feedback.textContent);
@@ -165,7 +179,7 @@ export function vocab(it, card, ctx) {
   }
 
   ctx.reveal = () => fail(null, STAGE.COPY);
-  if (stage > STAGE.FREE) showHelp(null);
+  if (stage > STAGE.FREE || guided) showHelp(null);
   focusSoon(input);
   return null;
 }

@@ -208,6 +208,17 @@ export const T = {
     copy: "Tippe es ab oder geh weiter.",
   },
   helpLabel: (first, k) => `Hilfe: Das Wort beginnt mit ${first} und hat ${k} Zeichen`,
+  startLabel: (words, k) =>
+    `Starthilfe: ${words === 1 ? "ein Wort" : `${words} Wörter`} mit zusammen ${k} Zeichen, der Anfangsbuchstabe steht jeweils da`,
+  card: {
+    hint: "Neues Wort. Schreibe es einmal ab.",
+    type: "Wort abschreiben",
+    here: "Hier abschreiben",
+    first: "Weißt du es noch?",
+    again: "Schau noch mal hin. Beim Pfeil ist der erste Fehler.",
+    look: "Ein neues Wort!",
+    done: "Merk es dir.",
+  },
   letter: (ch, state) =>
     ({
       ok: `${ch} stimmt`,
@@ -260,6 +271,22 @@ export const T = {
     mistakes: "Fehler erlaubt",
     gold: "Gold",
     island: "für die Insel",
+    newWords: (k) => (k === 1 ? "neues Wort" : "neue Wörter"),
+  },
+  // Vocabulary islands: words are shown before they are asked
+  learn: {
+    sure: "sicher",
+    learned: "gelernt",
+    fresh: "neu",
+    meter: (sure, learned, fresh) => `Wörter der Insel: ${sure} sicher, ${learned} gelernt, ${fresh} neu`,
+    enough: (k) =>
+      `Du hast heute schon ${k} neue Wörter gelernt. Sie sitzen besser, wenn du morgen weitermachst. Der Heute-Mix holt sie morgen zurück.`,
+    rest: "Genug für heute.",
+    tomorrow: "Morgen weiter",
+    more: "Noch ein Päckchen",
+    result: (known, all, sure) =>
+      `Du kennst ${known} von ${all} Wörtern dieser Insel${sure ? `, ${sure} davon sicher` : ""}.`,
+    left: (k) => (k === 1 ? "Ein Wort ist noch neu." : `${k} Wörter sind noch neu.`),
   },
   bossRound: "Boss",
   bossLostTitle: "Knapp! Der Boss steht noch.",

@@ -285,6 +285,29 @@ for (const { kind, it } of list) {
   await stay();
   await page.ev(FRAME);
   await measure(`${kind} wrong`, { id: it.id });
+  if (!it.card) continue;
+  // A word with a card: the card, a slip while copying, the first question and the card that comes back
+  const show = async (role) => {
+    await page.ev(`__kroko.G.streak = 0; __kroko.showTask(${JSON.stringify({ ...it, role })})`);
+    await page.ev(FRAME);
+  };
+  await show("card");
+  await measure("card", { id: it.id });
+  await answer(page, false);
+  await page.ev(FRAME);
+  await measure("card wrong", { id: it.id });
+  await show("first");
+  await measure("card, first question", { id: it.id });
+  await answer(page, false);
+  await stay();
+  await page.ev(FRAME);
+  await measure("card, first question wrong", { id: it.id });
+  await answer(page, false);
+  await stay();
+  await page.ev(FRAME);
+  if (!(await page.ev(`!!document.querySelector(".word-help .card-ex, .word-help .solution")`)))
+    throw new Error(`The card of ${it.id} did not come back after the second mistake`);
+  await measure("card back after a mistake", { id: it.id });
 }
 if (page.errors.length) throw new Error(page.errors.slice(0, 3).join("\n"));
 out.small = [...new Set(out.small)].slice(0, 60);

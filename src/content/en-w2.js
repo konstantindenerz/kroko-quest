@@ -17,11 +17,19 @@ const forms = (word) => [
     }),
   ),
 ];
-const words = (rows) => rows.map(([word, de, tip]) => V("Schreibe es auf Englisch.", de, forms(word), tip));
+/* The word as the list prints it: verbs with "to", nouns without an article. */
+const shown = (word) => word.split("|")[0].replace(/^an? /, "");
+/* The card that shows a word before it is asked: the word, and its printed sentences with the word in [ ]. */
+const words = (rows) =>
+  rows.map(([word, de, tip, ...list]) =>
+    V("Schreibe es auf Englisch.", de, forms(word), tip, {
+      card: { en: shown(word), ex: list.map((entry) => [].concat(entry)[0].replace(/\|[^\]]*\]/, "]")) },
+    }),
+  );
 export const SENTENCE = "Welches Wort fehlt?";
-/* The printed example sentences: the learned word is typed into the sentence. */
+/* The printed example sentences: the learned word is typed into the sentence. of: the word whose card shows it. */
 const sentences = (rows) =>
-  rows.flatMap(([, german, hint, ...list]) =>
+  rows.flatMap(([word, german, hint, ...list]) =>
     list.map((entry) => {
       const [s, de = german, tip = hint] = [].concat(entry);
       const [, before, gap, after] = /^(.*)\[(.+)\](.*)$/.exec(s);
@@ -32,6 +40,7 @@ const sentences = (rows) =>
         tip,
         {
           printed: true,
+          of: shown(word),
         },
       );
     }),

@@ -715,7 +715,11 @@ await step("menu of the map: worlds below their subject, one tap changes both", 
     const place = () => page.ev(`document.querySelector("#place").innerText.replace(/\\s+/g, " ").trim()`);
     assert.match(await place(), /^Englisch · Welt 1$/, at);
     assert.equal(await page.ev(seen("#place-panel")), false, at + "closed at first");
-    assert.equal(await page.ev(`document.querySelector("#place-panel .place-grade").textContent`), "Themen aus Klasse 5", at);
+    assert.equal(
+      await page.ev(`document.querySelector("#place-panel .place-grade").textContent`),
+      "Themen aus Klasse 5",
+      at,
+    );
     await page.click("#place");
     await page.sleep(80);
     if (w === 390 || w === 844) await shot(page, `${w}-place`);
@@ -784,6 +788,7 @@ await step("world 2: vocabulary by keyboard, own text and finale", async () => {
   // From here on only the keyboard: the field has the focus, Enter checks and Enter goes on
   await page.key("Enter");
   let typed = 0;
+  const seen = { card: 0, first: 0, word: 0 };
   for (let i = 0; i < 400 && !(await page.ev(`!!document.querySelector("#home")`)); i++) {
     const it = await current(page);
     const s = await page.ev(
@@ -791,20 +796,88 @@ await step("world 2: vocabulary by keyboard, own text and finale", async () => {
     );
     if (s.sheet || s.solved) await page.key("Enter");
     else if (it?.t === "v") {
-      assert.equal(s.focus, "word", "the field has the focus without a tap");
+      // A card opens without the on-screen keyboard on a touch screen; the first key still lands in its field
+      if (it.role !== "card") assert.equal(s.focus, "word", "the field has the focus without a tap");
+      else assert.notEqual(s.focus, "word", "a card can be read before the keyboard opens");
+      // A new word comes as a card first, then with its first letters, then without help
+      const kind = it.role || (it.card ? "word" : "");
+      if (kind === "card")
+        assert.ok(!(await page.ev(`!!document.querySelector("#reveal")`)), "a card has nothing to reveal");
+      if (kind === "first")
+        assert.ok(await page.ev(`!!document.querySelector(".word-help .letter.hint")`), "the first letters are there");
+      if (kind === "word") assert.ok(!(await page.ev(`!!document.querySelector(".word-help .letter")`)), "no help");
+      // Flags say which language is given and which one is typed
+      const flags = await page.ev(
+        `[".question", ".card-de", ".word-line"].map((sel) => document.querySelector(sel + " > .flag")?.dataset.lang || "")`,
+      );
+      const given = kind === "card" || it.q.includes("___") ? "en" : "de";
+      assert.deepEqual(flags, [given, kind === "card" ? "de" : "", "en"], `flags of ${it.q}`);
       await page.type(rightOf(it));
-      if (!typed++) await shot(page, "390-w2-word");
+      typed++;
+      if (kind && !seen[kind]++) await shot(page, `390-w2-${kind}`);
       if (it.q.includes("___") && it.printed) await shot(page, "390-w2-sentence");
       await page.key("Enter");
     } else if (it) await answer(page);
     await page.sleep(60);
   }
   assert.ok(typed >= 10, `ten words and sentences are typed, not ${typed}`);
+  assert.deepEqual([seen.card, seen.first, seen.word], [5, 5, 5], "five new words: card, first and second question");
   await page.sleep(200);
   await shot(page, "390-w2-result");
   const st = await page.ev(`${K}.p.st.en2s1`);
   assert.deepEqual([st.stars, st.perfect], [3, false], "three stars, but gold needs every word");
-  assert.match(await page.ev(`document.querySelector("#card").innerText`), /Es sitzen schon 1\d von 36 Wörtern/);
+  const result = await page.ev(`document.querySelector("#card").innerText`);
+  assert.match(result, /Du kennst 5 von 22 Wörtern dieser Insel/);
+  assert.match(result, /17 Wörter sind noch neu/);
+  assert.match(result, /\d+ von \d+ beim ersten Versuch/);
+  assert.ok(Number(/(\d+) von/.exec(result)[1]) < 12, "cards and first questions are not counted");
+
+  // Two more packs on the same day, then the island suggests to go on tomorrow. Nothing is locked.
+  for (const known of [10, 15]) {
+    await island(page, "en2s1");
+    await playRound(page);
+    assert.equal(
+      await page.ev(`${K}.cat.stations.en2s1.groups[0].items.filter((it) => ${K}.p.it[it.id]?.c > 0).length`),
+      known,
+    );
+  }
+  await island(page, "en2s1", { choice: "#none" });
+  assert.equal(await page.ev(`document.querySelector("#begin").textContent`), "Morgen weiter");
+  assert.match(
+    await page.ev(`document.querySelector("#words").getAttribute("aria-label")`),
+    /0 sicher, 15 gelernt, 7 neu/,
+  );
+  await shot(page, "390-w2-enough");
+  await press(page, "#more");
+  await page.sleep(100);
+  // A wrong first question: the comparison, then the card again. Nothing is booked.
+  let first = null;
+  for (let i = 0; i < 20 && !first; i++) {
+    const it = await current(page);
+    if (it.role === "first") first = it;
+    else {
+      await answer(page);
+      await page.sleep(60);
+      await page.key("Enter");
+      await page.sleep(60);
+    }
+  }
+  for (const guess of ["zzz", "zzzz"]) {
+    await page.ev(
+      `(() => { const f = document.querySelector("#word"); f.value = "${guess}"; f.form.requestSubmit(); })()`,
+    );
+    await page.sleep(60);
+  }
+  assert.equal(await page.ev(`document.querySelector(".word-help .solution").textContent`), first.card.en);
+  assert.ok(await page.ev(`!document.querySelector("#pass").hidden`), "the way on is there");
+  assert.equal(await page.ev(`${K}.p.it[${JSON.stringify(first.id)}]`), undefined, "practice is not booked");
+  await shot(page, "390-w2-card-again");
+  // The round survives a restart with its cards
+  await page.reload();
+  await page.sleep(200);
+  const run = await page.ev(`${K}.p.run.q.map((x) => x.role || "")`);
+  assert.equal(run.filter((r) => r === "card").length, 5);
+  assert.equal(run.filter((r) => r === "first").length, 5);
 
   await page.goto(url);
   await island(page, "en2s12", { choice: "#none" });

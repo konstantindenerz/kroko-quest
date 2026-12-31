@@ -100,6 +100,20 @@ export function helpMask(target) {
   });
 }
 
+/** Help for the first question after a card: the first letter of every word and the length of each. */
+export function startMask(target) {
+  let inWord = false;
+  return [...tidy(target)].map((ch) => {
+    if (!/[\p{L}\p{N}]/u.test(ch)) {
+      inWord = false;
+      return ch;
+    }
+    if (inWord) return "_";
+    inWord = true;
+    return ch;
+  });
+}
+
 export const STAGE = { FREE: 0, RETRY: 1, HELP: 2, COPY: 3 };
 
 /** Next help stage after a mistake. The last stage stays until the word is typed correctly. */

@@ -56,6 +56,23 @@ If the test fails, reword the task. Add a word to the list only if it appears in
 
 `en-w2-words.js` holds one row per word: `["to visit", "besuchen", "tip", "Can we [visit] Grandma on Sunday?"]`. The row becomes a typed word and, for every sentence, a typed gap. `test/fixtures/en-w2-vocabulary.json` is the printed list; a test fails if a word or a sentence of it is missing.
 
+### Cards
+
+A word is never asked before it was shown ([ADR 0022](adr/0022-words-are-shown-before-they-are-asked.md)). On a vocabulary island every typed word carries its card, and every printed sentence names the word it belongs to:
+
+```js
+V("Schreibe es auf Englisch.", "in einen Club eintreten", ["join a club", "to join a club"], "tip", {
+  card: { en: "to join a club", ex: ["You like basketball? [Join] our basketball club!"] },
+})
+V("Welches Wort fehlt? „eintreten“", "You like basketball? ___ our basketball club!", "Join", "tip", { printed: true, of: "to join a club" })
+```
+
+- `card.en`: the word as the list prints it, a verb with `to`, a noun without its article. It must be one of the answers.
+- `card.ex`: the printed sentences, each with the word in `[ ]`.
+- `of`: the `card.en` of the word a sentence belongs to.
+
+`words()` and `sentences()` in `en-w2.js` make both from one row of the word list. The app does the rest: a round introduces five new words in the order of the list (card, a first question with the first letters, a second one without help), learned words return in later rounds and in the daily mix, and the full round with dictation starts when every word of the island is learned. Typed tasks without `card` or `of` on such an island, a plural for example, appear only in the full round. `check()` reports a card that does not fit its task and a sentence without a card.
+
 Words at the top of a word list that still belong to the previous unit go into the vocabulary island of that earlier world, with their sentences. Example: `lastWords` in `en-w1.js`, checked against `test/fixtures/en-w1-vocabulary.json`. Append them as new groups so that the ids of the existing tasks stay.
 
 ## World, island, finale
@@ -94,7 +111,7 @@ Island: `{ id, ico, name, sub, intro?, groups, boss?, write? }`
 - `intro`: one or two sentences shown before the island starts.
 - `boss`: skills for the boss round (maths).
 - `write`: a writing task, see below. With `groups` as well, the player chooses between a round and the text.
-- `learn: true`: a vocabulary island. Unknown words are drawn first, the player sees how many are known, and gold needs every typed task right at the first try, not only one round without mistakes.
+- `learn: true`: a vocabulary island. Its words are shown on a card before they are asked, see "Cards" below. The player sees how many words are new, learned and sure, and gold needs every typed task right at the first try, not only one round without mistakes.
 
 Finale: `build()` returns `[{ name, items }]` and is called at every start, `grade(share)` turns 0…1 into a grade from 1 to 6 (`grade` from `kit.js` fits).
 

@@ -1,6 +1,6 @@
 /** Runs a round: shows tasks, judges answers, gives feedback and saves after every answer. */
 import { $, announce, calm, esc, focusSoon, h, replay } from "./dom.js";
-import { icon } from "./icons.js";
+import { flag, icon } from "./icons.js";
 import { app, endRun, go, home, save, today, useSubject, useWorld } from "./app.js";
 import { movesOn, watchRelease } from "./keys.js";
 import { ask, button, morph, say, setTitle } from "./parts.js";
@@ -12,6 +12,7 @@ import { scene, column } from "./tasks/scenes.js";
 import { english, solution } from "./tasks/english.js";
 import { maths } from "./tasks/maths.js";
 import { vocab } from "./tasks/vocab.js";
+import { cardFacts, learnCard } from "./tasks/card.js";
 import { writingTask } from "./tasks/writing.js";
 import { finishBoss, finishExam, finishMix, finishRound, finishText, mixAgain } from "./screens/result.js";
 import { fit, isWide } from "./fit.js";
@@ -19,6 +20,7 @@ import { mountPlay, roundTone, setProgress, setStreak } from "./screens/play-vie
 import { T } from "./text.de.js";
 import { asList } from "../core/util.js";
 import { MIX_ID } from "../core/catalog.js";
+import { cardWords, DAY_NEW, hasNewWords, learnedToday, learnState, PACK, ROLE } from "../core/learn.js";
 import { asTyped, givesAway, rightOf } from "../core/english.js";
 import { solutionText } from "../core/maths.js";
 import {
@@ -365,6 +367,29 @@ const choiceCard = (cls, id, symbol, name, facts, run) => {
   );
 };
 
+/** The words of a vocabulary island as one bar: sure, learned, new. */
+function wordMeter({ sure, learned, fresh }) {
+  const parts = [
+    ["sure", sure, T.learn.sure],
+    ["learned", learned, T.learn.learned],
+    ["fresh", fresh, T.learn.fresh],
+  ];
+  return h(
+    "div",
+    { class: "word-meter", id: "words", role: "img", "aria-label": T.learn.meter(sure, learned, fresh) },
+    h(
+      "div",
+      { class: "word-bar" },
+      parts.map(([cls, k]) => (k ? h("i", { class: cls, style: `flex-grow:${k}` }) : null)),
+    ),
+    h(
+      "p",
+      { class: "word-key", "aria-hidden": "true" },
+      parts.map(([cls, k, name]) => h("span", { class: cls }, h("i"), h("strong", null, String(k)), ` ${name}`)),
+    ),
+  );
+}
+
 function islandIntro(st) {
   const { G } = app;
   const gold = !!app.p.st[st.id]?.perfect;
@@ -375,9 +400,26 @@ function islandIntro(st) {
   say(gold ? T.play.alreadyGold : boss ? T.play.dare : T.play.start);
   setTitle(st.name, T.level(st.level + 1));
   const words = st.learn ? wordState(app.p, st) : null;
-  const text = [st.intro || st.sub, words?.known ? T.wordsKnown(words.known, words.all) : ""].filter(Boolean).join(" ");
-  freshCard("menu").append(
-    text ? lines(text) : "",
+  // A vocabulary island shows how far its words are. While some are new, the round introduces the next ones.
+  const state = cardWords(st).length ? learnState(app.p, st) : null;
+  const fresh = hasNewWords(app.p, st);
+  const text = [st.intro || st.sub, words?.known && !fresh ? T.wordsKnown(words.known, words.all) : ""]
+    .filter(Boolean)
+    .join(" ");
+  const card = freshCard("menu");
+  card.append(text ? lines(text) : "", state ? wordMeter(state) : "");
+  const learned = fresh ? learnedToday(app.p, app.cat.worlds[st.world], today()) : 0;
+  if (learned >= DAY_NEW) {
+    // Enough new words for one day: they hold better with a night in between. Nothing is locked.
+    say(T.learn.rest);
+    card.append(
+      lines(T.learn.enough(learned)),
+      button("primary big", T.learn.tomorrow, () => leave(), { id: "begin" }),
+      button("quiet small", T.learn.more, () => startRound(st, "isl"), { id: "more" }),
+    );
+    return focusSoon($("#begin"));
+  }
+  card.append(
     h(
       "div",
       { class: `choices${boss || st.write ? "" : " one"}` },
@@ -386,11 +428,17 @@ function islandIntro(st) {
         "normal",
         "play",
         T.normalRound,
-        [
-          ["tasks", count, T.facts.tasks],
-          ["time", "5", T.facts.minutes],
-          ["star", "3", T.facts.stars],
-        ],
+        fresh
+          ? [
+              ["book", Math.min(PACK, state.fresh), T.facts.newWords(Math.min(PACK, state.fresh))],
+              ["time", "7", T.facts.minutes],
+              ["star", "3", T.facts.stars],
+            ]
+          : [
+              ["tasks", count, T.facts.tasks],
+              ["time", "5", T.facts.minutes],
+              ["star", "3", T.facts.stars],
+            ],
         () => startRound(st, "isl"),
       ),
       boss
@@ -433,6 +481,7 @@ const ctxFor = (it) => {
     miss: (info) => vocabMiss(it, info),
     solved: (info) => vocabSolved(it, info),
     passed: () => vocabPassed(),
+    learned: () => cardDone(),
   };
 };
 
@@ -448,8 +497,14 @@ function show() {
     save();
     return go("map");
   }
-  const it = raw.ma || G.mode === "isl" ? raw : asTyped(raw);
-  const show1 = it.t === "v" ? vocab : (it.ma ? maths : english)[it.t];
+  // The card of a new word: the word itself is what is given, the meaning stands below it.
+  const isCard = raw.role === ROLE.CARD && !!raw.card;
+  const it = isCard
+    ? { ...raw, hint: T.card.hint, de: raw.q, q: raw.card.en }
+    : raw.ma || G.mode === "isl"
+      ? raw
+      : asTyped(raw);
+  const show1 = isCard ? learnCard : it.t === "v" ? vocab : (it.ma ? maths : english)[it.t];
   if (!show1) {
     console.warn("Unknown task type", it.t, it.id);
     return next();
@@ -466,9 +521,9 @@ function show() {
   const scrolled = same ? $("#card .paper")?.scrollTop || 0 : 0;
   G.sceneKey = sceneKey;
 
-  const card = freshCard(`task type-${it.t}${G.mode === "boss" ? " boss" : ""}`, !G.second && !same);
+  const card = freshCard(`task type-${isCard ? "l" : it.t}${G.mode === "boss" ? " boss" : ""}`, !G.second && !same);
   const inTokens = it.t === "f" && !it.rows && it.q?.replace(/\s/g, "") === asList(it.toks).join("").replace(/\s/g, "");
-  const lang = it.ma || it.t === "v" || /[äöüß]/i.test(it.q || "") ? null : "en";
+  const lang = isCard ? "en" : it.ma || it.t === "v" || /[äöüß]/i.test(it.q || "") ? null : "en";
   // Beside a tree the question says what to do and the hint helps.
   const swap = it.scene?.k === "tree" && it.t === "b";
   const [task, given] = swap ? [`${it.q} ${it.hint}`, ""] : [it.hint, inTokens || repeats(it) ? "" : it.q || ""];
@@ -482,10 +537,14 @@ function show() {
         ? mx(given)
         : withGap(given);
   const pic = it.scene?.k === "log" && given.includes(it.scene.w) ? "" : scene(it.scene, it);
+  // Vocabulary says which language is given: the English word or sentence, or the German meaning to translate.
+  const tongue = isCard || (it.t === "v" && given.includes("___")) ? "en" : it.t === "v" && !it.scene ? "de" : "";
   // Always the same three places: what to do, what is given, my answer.
   const ctx = ctxFor(it);
-  const ask = askLine(it.scene?.k === "hear" ? "sound" : ASK[it.t], task, { lead: G.second ? T.secondTry : "" });
-  ask.append(revealButton(it, ctx));
+  const ask = askLine(it.scene?.k === "hear" ? "sound" : isCard ? "book" : ASK[it.t], task, {
+    lead: G.second ? T.secondTry : "",
+  });
+  if (!isCard) ask.append(revealButton(it, ctx));
   card.append(
     ask,
     pic || given
@@ -494,7 +553,7 @@ function show() {
           html:
             pic +
             (given
-              ? `<h2 class="question${long ? " text" : given.length > 34 ? " long" : ""}"${lang ? ' lang="en"' : ""}>${words}</h2>`
+              ? `<h2 class="question${long ? " text" : given.length > 34 ? " long" : ""}"${lang ? ' lang="en"' : ""}>${tongue ? flag(tongue) : ""}${words}</h2>`
               : ""),
         })
       : "",
@@ -504,6 +563,12 @@ function show() {
     h("section", { class: "mine", id: "mine", "aria-label": T.yourAnswer }, mineLabel()),
   );
   if (scrolled) card.querySelector(".paper").scrollTop = scrolled;
+  if (isCard) {
+    card.querySelector(".given").append(...cardFacts(it, { meaning: true }));
+    say(T.card.look);
+    speak(it.card.en);
+  }
+  if (raw.role === ROLE.FIRST) say(T.card.first);
   announce(card.innerText);
   G.keys = show1(it, card.querySelector("#mine"), ctx) || null;
 
@@ -780,7 +845,7 @@ function judge(it, ok, info) {
 function vocabMiss(it, { first, stage, shown }) {
   const { G } = app;
   const raw = G.queue[G.i];
-  if (first && !raw.retry) book(it, false, asList(it.ans)[0]);
+  if (first && !raw.retry && raw.role !== ROLE.FIRST) book(it, false, asList(it.ans)[0]);
   G.stage = stage;
   remember(G.i, { stage });
   if (shown) return reveal();
@@ -797,9 +862,11 @@ function vocabSolved(it, { clean, copied }) {
   const first = clean && !raw.retry;
   G.busy = true;
   G.judgedAt = Date.now();
-  if (first) book(it, true);
+  // The first question after a card comes with the first letters: it is practice, the second one counts.
+  const counts = raw.role !== ROLE.FIRST;
+  if (first && counts) book(it, true);
   // Copied from the solution is not known yet: the word returns at the end of the round.
-  if (copied && !raw.retry) G.queue.push(retryOf(app.cat, raw));
+  if (copied && !raw.retry && counts) G.queue.push(retryOf(app.cat, raw));
   G.stage = 0;
   remember(G.i + 1);
   cheer(first);
@@ -811,9 +878,22 @@ function vocabPassed() {
   const { G } = app;
   if (G.busy) return;
   const raw = G.queue[G.i];
-  if (!raw.retry) G.queue.push(retryOf(app.cat, raw));
+  if (!raw.retry && raw.role !== ROLE.FIRST) G.queue.push(retryOf(app.cat, raw));
   remember(G.i + 1);
   next();
+}
+
+/** The word of a card is copied: on to the next one. Nothing is booked. */
+function cardDone() {
+  const { G } = app;
+  G.busy = true;
+  G.judgedAt = Date.now();
+  remember(G.i + 1);
+  sound.ok(0);
+  tone("good");
+  mood("correct", { streak: G.streak, first: false });
+  say(T.card.done);
+  G.timer = later(next, 1500);
 }
 
 /* Moving on */

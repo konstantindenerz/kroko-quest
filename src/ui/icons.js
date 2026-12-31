@@ -47,3 +47,19 @@ const PATHS = {
 
 export const icon = (name, cls = "") =>
   `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${PATHS[name] || ""}"/></svg>`;
+
+/**
+ * A small flag that says which language a word is in: en beside the English word and the field it is typed into, de
+ * beside the German meaning. Drawn here, because flag emoji are missing on some devices.
+ */
+const FLAGS = {
+  en:
+    '<path fill="#012169" d="M0 0h60v30H0z"/>' +
+    '<path stroke="#fff" stroke-width="6" d="M0 0l60 30M60 0L0 30"/>' +
+    '<path stroke="#c8102e" stroke-width="2.4" d="M0 0l60 30M60 0L0 30"/>' +
+    '<path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/>' +
+    '<path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/>',
+  de: '<path d="M0 0h60v10H0z"/><path fill="#dd0000" d="M0 10h60v10H0z"/><path fill="#ffce00" d="M0 20h60v10H0z"/>',
+};
+export const flag = (lang) =>
+  `<svg class="flag" data-lang="${lang}" viewBox="0 0 60 30" aria-hidden="true" focusable="false">${FLAGS[lang] || ""}</svg>`;

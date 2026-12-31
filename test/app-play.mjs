@@ -96,8 +96,9 @@ function kinds(variants) {
   const cat = buildCatalog(subjects, extras),
     found = {};
   const add = (it, sid) => {
-    const n = JSON.stringify([it.q, it.hint, it.opts, it.toks, it.scene, it.rule]).length;
-    (found[`${it.ma ? "ma" : "en"}-${it.t}${it.scene ? `-${it.scene.k}` : ""}`] ??= []).push({
+    const n = JSON.stringify([it.q, it.hint, it.opts, it.toks, it.scene, it.rule, it.card]).length;
+    // Words with a card are a kind of their own: the card with its sentences is the longest view of a word
+    (found[`${it.ma ? "ma" : "en"}-${it.t}${it.scene ? `-${it.scene.k}` : ""}${it.card ? "-word" : ""}`] ??= []).push({
       n,
       sid,
       it: JSON.parse(JSON.stringify(it)),

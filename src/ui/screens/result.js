@@ -13,6 +13,7 @@ import { wordCount } from "../tasks/writing.js";
 import { setProgress } from "./play-view.js";
 import { T } from "../text.de.js";
 import { awardStars, isGoldRound, openIds, starsFor, wordState, worldState } from "../../core/progress.js";
+import { cardWords, learnState } from "../../core/learn.js";
 import { rewardMix, rewardRound, waitingChests } from "../../core/rewards.js";
 import { earnedLine } from "../surf-progress.js";
 
@@ -182,20 +183,27 @@ export function finishRound() {
   const had = !!app.p.st[G.st.id]?.perfect;
   awardStars(app.p, G.st.id, stars, gold);
   const words = G.st.learn ? wordState(app.p, G.st) : null;
-  logRound(G, "isl", G.total - G.miss, G.total);
+  // While words are still new, the result says how many are known. Cards and first questions are not judged.
+  const state = cardWords(G.st).length ? learnState(app.p, G.st) : null;
+  const n = G.queue.slice(0, G.total).filter((it) => !it.role).length;
+  logRound(G, "isl", n - G.miss, n);
   worldJustDone(before);
   say(gold ? T.play.gold : T.play.finished);
   showResult({
     tag: G.st.name,
     stars,
-    title: T.firstTry(G.total - G.miss, G.total),
+    title: T.firstTry(n - G.miss, n),
     lines: [
       G.miss ? T.mistakesReturn(G.miss) : gold ? T.flawless : T.flawlessRound,
-      words ? T.wordsKnown(words.known, words.all) : "",
-      words && !gold && !had ? T.wordsGold : "",
+      state?.fresh
+        ? T.learn.result(state.all - state.fresh, state.all, state.sure)
+        : words
+          ? T.wordsKnown(words.known, words.all)
+          : "",
+      state?.fresh ? T.learn.left(state.fresh) : words && !gold && !had ? T.wordsGold : "",
     ],
     extra: [wrongList(G)],
-    earned: rewardRound(app.p, { ok: G.total - G.miss, n: G.total }),
+    earned: rewardRound(app.p, { ok: n - G.miss, n }),
   });
 }
 

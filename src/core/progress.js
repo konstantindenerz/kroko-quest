@@ -2,6 +2,7 @@
 import { shuffle } from "./util.js";
 import { givesAway } from "./english.js";
 import { belongsTo, subjectOf } from "./catalog.js";
+import { hasNewWords, learnRound, otherGroups, reviewWords, shownIn } from "./learn.js";
 
 /* Learning state per item or skill */
 
@@ -113,11 +114,32 @@ export const isGoldRound = (p, st, miss) => {
 /** Order on a vocabulary island: what is not known yet first, today's mistakes after that, then the least practised. */
 const learnRank = (r, today) => (!r ? 0 : r.c > 0 ? 1 + r.c : r.lw === today ? 1 : 0);
 
-/** Round of fixed items. Recently seen ones return only when the pool is used up. */
+/** n tasks of a group. Recently seen ones return only when the pool is used up. */
+function draw(g, seen, n) {
+  let fresh = shuffle(g.items.filter((it) => !seen.has(it.id)));
+  if (fresh.length < n) {
+    g.items.forEach((it) => seen.delete(it.id));
+    fresh = fresh.concat(shuffle(g.items.filter((it) => !fresh.includes(it))));
+  }
+  return fresh.slice(0, n);
+}
+
+/**
+ * Round of fixed items. While a vocabulary island has words that were never shown, the round introduces the next ones
+ * and asks only for words that have had their card, see learn.js.
+ */
 function itemRound(st, p, today, { listening = true } = {}) {
   const seen = new Set(p.seen[st.id] || []);
-  const out = [];
   const groups = listening ? st.groups : readableGroups(st);
+  const keep = (out) => {
+    p.seen[st.id] = [...seen, ...out.filter((it) => !it.card && !it.of).map((it) => it.id)];
+    return out.map((it) => ({ ...it }));
+  };
+  if (hasNewWords(p, st)) {
+    const others = otherGroups(groups).flatMap((g) => draw(g, seen, 1));
+    return keep(learnRound(st, p, today, others));
+  }
+  const out = [];
   for (const g of groups) {
     if (st.learn && g.items.some((it) => it.t === "v")) {
       const rank = (it) => learnRank(p.it[it.id], today);
@@ -128,29 +150,29 @@ function itemRound(st, p, today, { listening = true } = {}) {
       );
       continue;
     }
-    let fresh = shuffle(g.items.filter((it) => !seen.has(it.id)));
-    if (fresh.length < g.n) {
-      g.items.forEach((it) => seen.delete(it.id));
-      fresh = fresh.concat(shuffle(g.items.filter((it) => !fresh.includes(it))));
-    }
-    out.push(...fresh.slice(0, g.n));
+    out.push(...draw(g, seen, g.n));
   }
-  p.seen[st.id] = [...seen, ...out.map((it) => it.id)];
-  return (st.groups.length > 1 ? out : shuffle(out)).map((it) => ({ ...it }));
+  return keep(st.groups.length > 1 ? out : shuffle(out));
 }
 
 /** listening: false when the device has no voice. */
 export const stationRound = (st, p, today, options) =>
   st.groups.some((g) => g.skills) ? skillRound(st, p.it, today) : itemRound(st, p, today, options);
 
-/** Daily mix of fixed items: old mistakes first, then at most two new ones per topic. */
+/**
+ * Daily mix of fixed items: old mistakes first, then learned words until they are sure, then at most two new ones per
+ * topic. A word that never had its card is not asked here either.
+ */
 function itemMix(cat, p, world, today, { listening = true } = {}) {
-  const due = dueIds(cat, p, world.subj, today)
+  const mistakes = dueIds(cat, p, world.subj, today)
     .filter((id) => cat.items[id] && (listening || !givesAway(cat.items[id])))
     .slice(0, 8)
     .map((id) => cat.items[id]);
+  const due = mistakes.concat(reviewWords(p, world, today).filter((it) => !mistakes.includes(it)));
   const rec = (it) => p.it[it.id] || {};
-  const played = world.stations.filter((st) => p.st[st.id]).flatMap((st) => st.groups.flatMap((g) => g.items || []));
+  const played = world.stations
+    .filter((st) => p.st[st.id])
+    .flatMap((st) => st.groups.flatMap((g) => g.items || []).filter(shownIn(p, st)));
   // Vocabulary already played joins the mix so that it returns even without a mistake.
   const pool = shuffle(world.mix.concat(played.filter((it) => it.t === "v" && (listening || !givesAway(it)))));
   const perTag = {};
@@ -267,7 +289,9 @@ export function packRun(G, i, extra = {}) {
     writing: !!G.writing,
     text: G.text || "",
     ...extra,
-    q: G.queue.map((it) => (it.ma || G.mode === "exam" ? it : { id: it.id, retry: it.retry ? 1 : 0 })),
+    q: G.queue.map((it) =>
+      it.ma || G.mode === "exam" ? it : { id: it.id, retry: it.retry ? 1 : 0, ...(it.role ? { role: it.role } : {}) },
+    ),
   };
 }
 
@@ -284,7 +308,7 @@ export function unpackRun(run, findItem) {
       if (k < (run.total | 0)) total--;
       return;
     }
-    queue.push({ ...base, ...(x.retry ? { retry: true } : {}) });
+    queue.push({ ...base, ...(x.retry ? { retry: true } : {}), ...(!whole && x.role ? { role: x.role } : {}) });
   });
   return queue.length ? { ...run, queue, i: Math.max(0, i), total: Math.max(1, total) } : null;
 }

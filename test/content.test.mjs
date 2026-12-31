@@ -158,6 +158,23 @@ test("check() reports broken content in readable words", () => {
     }),
     /finale is missing/,
   );
+  const typed = (w) =>
+    first(w)
+      .groups.flatMap((g) => g.items || [])
+      .find((it) => it.t === "v");
+  assert.throws(
+    broken((w) => {
+      typed(w).card = { en: "something else", ex: ["No word is marked here."] };
+    }),
+    /cards need learn: true[^]*is not one of the answers[^]*marks the word once/,
+  );
+  assert.throws(
+    broken((w) => {
+      first(w).learn = true;
+      typed(w).of = "a word without a card";
+    }),
+    /names no card of this island/,
+  );
   assert.throws(() => check([]), /at least one subject/);
 });
 function structuredCloneWorld(w) {
@@ -388,6 +405,37 @@ test("world 2 asks for every word and every printed sentence of the word list", 
     list.flatMap((e) => e.sentences).filter((s) => !sentences.has(s.replace("someone/somebody", "someone"))),
     [],
   );
+});
+test("world 2 shows every word of the list on a card, with its printed sentences, before it is asked", () => {
+  const list = JSON.parse(readFileSync(new URL("./fixtures/en-w2-vocabulary.json", import.meta.url), "utf8"));
+  const cards = islands(en2)
+    .flatMap(itemsOf)
+    .filter((it) => it.card);
+  assert.equal(cards.length, list.length, "one card per word of the printed list");
+  /* The card shows the word as the list prints it: a verb with to, a noun without its article. */
+  each(
+    cards.map((it) => ({ pool: "card", it })),
+    ({ it }) =>
+      /^an? /.test(it.card.en)
+        ? "the list prints the noun without an article"
+        : checkWord(it, it.card.en).ok
+          ? ""
+          : "the word on the card is not accepted",
+  );
+  const shown = new Set(cards.flatMap((it) => it.card.ex.map((s) => s.replace(/[[\]]/g, ""))));
+  assert.deepEqual(
+    list.flatMap((e) => e.sentences).filter((s) => !shown.has(s.replace("someone/somebody", "someone"))),
+    [],
+  );
+  /* A sentence is asked as a gap only on the island whose card shows it. */
+  for (const st of islands(en2)) {
+    const own = new Set(
+      itemsOf(st)
+        .filter((it) => it.card)
+        .flatMap((it) => it.card.ex.map((s) => s.replace(/[[\]]/g, ""))),
+    );
+    for (const it of itemsOf(st).filter((x) => x.printed)) assert.ok(own.has(it.q.replace("___", it.ans[0])), it.q);
+  }
 });
 test("every English word is known to the class", () => {
   each(

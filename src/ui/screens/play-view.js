@@ -30,7 +30,8 @@ export function setProgress() {
   row.setAttribute("aria-valuenow", Math.round(share * 100));
   if (row.childElementCount !== G.total) row.replaceChildren(...Array.from({ length: G.total }, () => h("i")));
   [...row.children].forEach((bulb, i) => {
-    const missed = G.mode !== "exam" && G.queue[i] && G.wrong.some((w) => w.id === G.queue[i].id);
+    // A card and the first question after it are never missed: only the question that counts can be.
+    const missed = G.mode !== "exam" && G.queue[i] && !G.queue[i].role && G.wrong.some((w) => w.id === G.queue[i].id);
     bulb.className = i < G.i ? (missed ? "on miss" : "on") : i === G.i ? "now" : "";
   });
   $("#count").textContent = G.total ? counter() : "";

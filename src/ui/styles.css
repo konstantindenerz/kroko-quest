@@ -1356,6 +1356,78 @@ sup {
 .solved .word {
   color: var(--ok);
 }
+.letter.space {
+  min-width: 0.7rem;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+/* Which language: a small flag before the given word and on the edge of the field the answer is typed into. */
+.flag {
+  display: inline-block;
+  width: 1.8rem;
+  height: 0.9rem;
+  margin-right: 0.55rem;
+  border-radius: 2px;
+  vertical-align: 0.04em;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.18);
+}
+.word-line > .flag {
+  position: absolute;
+  z-index: 1;
+  top: -0.45rem;
+  left: 0.9rem;
+  margin: 0;
+}
+/* The card of a new word: meaning, printed sentences and tip stand below the word. */
+.card-de {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.card-ex {
+  max-width: 45ch;
+  padding-left: 0.7rem;
+  border-left: 3px solid var(--card-accent);
+  line-height: 1.35;
+  text-align: left;
+}
+.given .tip {
+  justify-self: start;
+  font-size: 0.95rem;
+}
+/* With the on-screen keyboard open only what is needed for copying stays: the word and its meaning. The rest was
+   read before the tap on the field. */
+.keyboard .type-l .given :is(.card-ex, .tip),
+.keyboard .word-help .card-ex,
+.type-l.slip .given :is(.card-ex, .tip) {
+  display: none;
+}
+/* A card that does not fit a small screen gives up air first, then its tip, then all sentences but the first. Word,
+   meaning and one sentence always stay. */
+.dense :is(.card-ex, .given .tip) {
+  line-height: 1.25;
+}
+.dense .type-l .given {
+  gap: 0.25rem;
+}
+.brief .type-l .given .tip,
+.brief .word-help .tip,
+.brief .word-help .card-ex ~ .card-ex,
+.peek .word-help .card-ex,
+.peek .type-l .given .card-ex ~ .card-ex {
+  display: none;
+}
+.keyboard .type-l .given {
+  gap: 0.15rem;
+}
+.keyboard .card-de {
+  font-size: 1rem;
+}
+.field.word::placeholder {
+  font: 500 1rem var(--font-text);
+  letter-spacing: 0;
+  color: var(--card-soft);
+}
 
 .scene-box {
   width: 100%;
@@ -3332,6 +3404,50 @@ body:not([data-stage="ready"]) .board::after {
 .menu > .btn {
   justify-self: center;
 }
+/* The words of a vocabulary island: one bar, sure before learned before new. */
+.word-meter {
+  display: grid;
+  gap: 0.35rem;
+}
+.word-bar {
+  display: flex;
+  gap: 3px;
+  height: 0.7rem;
+}
+.word-bar i {
+  flex: 1 0 0.4rem;
+  border-radius: 4px;
+  background: var(--card-line);
+}
+.word-bar .learned,
+.word-key .learned i {
+  background: var(--card-accent);
+}
+.word-bar .sure,
+.word-key .sure i {
+  background: var(--ok);
+}
+.word-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  font-size: 0.9rem;
+  color: var(--card-soft);
+}
+.word-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.word-key i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 3px;
+  background: var(--card-line);
+}
+.word-key strong {
+  color: var(--card-ink);
+}
 .choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
@@ -4486,15 +4602,35 @@ body:not([data-stage="ready"]) .tight .board::after {
 .peek .ask-line {
   margin-bottom: -3px;
 }
-/* A whole phrase on the narrowest screens: smaller letters instead of a third row */
-.peek .letters:has(.letter:nth-child(22)) {
+/* A whole phrase on the narrowest screens: smaller letters instead of a third row (eight fit in one) */
+.peek .letters:has(.letter:nth-child(17)) {
   gap: 2px;
 }
-.peek .letters:has(.letter:nth-child(22)) .letter {
+.peek .letters:has(.letter:nth-child(17)) .letter {
   min-width: 1.1rem;
   height: 1.8rem;
   padding: 0 0.1rem;
   font-size: 1.15rem;
+}
+/* A slip while copying on the narrowest screens: the word to copy and the comparison stay, the meaning waits */
+.peek .type-l.slip .card-de {
+  display: none;
+}
+.peek .type-l.slip .letters .letter {
+  min-width: 1.1rem;
+  height: 1.8rem;
+  padding: 0 0.1rem;
+  font-size: 1.15rem;
+}
+/* The longest entries: two rows instead of three */
+.peek .card .letters:has(.letter:nth-child(26)) .letter {
+  min-width: 1rem;
+  height: 1.6rem;
+  padding: 0;
+  font-size: 1.1rem;
+}
+.peek .card .letters:has(.letter) .letter.space {
+  min-width: 0.5rem;
 }
 /* The letters above show the whole solution; the field keeps the focus for Enter */
 .peek .word-form.solved .word-line {

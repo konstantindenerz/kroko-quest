@@ -227,7 +227,8 @@ test("vocabulary islands: unknown words first, gold only when every word is know
     rounds++;
   }
   assert.equal(wordState(p, st).known, all);
-  assert.ok(rounds <= 4, `every word comes up within four rounds, not ${rounds}`);
+  // Five rounds introduce the 22 words five at a time, the full rounds after them bring the rest.
+  assert.ok(rounds <= 7, `every word comes up within seven rounds, not ${rounds}`);
   assert.equal(isGoldRound(p, st, 1), false);
   assert.equal(isGoldRound(p, st, 0), true);
   // A mistake takes the word back

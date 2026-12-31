@@ -18,6 +18,8 @@ Short notes on what was tried and why it changed.
 - **Subject and world in one menu:** subject tabs and a separate world button did not show which world belongs to which subject. One line, "Englisch · Welt 1", now opens a list with the worlds below their subject. It replaces the screen with the archipelagos. On phones the lettering is gone from the map, and sound and full screen moved behind the profile button.
 - **Grade:** the menu of the map says that the topics are from grade 5. A switch between grades follows with the first world of grade 6.
 - **Long finale:** the row of lights pushed the board beyond a phone screen from about 40 tasks on. The gaps are narrower now and a test measures the board.
+- **Words first:** the vocabulary islands asked for words nobody had seen in the app, which only led to the help. Every word now has a card with its meaning and printed sentences. A round shows five new words, asks each one after another word and again at the end, and the daily mix brings them back until they were right on three days. One button per island, no choice between learning and practising.
+- **Flags:** on a card the English word and its German meaning often look alike (hobby, Hobby). A small British flag now marks the English word and the field it is typed into, a German one the meaning. Only vocabulary has them; grammar and reading are English throughout. They are drawn in the app because flag emoji are missing on some devices.
 
 ## Open
 

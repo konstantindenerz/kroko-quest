@@ -176,6 +176,26 @@ export function check(subjects, { extras = {}, samples = 1 } = {}) {
       else g.skills.forEach((sk, i) => skillRun(sk, [...p, "skill " + ((sk && sk.key) || i + 1)]));
     });
     list(st.boss).forEach((sk, i) => skillRun(sk, [...path, "boss " + ((sk && sk.key) || i + 1)]));
+    cards(st, path);
+  }
+  /* A word is shown on its card before it is asked: the card must fit the task, and every sentence needs its word. */
+  function cards(st, path) {
+    const items = st.groups.flatMap((g) => list(g.items)).filter((it) => it && typeof it === "object"),
+      words = items.filter((it) => it.card),
+      shown = words.map((it) => it.card.en);
+    if (words.length && !st.learn) add(path, "cards need learn: true");
+    if (!unique(shown)) add(path, "two cards show the same word");
+    for (const it of words) {
+      const p = [...path, "card" + label(it)];
+      if (it.t !== "v") add(p, "a card belongs to a typed word (type v)");
+      if (!isText(it.card.en)) add(p, "card.en is missing");
+      else if (!list(it.ans).includes(it.card.en)) add(p, "card.en „" + it.card.en + "“ is not one of the answers");
+      if (!Array.isArray(it.card.ex)) add(p, "card.ex must be a list");
+      else if (!it.card.ex.every((s) => isText(s) && /^[^[\]]*\[[^[\]|]+\][^[\]]*$/.test(s)))
+        add(p, "every sentence in card.ex marks the word once, like „[Join] our club!“");
+    }
+    for (const it of items.filter((x) => x.of !== undefined))
+      if (!shown.includes(it.of)) add([...path, "task" + label(it)], "of „" + it.of + "“ names no card of this island");
   }
   function writing(w, path) {
     if (!isText(w.hint)) add(path, "write.hint is missing");

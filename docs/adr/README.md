@@ -23,5 +23,6 @@ One file per decision: context, decision, consequences. A decision is never rewr
 - [19. One island model per topic, one file per world](0019-one-island-model-per-topic.md)
 - [20. Learning content comes only from the class material](0020-content-only-from-class-material.md)
 - [21. A Raspberry Pi 4 is the weakest supported device](0021-raspberry-pi-4-as-reference-device.md)
+- [22. Words are shown before they are asked](0022-words-are-shown-before-they-are-asked.md)
 
 See also the [design decisions](../design-decisions.md) and the [development log](../development-log.md).
