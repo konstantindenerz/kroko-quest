@@ -23,7 +23,8 @@ export const withGap = (q) => esc(q).replace(/___|…$/, '<span class="gap"></sp
 /** Splits a text into its sentences; quotes stay with their sentence. */
 export const sentences = (text) =>
   String(text ?? "")
-    .split(/(?<=[^\s.]{2}[.!?][“"]?)\s+(?=[„"A-ZÄÖÜ])/)
+    .replace(/([^\s.]{2}[.!?][“"]?)\s+(?=[„"A-ZÄÖÜ])/g, "$1\u0000")
+    .split("\u0000")
     .filter(Boolean);
 export const filled = (q, word) => esc(q).replace("___", `<mark>${esc(word)}</mark>`);
 

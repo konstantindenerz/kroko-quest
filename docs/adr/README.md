@@ -24,5 +24,6 @@ One file per decision: context, decision, consequences. A decision is never rewr
 - [20. Learning content comes only from the class material](0020-content-only-from-class-material.md)
 - [21. A Raspberry Pi 4 is the weakest supported device](0021-raspberry-pi-4-as-reference-device.md)
 - [22. Words are shown before they are asked](0022-words-are-shown-before-they-are-asked.md)
+- [23. Safari 15 is the oldest supported browser](0023-safari-15-is-the-oldest-browser.md)
 
 See also the [design decisions](../design-decisions.md) and the [development log](../development-log.md).

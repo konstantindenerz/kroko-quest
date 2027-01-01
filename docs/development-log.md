@@ -21,6 +21,10 @@ Short notes on what was tried and why it changed.
 - **Words first:** the vocabulary islands asked for words nobody had seen in the app, which only led to the help. Every word now has a card with its meaning and printed sentences. A round shows five new words, asks each one after another word and again at the end, and the daily mix brings them back until they were right on three days. One button per island, no choice between learning and practising.
 - **Flags:** on a card the English word and its German meaning often look alike (hobby, Hobby). A small British flag now marks the English word and the field it is typed into, a German one the meaning. Only vocabulary has them; grammar and reading are English throughout. They are drawn in the app because flag emoji are missing on some devices.
 
+## January 2027
+
+- **iPhone 7:** the app showed only the background there. Safari 15 refused the whole script because of two patterns that look behind, and the build wrote the size queries in a form it ignores. Both are fixed, the build now aims at Safari 15, and mixed colours, the width rules of the card and the unpacking of the models have a second form for it. Checked in Chromium with these features switched off; the app then started on the phone.
+
 ## Open
 
 - Real phones, Safari and Firefox are untested.

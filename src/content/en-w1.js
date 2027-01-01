@@ -1898,7 +1898,7 @@ const PLAIN = Object.entries(NAMES)
   .sort((a, b) => b[0].length - a[0].length);
 const plain = (text) =>
   PLAIN.reduce(
-    (t, [name, role]) => t.replace(new RegExp("(?<![A-Za-z])" + name + "(?![a-z])", "g"), "{" + role + "}"),
+    (t, [name, role]) => t.replace(new RegExp("(^|[^A-Za-z])" + name + "(?![a-z])", "g"), "$1{" + role + "}"),
     text,
   ); // whole words only
 const SAVED = {

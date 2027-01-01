@@ -15,6 +15,18 @@ const STEPS = ["tight", "split", "tighter", "dense", "brief", "peek"];
 const SPLIT = 420;
 
 /**
+ * Safari before 16 has no container queries. There the width of the card is written as classes, which the styles
+ * use instead: "card-to-300" for a card of up to 300 px, "card-from-440" for one of 440 px or more.
+ */
+const CARD = globalThis.CSS?.supports("container-type", "inline-size") ? [] : [-300, -340, 440];
+function cardWidth(root, body) {
+  const pad = getComputedStyle(body);
+  const width = body.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
+  for (const w of CARD)
+    root.classList.toggle(w < 0 ? `card-to-${-w}` : `card-from-${w}`, w < 0 ? width <= -w : width >= w);
+}
+
+/**
  * The strip above the board. It never gets lower than this share of the height, so Kroko is always seen from head to
  * board.
  */
@@ -26,6 +38,7 @@ export function fit() {
   if (!body) return;
   root.classList.remove(...STEPS, "scrolls");
   root.style.removeProperty("--fig");
+  if (CARD.length) cardWidth(root, body);
   const levels = STEPS.filter((x) => x !== "split" || body.clientWidth >= SPLIT);
   const keyboard = root.classList.contains("keyboard");
   const desk = root.querySelector(".desk");
